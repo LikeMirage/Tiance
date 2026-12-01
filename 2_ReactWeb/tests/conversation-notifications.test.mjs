@@ -69,13 +69,13 @@ test("断线重试时隐藏回复页脚，结束后只在最后一条通知下�
 
   const live = renderTurn("running");
   assert.match(live.html, /data-chat-message-id="retry-2"/);
-  assert.doesNotMatch(live.html, /aria-label="导出回复"|chat-msg__usage/);
+  assert.doesNotMatch(live.html, /aria-label="导出回复"|chat-msg__reply-usage/);
   const closed = renderTurn("error");
   assert.deepEqual([...closed.footers.keys()], ["retry-2"]);
   assert.equal(closed.footers.get("retry-2").id, reply.id);
   assert.equal(closed.footers.get("retry-2").usage.completion_tokens, 70);
   assert.equal((closed.html.match(/aria-label="导出回复"/g) ?? []).length, 1);
-  assert.equal((closed.html.match(/class="chat-msg__usage"/g) ?? []).length, 1);
+  assert.equal((closed.html.match(/class="chat-msg__reply-usage"/g) ?? []).length, 1);
   assert.ok(closed.html.indexOf('data-chat-message-id="retry-2"') < closed.html.indexOf('aria-label="导出回复"'));
 
   assert.equal(renderTurn(null).footers.size, 0);
@@ -85,7 +85,7 @@ test("断线重试时隐藏回复页脚，结束后只在最后一条通知下�
     const partial = [user, step, reply, ...tail];
     const unknown = renderTurn(null, partial);
     assert.match(unknown.html, /处理过程/);
-    assert.doesNotMatch(unknown.html, /已处理|aria-label="导出回复"|class="chat-msg__usage"/);
+    assert.doesNotMatch(unknown.html, /已处理|aria-label="导出回复"|class="chat-msg__reply-usage"/);
     assert.equal(renderTurn("running", partial).footers.size, 0);
     const settled = renderTurn("idle", partial);
     assert.deepEqual([...settled.footers.keys()], [partial.at(-1).id]);
@@ -128,7 +128,7 @@ test("压缩和单次失败提示不结束运行，不改工具结果，不提�
     const html = render(active, true);
     assert.ok(html.includes("inspect_workspace"));
     assert.ok(!html.includes("已处理"));
-    assert.ok(!html.includes("chat-msg__usage"));
+    assert.ok(!html.includes("chat-msg__reply-usage"));
   }
 });
 
@@ -258,7 +258,7 @@ test("虚拟列表在末尾为通知时仍挂载并计时当前工具回复", ()
   const html = renderToStaticMarkup(createElement(ChatProcessFoldProvider, { sessionKey: "s" }, createElement(VirtualizedTest)));
   assert.ok(html.includes("inspect_workspace"));
   assert.ok(!html.includes("已处理"));
-  assert.ok(!html.includes("chat-msg__usage"));
+  assert.ok(!html.includes("chat-msg__reply-usage"));
 });
 
 test("旧历史里工具结果先于助手消息时，中间通知仍按顺序进入处理折叠", () => {
