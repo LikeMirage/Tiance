@@ -1,10 +1,22 @@
 import shutil
 import sqlite3
 from contextlib import closing
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.editor_browser import workspace_download_path
 from app.editor_browser_history import PAGE_SIZE, read_editor_downloads, read_editor_history, read_editor_records_page
+from app.editor_web_operations import operate_page
+
+
+def test_guest_load_failure_and_download_error_have_distinct_readiness():
+    page = SimpleNamespace(view=SimpleNamespace(IsDisposed=False, Visible=False),
+                           error="网页组件启动失败", loading=False, core=None)
+    browser = SimpleNamespace(pages={"tab": page})
+    assert operate_page(browser, lambda fn: fn(), "tab", {"op": "read"}, [])["code"] == "PAGE_LOAD_FAILED"
+    page.error = ""
+    page.download_error = "无法保存下载"
+    assert operate_page(browser, lambda fn: fn(), "tab", {"op": "read"}, [])["code"] == "PAGE_NOT_READY"
 
 
 def test_workspace_download_keeps_existing_and_in_progress_files(tmp_path):

@@ -36,17 +36,9 @@
     ],
     "overview": [
       {
-        "op": "read",
+        "op": "snapshot",
         "defaults": {
-          "limit": 600
-        },
-        "bind": {
-          "scope": "scope"
-        }
-      },
-      {
-        "op": "inspect",
-        "defaults": {
+          "text_limit": 600,
           "limit": 6,
           "scope": "main"
         },

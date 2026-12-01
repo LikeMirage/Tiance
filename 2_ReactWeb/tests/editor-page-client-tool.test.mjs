@@ -15,12 +15,17 @@ function setup(t, onStep) {
   const current = { tab, selectedFile: null, selectedProject: "project" };
   const steps = [];
   const windowBefore = globalThis.window;
-  globalThis.window = { pywebview: { api: { editor_web_prepare: async id => assert.equal(id, tab.id), editor_web_step: async (id, step) => {
+  const documentBefore = globalThis.document;
+  globalThis.document = new EventTarget();
+  globalThis.window = Object.assign(new EventTarget(), { pywebview: { api: { editor_web_prepare: async id => assert.equal(id, tab.id), editor_web_step_v4: async (id, step) => {
     assert.equal(id, tab.id);
     steps.push(step);
     return onStep?.(current, step) ?? { ok: true };
-  } } } };
-  t.after(() => { if (windowBefore) globalThis.window = windowBefore; else delete globalThis.window; });
+  } } } });
+  t.after(() => {
+    if (windowBefore) globalThis.window = windowBefore; else delete globalThis.window;
+    if (documentBefore) globalThis.document = documentBefore; else delete globalThis.document;
+  });
   t.mock.method(globalThis, "fetch", async url => {
     assert.match(url, /\/api\/projects\/tool-package\/files\/content\?path=assets%2Fbrowser-actions.json$/);
     return Response.json({ content: spec });
@@ -28,7 +33,7 @@ function setup(t, onStep) {
   const registration = createEditorPageClientToolRegistration((owner, key) => {
     if (current.tab?.projectId !== owner || key !== "123") return null;
     return { id: current.tab.id, url: current.tab.displayPath, root: "C:/work" };
-  }, async () => {});
+  }, async () => {}, 4);
   const call = (extra = {}, project = "project") => registration.execute({
     name: "renamed-tool", tool_project_id: "tool-package", project_id: project,
     arguments: JSON.stringify({ action: "fill_and_click", tab_id: "123", ref: "field", text: "hello", button_ref: "submit", ...extra }),
@@ -73,7 +78,7 @@ test("unknown click outcome is returned once and never replayed", async t => {
 test("overview uses a bounded main-content excerpt and a short control list", async t => {
   const { call, steps } = setup(t);
   assert.equal((await call({ action: "overview" })).ok, true);
-  assert.deepEqual(steps, [{ op: "read", limit: 600 }, { op: "inspect", limit: 6, scope: "main" }]);
+  assert.deepEqual(steps, [{ op: "snapshot", text_limit: 600, limit: 6, scope: "main" }]);
 });
 
 test("click-and-wait polls just the condition and returns no intermediate observations", async t => {

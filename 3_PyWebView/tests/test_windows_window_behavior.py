@@ -47,7 +47,7 @@ def test_select_external_files_returns_existing_unique_files(monkeypatch, tmp_pa
         ]
 
     shell_api = ShellApi(
-        SimpleNamespace(allow_remote_shell_api=False),
+        SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
         SimpleNamespace(),
     )
     shell_api._window = SimpleNamespace(
@@ -77,7 +77,7 @@ def test_backend_start_failure_returns_stable_error_without_internal_details(mon
             raise RuntimeError(r"secret failure at C:\private\backend.exe")
 
     shell_api = ShellApi(
-        SimpleNamespace(allow_remote_shell_api=False),
+        SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
         FailingBackendManager(),
     )
     shell_api._window = SimpleNamespace(url="http://127.0.0.1:18100")
@@ -96,7 +96,7 @@ def test_backend_start_failure_returns_stable_error_without_internal_details(mon
 
 def test_shell_mutation_is_rejected_after_navigation_to_remote_page() -> None:
     shell_api = ShellApi(
-        SimpleNamespace(allow_remote_shell_api=False),
+        SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
         SimpleNamespace(),
     )
     shell_api._window = SimpleNamespace(url="https://example.com")
@@ -106,7 +106,7 @@ def test_shell_mutation_is_rejected_after_navigation_to_remote_page() -> None:
 
 
 def test_software_update_is_rejected_in_source_checkout(monkeypatch, tmp_path) -> None:
-    shell_api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), SimpleNamespace())
+    shell_api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), SimpleNamespace())
     shell_api._window = SimpleNamespace(url="http://127.0.0.1:18100")
     stage_root = tmp_path / "stage"
     stage_root.mkdir()
@@ -121,7 +121,7 @@ def test_software_update_is_rejected_in_source_checkout(monkeypatch, tmp_path) -
 
 def test_external_browser_only_accepts_github_https_urls(monkeypatch) -> None:
     shell_api = ShellApi(
-        SimpleNamespace(allow_remote_shell_api=False),
+        SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
         SimpleNamespace(),
     )
     shell_api._window = SimpleNamespace(url="http://127.0.0.1:18100")
@@ -141,7 +141,7 @@ def test_external_browser_only_accepts_github_https_urls(monkeypatch) -> None:
 
 def test_shell_url_fallback_does_not_fail_open_when_url_getter_breaks() -> None:
     shell_api = ShellApi(
-        SimpleNamespace(allow_remote_shell_api=False),
+        SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
         SimpleNamespace(),
     )
     shell_api._window = SimpleNamespace(
@@ -280,7 +280,7 @@ def test_windows_uses_borderless_manual_resize(monkeypatch) -> None:
 @pytest.mark.parametrize("native_started", [True, False])
 def test_caption_drag_restores_normal_bounds_and_state_before_native_move(monkeypatch, native_started) -> None:
     shell_api = ShellApi(SimpleNamespace(
-        allow_remote_shell_api=False, frameless=True, min_width=800, min_height=600,
+        app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False, frameless=True, min_width=800, min_height=600,
     ), SimpleNamespace())
     window = SimpleNamespace(url="http://127.0.0.1:18100", x=100, y=50, width=1100, height=800)
     shell_api._window = window
@@ -329,7 +329,7 @@ def test_explicit_close_bypasses_native_close_interception() -> None:
     destroyed: list[bool] = []
     prepared: list[bool] = []
     shell_api = ShellApi(
-        SimpleNamespace(allow_remote_shell_api=False),
+        SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
         SimpleNamespace(prepare_exit=lambda: prepared.append(True)),
     )
     shell_api._window = SimpleNamespace(
@@ -347,7 +347,7 @@ def test_explicit_close_bypasses_native_close_interception() -> None:
 def test_window_is_hidden_only_when_tray_icon_is_installed() -> None:
     hidden: list[bool] = []
     shell_api = ShellApi(
-        SimpleNamespace(allow_remote_shell_api=False),
+        SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
         SimpleNamespace(),
     )
     shell_api._window = SimpleNamespace(

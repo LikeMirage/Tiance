@@ -210,7 +210,7 @@ def test_shell_routes_window_tray_and_bridge_to_one_request(harness, monkeypatch
     from app import api as api_module
     monkeypatch.setattr(api_module.sys, "platform", "win32")
     manager = SimpleNamespace(prepare_exit=Mock(), cancel_exit_preparation=Mock())
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), manager)
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), manager)
     api._window = SimpleNamespace(url="http://127.0.0.1:18100", evaluate_js=Mock(side_effect=RuntimeError("dead")), destroy=Mock())
     monkeypatch.setattr(api_module, "show_native_exit_prompt", Mock(return_value="exit"))
     try:
@@ -227,7 +227,7 @@ def test_shell_routes_window_tray_and_bridge_to_one_request(harness, monkeypatch
 
 def test_tray_exit_uses_exit_intent_and_dispose_invalidates_timers(harness, monkeypatch):
     from app.api import ShellApi
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), SimpleNamespace())
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), SimpleNamespace())
     api._window = SimpleNamespace(evaluate_js=Mock())
     monkeypatch.setattr(api, "_show_window_from_windows_tray", Mock())
     api._request_exit_from_windows_tray()

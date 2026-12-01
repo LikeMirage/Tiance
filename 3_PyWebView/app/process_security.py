@@ -6,6 +6,8 @@ import os
 import secrets
 from urllib.parse import urlsplit
 
+from app.web_addresses import is_frontend_document
+
 
 GATEWAY_TOKEN_ENV = "TIANCE_GATEWAY_INTERNAL_TOKEN"
 GATEWAY_TOKEN_HEADER = "X-Tiance-Gateway-Token"
@@ -31,17 +33,7 @@ class ProcessSecurity:
 
 
 def is_desktop_auth_document(current_url: str, settings) -> bool:
-    # pywebview's in-memory startup document has no URL (or about:blank).
-    if not current_url or current_url == "about:blank":
-        return True
-    current = urlsplit(current_url)
-    for trusted_url in (settings.app_url, settings.dev_url):
-        trusted = urlsplit(trusted_url)
-        if trusted.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            continue
-        if (current.scheme, current.netloc) == (trusted.scheme, trusted.netloc):
-            return current.path == trusted.path or current.path.startswith(trusted.path.rstrip("/") + "/")
-    return False
+    return is_frontend_document(current_url, settings)
 
 
 def install_desktop_cookie(window, settings, security: ProcessSecurity) -> bool:

@@ -70,7 +70,7 @@
     },
     "query": {
       "type": "string",
-      "description": "控件名称或正文关键词；等待网址时填目标片段或此前完整网址。",
+      "description": "控件名、表格行名或正文关键词。url_changed 使用此前结果的 url_key 或完整短网址。",
       "permission_type": "external_data_read",
       "minLength": 1,
       "maxLength": 512
@@ -92,7 +92,7 @@
     },
     "scope": {
       "type": "string",
-      "description": "main 优先正文地标，没有唯一正文时回到整页；page 包括导航。read/find_text/overview 默认 main，observe/wait_for 默认 page。",
+      "description": "main 优先活动模态框和唯一正文地标。overview 还能预览多个正文区域，其余情况读整页。page 含导航。read/find_text/overview 默认 main，observe/wait_for 默认 page。",
       "permission_type": "external_data_read",
       "enum": [
         "main",
@@ -108,7 +108,7 @@
     },
     "condition": {
       "type": "string",
-      "description": "等待条件。判断文字或控件时使用 query；url_changed 需此前的完整网址。",
+      "description": "控件出现或消失按可见性判断，变灰的控件仍存在。url_changed 使用此前的 url_key 或完整短网址。",
       "permission_type": "external_data_read",
       "enum": [
         "text_present",
@@ -126,6 +126,23 @@
     }
   },
   "allOf": [
+    {
+      "if": { "properties": { "action": { "const": "overview" } } },
+      "then": {
+        "not": { "anyOf": [
+          { "required": ["offset"] }, { "required": ["limit"] },
+          { "required": ["query"] }, { "required": ["kind"] }
+        ] }
+      }
+    },
+    {
+      "if": { "properties": { "action": { "enum": ["observe", "choices"] } } },
+      "then": { "properties": { "limit": { "maximum": 40 } } }
+    },
+    {
+      "if": { "properties": { "action": { "const": "find_text" } } },
+      "then": { "properties": { "limit": { "maximum": 8 } } }
+    },
     {
       "if": {
         "properties": {
@@ -182,7 +199,8 @@
       "then": {
         "required": [
           "pixels"
-        ]
+        ],
+        "properties": { "pixels": { "not": { "const": 0 } } }
       }
     },
     {

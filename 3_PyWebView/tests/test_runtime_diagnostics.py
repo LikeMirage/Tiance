@@ -158,7 +158,7 @@ def test_bridge_preserves_shell_origin_check(monkeypatch, tmp_path):
     from app.api import ShellApi
     from app import api as api_module
     monkeypatch.setattr(api_module, "_project_root", lambda: tmp_path)
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), SimpleNamespace())
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), SimpleNamespace())
     api._window = SimpleNamespace(url="https://untrusted.invalid")
     api._diagnostics.record_renderer = Mock()
     try:

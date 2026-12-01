@@ -56,7 +56,7 @@ def test_backend_pid_is_available_only_for_live_managed_process(exit_code):
 def test_bridge_uses_managed_backend_pid_without_frontend_supplied_target(monkeypatch):
     grant = Mock(return_value=True)
     monkeypatch.setattr(api_module, "allow_backend_foreground", grant)
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), SimpleNamespace(process_id=300))
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), SimpleNamespace(process_id=300))
     api._window = SimpleNamespace(url="http://127.0.0.1:18100")
     assert api.prepare_file_explorer() is True
     grant.assert_called_once_with(300)
@@ -65,7 +65,7 @@ def test_bridge_uses_managed_backend_pid_without_frontend_supplied_target(monkey
 def test_bridge_rejects_untrusted_page_before_grant(monkeypatch):
     grant = Mock()
     monkeypatch.setattr(api_module, "allow_backend_foreground", grant)
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), SimpleNamespace(process_id=300))
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), SimpleNamespace(process_id=300))
     api._window = SimpleNamespace(url="https://example.com")
     with pytest.raises(PermissionError):
         api.prepare_file_explorer()

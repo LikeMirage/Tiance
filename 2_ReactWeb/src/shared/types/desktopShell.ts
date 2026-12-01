@@ -136,6 +136,7 @@ export interface DesktopShellApi {
   editor_web_command?: (id: string, action: string, url: string) => Promise<EditorWebState | null>;
   editor_web_step?: (id: string, step: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; code?: string; [key: string]: unknown }>;
   editor_web_step_v3?: DesktopShellApi["editor_web_step"];
+  editor_web_step_v4?: DesktopShellApi["editor_web_step"];
   editor_web_prepare?: (id: string, url: string, workspaceRoot: string) => Promise<void>;
   editor_web_close?: (id: string) => Promise<void>;
   editor_web_cover?: (id: string, requestId: string, waitForPaint?: boolean) => Promise<void>;

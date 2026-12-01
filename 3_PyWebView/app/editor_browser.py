@@ -9,20 +9,16 @@ import os
 from contextlib import ExitStack
 from math import isfinite
 from pathlib import Path, PureWindowsPath
-from urllib.parse import urlsplit
 
 from app.editor_web_appearance import appearance_palette, page_appearance_script
+from app.web_addresses import http_origin
 
 
 _NAVIGATION_ABORT_ERROR = "网页加载失败：ConnectionAborted"
 
 
 def web_address(value: str) -> bool:
-    try:
-        url = urlsplit(value)
-        return url.scheme in ("http", "https") and bool(url.hostname) and not url.username and not url.password
-    except ValueError:
-        return False
+    return http_origin(value) is not None
 
 
 class EditorBrowser:
@@ -198,6 +194,7 @@ class EditorPage:
         self.url = url if web_address(url) else ""
         self.notify = notify
         self.error = ""
+        self.download_error = ""
         self.loading = False
         self.appearance = appearance
         self.core = None
@@ -363,6 +360,7 @@ class EditorPage:
         self.navigation_urls.add(str(event.Uri).partition("#")[0])
         self.loading = True
         self.error = ""
+        self.download_error = ""
         self.publish()
 
     def _completed(self, _sender, event):
@@ -381,6 +379,7 @@ class EditorPage:
 
     def _download_starting(self, _sender, event):
         operation = event.DownloadOperation
+        self.download_error = ""
         if str(operation.Uri).partition("#")[0] in self.navigation_urls:
             self.navigation_download = True
             self.abort_timer.Stop()
@@ -394,7 +393,7 @@ class EditorPage:
             event.ResultFilePath = str(target)
         except (OSError, ValueError) as exc:
             event.Cancel = True
-            self.error = "无法保存下载到工作区：" + str(exc)
+            self.download_error = "无法保存下载到工作区：" + str(exc)
             self.publish()
             return
         self.download_paths.add(target)
@@ -435,5 +434,5 @@ class EditorPage:
             "back": bool(core and core.CanGoBack),
             "forward": bool(core and core.CanGoForward),
             "loading": self.loading,
-            "error": self.error,
+            "error": self.error or self.download_error,
         }

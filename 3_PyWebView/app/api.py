@@ -12,8 +12,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.error import HTTPError, URLError
-from urllib.request import ProxyHandler, build_opener
+from urllib.error import URLError
+from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 from urllib.parse import urlparse
 
 from app.config import ShellSettings
@@ -21,7 +21,7 @@ from app.editor_browser import EditorBrowser
 from app.editor_web_operations import operate_page
 from app.editor_browser_history import read_editor_downloads, read_editor_history, read_editor_records_page
 from app.external_file_import import ExternalFileImportResult, copy_external_entries_to_directory
-from app.runtime import is_shell_api_allowed_url
+from app.runtime import is_shell_api_allowed_url, is_startup_probe_url
 from app.process_security import ProcessSecurity, install_desktop_cookie, is_desktop_auth_document
 from app.startup_timing import mark, record_browser_mark
 from app.system_metrics import SystemMetricsSampler
@@ -36,6 +36,7 @@ from app.windows_foreground import allow_backend_foreground
 from app.window_close import WindowCloseCoordinator, show_native_exit_prompt
 from app.microphone_permission import MicrophonePermission
 from app.runtime_diagnostics import RuntimeDiagnostics
+from app.web_addresses import http_origin
 
 if TYPE_CHECKING:
     from app.backend_process import BackendProcessManager
@@ -106,6 +107,7 @@ class ShellApi:
         self._process_security = security
         self._backend_manager = backend_manager
         self._window: Any | None = None
+        self._host_document_number = 0
         self._microphone_permission: MicrophonePermission | None = None
         self._maximized = False
         self._custom_maximized = False
@@ -130,6 +132,9 @@ class ShellApi:
 
     def bind_window(self, window: Any) -> None:
         self._window = window
+        self._host_document_number = 0
+        # pywebview fires this before exposing the bridge for each loaded document.
+        window.events.before_load += self._host_document_loaded
         self._editor_browser = EditorBrowser(window, self._settings.webview_storage_path)
         self._diagnostics.start(window, lambda action: _run_on_native_window_thread(window, action))
         self._microphone_permission = MicrophonePermission(
@@ -176,6 +181,9 @@ class ShellApi:
         return self.editor_web_step_v3(tab_id, step)
 
     def editor_web_step_v3(self, tab_id: str, step: dict) -> dict:
+        return self.editor_web_step_v4(tab_id, step)
+
+    def editor_web_step_v4(self, tab_id: str, step: dict) -> dict:
         window = self._require_allowed_window()
         return operate_page(self._editor_browser, lambda fn: _run_on_native_window_thread(window, fn),
                             tab_id, step, (self._settings.app_url, self._settings.dev_url,
@@ -213,14 +221,14 @@ class ShellApi:
         return bool(self._microphone_permission.respond(request_id, allow))
 
     def prepare_gateway_access(self) -> bool:
-        window = self._require_window()
-        if self._process_security is None or not is_desktop_auth_document(_get_current_window_url(window), self._settings):
+        window = self._require_allowed_window(desktop_identity=True)
+        if self._process_security is None:
             raise PermissionError("Desktop authentication is not available for this document")
         return install_desktop_cookie(window, self._settings, self._process_security)
 
     def check_url_available(self, url: str, timeout_ms: int) -> bool:
-        self._require_window()
-        if not isinstance(url, str) or not is_shell_api_allowed_url(url, self._settings):
+        self._require_allowed_window()
+        if not isinstance(url, str) or not is_startup_probe_url(url, self._settings):
             return False
         return _is_url_available(url, timeout_ms)
 
@@ -904,37 +912,51 @@ class ShellApi:
 
         return self._window
 
-    def _require_allowed_window(self) -> Any:
+    def _host_document_loaded(self) -> None:
+        self._host_document_number += 1
+
+    def _require_allowed_window(self, *, desktop_identity: bool = False) -> Any:
         window = self._require_window()
         current_url = _get_current_window_url(window)
-        # The inline startup document has no URL but is the trusted document
-        # that receives the bridge at window creation time. Any navigated page
-        # has a concrete URL and must pass the allow-list check.
-        if current_url and not is_shell_api_allowed_url(current_url, self._settings):
-            raise PermissionError("Shell API is not available for the current page.")
-        return window
+        if current_url in ("", "about:blank") and self._host_document_number == 1:
+            return window
+        check = is_desktop_auth_document if desktop_identity else is_shell_api_allowed_url
+        if current_url and check(current_url, self._settings):
+            return window
+        raise PermissionError("Shell API is not available for the current page.")
 
 
-def _get_current_window_url(window: Any) -> str:
+def _get_current_window_url(window: Any) -> str | None:
+    if sys.platform == "win32" and getattr(getattr(window, "native", None), "webview", None) is not None:
+        try:
+            # The pywebview URL cache can still describe the previous document during navigation.
+            return _run_on_native_window_thread(window, lambda: str(window.native.webview.CoreWebView2.Source))
+        except Exception:
+            return None
     getter = getattr(window, "get_current_url", None)
     if callable(getter):
         try:
-            current_url = str(getter() or "")
+            return str(getter() or "")
         except Exception:
-            current_url = ""
-        if current_url:
-            return current_url
+            return None
 
     for attribute_name in ("real_url", "url"):
         value = getattr(window, attribute_name, None)
         if isinstance(value, str) and value:
             return value
 
-    return ""
+    return None
 
 
 def _must_use_work_area_maximize(settings: ShellSettings) -> bool:
     return sys.platform == "win32" and settings.frameless
+
+
+class _StartupProbeRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if http_origin(req.full_url) != http_origin(newurl):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _is_url_available(url: str, timeout_ms: int) -> bool:
@@ -943,12 +965,10 @@ def _is_url_available(url: str, timeout_ms: int) -> bool:
         return False
 
     try:
-        opener = build_opener(ProxyHandler({}))
+        opener = build_opener(ProxyHandler({}), _StartupProbeRedirects())
         with opener.open(url, timeout=timeout_seconds) as response:
             status = getattr(response, "status", None)
             return status is None or 200 <= status < 400
-    except HTTPError as exc:
-        return 200 <= exc.code < 400
     except (URLError, TimeoutError, OSError, ValueError):
         return False
 

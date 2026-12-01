@@ -23,7 +23,7 @@
     "timeout_seconds": 45,
     "client_capability": {
       "name": "editor.web.page",
-      "min_version": 3
+      "min_version": 4
     }
   },
   "state": {

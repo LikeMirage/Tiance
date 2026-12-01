@@ -7,6 +7,7 @@ import pytest
 
 from app.process_security import ProcessSecurity, is_desktop_auth_document
 from app.api import ShellApi
+from app.runtime import is_shell_api_allowed_url, is_startup_probe_url
 from app.gateway_process import GatewayProcessManager
 
 
@@ -40,7 +41,7 @@ def test_shell_rejects_stale_gateway_binary(monkeypatch):
 
 def test_desktop_auth_is_bound_to_app_origin_and_never_returns_a_token(monkeypatch):
     settings = SimpleNamespace(app_url="http://127.0.0.1:18000/app/", dev_url="http://127.0.0.1:18100", allow_remote_shell_api=True)
-    assert is_desktop_auth_document("", settings)
+    assert not is_desktop_auth_document("", settings)
     assert is_desktop_auth_document("http://127.0.0.1:18000/app/", settings)
     assert is_desktop_auth_document("http://127.0.0.1:18100/", settings)
     assert not is_desktop_auth_document("http://127.0.0.1:19999/", settings)
@@ -57,3 +58,29 @@ def test_desktop_auth_is_bound_to_app_origin_and_never_returns_a_token(monkeypat
     with pytest.raises(PermissionError):
         api.prepare_gateway_access()
     assert install.call_count == 1
+
+
+def test_shell_documents_and_startup_probes_have_separate_boundaries():
+    settings = SimpleNamespace(app_url="http://127.0.0.1:18000/app/", dev_url="https://dev.example.test/ui/",
+                               api_url="http://127.0.0.1:18000", allow_remote_shell_api=True)
+    assert is_shell_api_allowed_url(settings.app_url + "?v=1", settings)
+    assert is_shell_api_allowed_url(settings.dev_url, settings)
+    assert not is_shell_api_allowed_url(settings.api_url + "/gateway/health", settings)
+    assert is_startup_probe_url(settings.api_url + "/gateway/health", settings)
+    assert is_startup_probe_url("https://dev.example.test/@vite/client", settings)
+    assert not is_startup_probe_url(settings.api_url + "/other", settings)
+    assert not is_shell_api_allowed_url("https://other.example.test/ui/", settings)
+    assert not is_shell_api_allowed_url("file:///C:/other.html", settings)
+    settings.allow_remote_shell_api = False
+    assert not is_shell_api_allowed_url(settings.dev_url, settings)
+
+
+def test_blank_document_access_expires_after_initial_host_document():
+    settings = SimpleNamespace(app_url="http://127.0.0.1:18000/app/", dev_url="", allow_remote_shell_api=False)
+    api = ShellApi(settings, SimpleNamespace())
+    api._window = SimpleNamespace(url="about:blank")
+    api._host_document_loaded()
+    assert api._require_allowed_window() is api._window
+    api._host_document_loaded()
+    with pytest.raises(PermissionError):
+        api._require_allowed_window()

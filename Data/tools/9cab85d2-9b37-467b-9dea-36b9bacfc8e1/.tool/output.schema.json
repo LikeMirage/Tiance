@@ -10,7 +10,23 @@
     "results": {
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "scope_used": { "enum": ["dialog", "main", "article", "regions", "page"] },
+          "region_count": { "type": "integer", "description": "多正文区域预览选中的区域数。此时两个续读偏移均为 0，可展开整页。" },
+          "url_key": { "type": "string", "description": "长网址的完整值比较标识，供 url_changed 使用。" },
+          "next_text_offset": { "type": ["integer", "null"], "description": "转交 read，沿用概览请求的范围。0 表示从头展开整页正文。" },
+          "next_control_offset": { "type": ["integer", "null"], "description": "转交 observe，沿用概览请求的范围。0 表示从头展开折叠的行或区域外的控件。" },
+          "elements": {
+            "type": "array",
+            "items": { "type": "object", "properties": {
+              "row": { "type": "string" },
+              "selected_label": { "type": "string", "description": "单选下拉框当前显示的选项名；超过 120 个 UTF-16 代码单元时标记 selected_label_truncated。" },
+              "option_count": { "type": "integer", "minimum": 0 },
+              "more_rows": { "type": "boolean", "description": "同表其他行还有同名按钮，按行名查找可取得对应引用。" }
+            } }
+          }
+        }
       }
     },
     "failed_step": {

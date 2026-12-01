@@ -34,7 +34,7 @@ def test_close_waits_for_pending_commits_before_destroying_window(monkeypatch):
 
     monkeypatch.setattr(manager, "_request_exit_preparation", request)
     monkeypatch.setattr("app.backend_process.time.sleep", lambda _: events.append("wait"))
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), manager)
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), manager)
     api._window = SimpleNamespace(
         url="http://127.0.0.1:18100", destroy=lambda: events.append("destroy"),
     )
@@ -56,7 +56,7 @@ def test_preparation_failure_keeps_window_and_reopens_task_admission(monkeypatch
         return {}
 
     monkeypatch.setattr(manager, "_request_exit_preparation", request)
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), manager)
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), manager)
     api._window = SimpleNamespace(url="http://127.0.0.1:18100", destroy=Mock())
     with pytest.raises(RuntimeError, match="窗口已保留"):
         _confirmed_close(api)
@@ -75,7 +75,7 @@ def test_unmanaged_backend_is_not_shut_down_by_closing_shell(monkeypatch):
 
 def test_native_destroy_failure_resumes_backend_work():
     manager = SimpleNamespace(prepare_exit=Mock(), cancel_exit_preparation=Mock())
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), manager)
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), manager)
     api._window = SimpleNamespace(
         url="http://127.0.0.1:18100", destroy=Mock(side_effect=RuntimeError("window still open")),
     )
@@ -93,7 +93,7 @@ def test_update_settles_before_launch_and_resumes_on_launch_failure(monkeypatch,
         prepare_exit=lambda: events.append("settle"),
         cancel_exit_preparation=lambda: events.append("resume"),
     )
-    api = ShellApi(SimpleNamespace(allow_remote_shell_api=False), manager)
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), manager)
     api._window = SimpleNamespace(url="http://127.0.0.1:18100")
     source = tmp_path / "system" / "TianceUpdater.exe"
     source.parent.mkdir()
