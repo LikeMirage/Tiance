@@ -1,5 +1,4 @@
 import {
-  CaretDown,
   CaretRight,
   Check,
   PushPin,
@@ -16,6 +15,7 @@ import {
 } from "react";
 
 import { useI18n } from "../../../shared/i18n";
+import { SlidingRows } from "../../../shared/ui/sliding-content/SlidingRows";
 import { formatTokenCount } from "../../../shared/model/usageFormatting";
 import {
   collectSessionAncestorIds,
@@ -31,19 +31,22 @@ import { conversationRuntime } from "../../../entities/llm-chat/model/conversati
 
 const RuntimeProjectContext = createContext("");
 
-type ProjectOverviewSessionTreeProps = {
-  projectId: string;
-  activeSessionId: string | null;
-  onCancelSessionRename: () => void;
-  onCommitSessionRename: (nextTitle: string) => Promise<void>;
-  onOpenSessionContextMenu: (
+type SessionEditingProps = {
+  onCancelSessionRename?: () => void;
+  onCommitSessionRename?: (nextTitle: string) => Promise<void>;
+  onOpenSessionContextMenu?: (
     session: ProjectOverviewSessionWithDisplayUsage,
     position: { x: number; y: number },
   ) => void;
-  onSelectSession: (sessionId: string) => Promise<void>;
-  renameError: string | null;
-  renamingSessionBusy: boolean;
-  renamingSessionId: string | null;
+  renameError?: string | null;
+  renamingSessionBusy?: boolean;
+  renamingSessionId?: string | null;
+};
+
+type ProjectOverviewSessionTreeProps = SessionEditingProps & {
+  projectId: string;
+  activeSessionId: string | null;
+  onSelectSession: (sessionId: string) => void;
   tree: ProjectOverviewSessionTree;
 };
 
@@ -92,14 +95,30 @@ export function ProjectOverviewSessionTreeList({
   );
   const activeSessionElementRef = useRef<HTMLDivElement | null>(null);
   const pendingRevealSessionIdRef = useRef<string | null>(null);
+  const lastRevealedPath = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!activeSessionId) {
+      lastRevealedPath.current = null;
+      pendingRevealSessionIdRef.current = null;
+      return;
+    }
+    const ancestors = collectSessionAncestorIds(activeSessionId, tree.parentSessionIdBySession);
+    const groups: string[] = [];
+    let child = activeSessionId;
+    for (const parent of ancestors) {
+      const group = tree.parentGroupBySession.get(child);
+      if (group) {
+        groups.push(sessionGroupKey(parent, group));
+        if (isFunctionSessionGroup(group)) groups.push(sessionGroupKey(parent, "functional"));
+      }
+      child = parent;
+    }
+    // Refreshes of usage and runtime status must preserve manual collapses.
+    const path = JSON.stringify([activeSessionId, groups]);
+    if (lastRevealedPath.current === path) return;
+    lastRevealedPath.current = path;
     pendingRevealSessionIdRef.current = activeSessionId;
-    if (!activeSessionId) return;
-    const ancestors = collectSessionAncestorIds(
-      activeSessionId,
-      tree.parentSessionIdBySession,
-    );
     if (ancestors.length === 0) return;
     setExpandedSessionIds((current) => {
       if (ancestors.every((sessionId) => current.has(sessionId))) {
@@ -109,22 +128,8 @@ export function ProjectOverviewSessionTreeList({
       ancestors.forEach((sessionId) => next.add(sessionId));
       return next;
     });
-    setExpandedGroupKeys((current) => {
-      const next = new Set(current);
-      let childSessionId: string | undefined = activeSessionId;
-      while (childSessionId) {
-        const parentSessionId =
-          tree.parentSessionIdBySession.get(childSessionId);
-        const parentGroup = tree.parentGroupBySession.get(childSessionId);
-        if (!parentSessionId || !parentGroup) break;
-        next.add(sessionGroupKey(parentSessionId, parentGroup));
-        if (isFunctionSessionGroup(parentGroup)) {
-          next.add(sessionGroupKey(parentSessionId, "functional"));
-        }
-        childSessionId = parentSessionId;
-      }
-      return next.size === current.size ? current : next;
-    });
+    setExpandedGroupKeys(current => groups.every(group => current.has(group))
+      ? current : new Set([...current, ...groups]));
   }, [
     activeSessionId,
     tree.parentGroupBySession,
@@ -140,25 +145,43 @@ export function ProjectOverviewSessionTreeList({
     }
     const activeElement = activeSessionElementRef.current;
     const scrollContainer = activeElement?.closest<HTMLElement>(
-      ".project-category-overview__sessions",
+      ".project-category-overview__sessions, .project-list-panel__session-viewport",
     );
     if (!activeElement || !scrollContainer) return undefined;
+    const sidebar = scrollContainer.closest<HTMLElement>(".workspace-projects-panel__body");
+    const outerContainer = sidebar ?? scrollContainer;
 
     let animationFrame = 0;
     let resizeObserver: ResizeObserver | null = null;
+    let disposed = false;
+    let waitingForRows = false;
     const revealWhenVisible = () => {
       if (
-        pendingRevealSessionIdRef.current !== activeSessionId
+        disposed || waitingForRows || pendingRevealSessionIdRef.current !== activeSessionId
         || scrollContainer.clientHeight <= 0
+        || activeElement.closest("[inert]")
       ) {
         return;
       }
-      const activeRect = activeElement.getBoundingClientRect();
-      const containerRect = scrollContainer.getBoundingClientRect();
-      if (activeRect.top < containerRect.top) {
-        scrollContainer.scrollTop += activeRect.top - containerRect.top;
-      } else if (activeRect.bottom > containerRect.bottom) {
-        scrollContainer.scrollTop += activeRect.bottom - containerRect.bottom;
+      // Both an opening ancestor and a previous project closing above it change this row's position.
+      const slides = outerContainer.getAnimations({ subtree: true }).filter(animation =>
+        "transitionProperty" in animation && animation.transitionProperty === "grid-template-rows");
+      if (slides.length) {
+        waitingForRows = true;
+        void Promise.allSettled(slides.map(slide => slide.finished)).then(() => {
+          waitingForRows = false;
+          if (!disposed) animationFrame = window.requestAnimationFrame(revealWhenVisible);
+        });
+        return;
+      }
+      for (const viewport of sidebar ? [scrollContainer, sidebar] : [scrollContainer]) {
+        const activeRect = activeElement.getBoundingClientRect();
+        const containerRect = viewport.getBoundingClientRect();
+        if (activeRect.top < containerRect.top) {
+          viewport.scrollTop += activeRect.top - containerRect.top;
+        } else if (activeRect.bottom > containerRect.bottom) {
+          viewport.scrollTop += activeRect.bottom - containerRect.bottom;
+        }
       }
       pendingRevealSessionIdRef.current = null;
       resizeObserver?.disconnect();
@@ -168,6 +191,7 @@ export function ProjectOverviewSessionTreeList({
     resizeObserver = new ResizeObserver(revealWhenVisible);
     resizeObserver.observe(scrollContainer);
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(animationFrame);
       resizeObserver?.disconnect();
     };
@@ -239,28 +263,19 @@ function ProjectOverviewSessionTreeItem({
   renameError,
   renamingSessionBusy,
   renamingSessionId,
-}: {
+}: SessionEditingProps & {
   activeSessionId: string | null;
   activeSessionElementRef: RefObject<HTMLDivElement | null>;
   depth: number;
   expandedGroupKeys: ReadonlySet<string>;
   expandedSessionIds: ReadonlySet<string>;
   node: ProjectOverviewSessionTreeNode;
-  onCancelSessionRename: () => void;
-  onCommitSessionRename: (nextTitle: string) => Promise<void>;
-  onOpenSessionContextMenu: (
-    session: ProjectOverviewSessionWithDisplayUsage,
-    position: { x: number; y: number },
-  ) => void;
-  onSelectSession: (sessionId: string) => Promise<void>;
+  onSelectSession: (sessionId: string) => void;
   onToggleGroup: (
     parentSessionId: string,
     group: ProjectOverviewSessionGroup,
   ) => void;
   onToggleSession: (sessionId: string) => void;
-  renameError: string | null;
-  renamingSessionBusy: boolean;
-  renamingSessionId: string | null;
 }) {
   const { t } = useI18n();
   const session = node.session;
@@ -269,7 +284,7 @@ function ProjectOverviewSessionTreeItem({
   const normalizedStatus = normalizeRuntimeStatus(session.runtime_status);
   const isActive = activeSessionId === sessionId;
   const isExpanded = expandedSessionIds.has(sessionId);
-  const isRenaming = renamingSessionId === sessionId;
+  const isRenaming = renamingSessionId === sessionId && onCancelSessionRename && onCommitSessionRename;
   const depthStyle: SessionDepthStyle = {
     "--project-overview-session-indent": `${depth * 12}px`,
   };
@@ -282,7 +297,7 @@ function ProjectOverviewSessionTreeItem({
   };
 
   return (
-    <>
+    <div className="sliding-row-card" data-expanded={isExpanded}>
       <div
         ref={isActive ? activeSessionElementRef : undefined}
         className={[
@@ -294,6 +309,7 @@ function ProjectOverviewSessionTreeItem({
         ].filter(Boolean).join(" ")}
         style={depthStyle}
         onContextMenu={(event) => {
+          if (!onOpenSessionContextMenu) return;
           event.preventDefault();
           event.stopPropagation();
           onOpenSessionContextMenu(session, {
@@ -307,9 +323,9 @@ function ProjectOverviewSessionTreeItem({
             <SessionSequence sequenceNumber={node.displaySequence} />
             <StatusDot status={normalizedStatus} sessionId={session.session_id} />
             <SessionInlineRename
-              busy={renamingSessionBusy}
+              busy={renamingSessionBusy ?? false}
               defaultValue={title}
-              error={renameError}
+              error={renameError ?? null}
               onCancel={onCancelSessionRename}
               onCommit={onCommitSessionRename}
             />
@@ -319,6 +335,7 @@ function ProjectOverviewSessionTreeItem({
           <button
             className="project-category-overview__session-main"
             type="button"
+            aria-current={isActive ? "true" : undefined}
             aria-expanded={isExpanded}
             onClick={handleSessionClick}
           >
@@ -356,17 +373,13 @@ function ProjectOverviewSessionTreeItem({
               : "projectOverview.card.expandSession",
             { title },
           )}
-          onClick={handleSessionClick}
+          onClick={() => onToggleSession(sessionId)}
         >
-          {isExpanded ? (
-            <CaretDown size={13} weight="bold" aria-hidden="true" />
-          ) : (
-            <CaretRight size={13} weight="bold" aria-hidden="true" />
-          )}
+          <CaretRight className="sliding-rows__caret" size={13} weight="bold" aria-hidden="true" />
         </button>
       </div>
-      {isExpanded ? (
-        <>
+      <SlidingRows expanded={isExpanded}>
+        {() => <>
           {PROJECT_OVERVIEW_SESSION_GROUPS.map((group) => {
             const children = node.childrenByGroup[group];
             const groupExpanded = expandedGroupKeys.has(
@@ -381,8 +394,8 @@ function ProjectOverviewSessionTreeItem({
                   label={t(SESSION_GROUP_LABEL_KEYS[group])}
                   onToggle={() => onToggleGroup(sessionId, group)}
                 />
-                {groupExpanded ? (
-                  children.length > 0 ? (
+                <SlidingRows expanded={groupExpanded}>
+                  {() => children.length > 0 ? (
                     children.map((child) => (
                       <ProjectOverviewSessionTreeItem
                         key={child.session.session_id}
@@ -405,8 +418,8 @@ function ProjectOverviewSessionTreeItem({
                     ))
                   ) : (
                     <EmptySessionGroup depth={depth + 1} />
-                  )
-                ) : null}
+                  )}
+                </SlidingRows>
               </Fragment>
             );
           })}
@@ -427,9 +440,9 @@ function ProjectOverviewSessionTreeItem({
             renamingSessionBusy={renamingSessionBusy}
             renamingSessionId={renamingSessionId}
           />
-        </>
-      ) : null}
-    </>
+        </>}
+      </SlidingRows>
+    </div>
   );
 }
 
@@ -449,28 +462,19 @@ function FunctionalSessionGroups({
   renameError,
   renamingSessionBusy,
   renamingSessionId,
-}: {
+}: SessionEditingProps & {
   activeSessionElementRef: RefObject<HTMLDivElement | null>;
   activeSessionId: string | null;
   depth: number;
   expandedGroupKeys: ReadonlySet<string>;
   expandedSessionIds: ReadonlySet<string>;
   node: ProjectOverviewSessionTreeNode;
-  onCancelSessionRename: () => void;
-  onCommitSessionRename: (nextTitle: string) => Promise<void>;
-  onOpenSessionContextMenu: (
-    session: ProjectOverviewSessionWithDisplayUsage,
-    position: { x: number; y: number },
-  ) => void;
-  onSelectSession: (sessionId: string) => Promise<void>;
+  onSelectSession: (sessionId: string) => void;
   onToggleGroup: (
     parentSessionId: string,
     group: ProjectOverviewSessionGroup,
   ) => void;
   onToggleSession: (sessionId: string) => void;
-  renameError: string | null;
-  renamingSessionBusy: boolean;
-  renamingSessionId: string | null;
 }) {
   const { t } = useI18n();
   const sessionId = node.session.session_id;
@@ -490,8 +494,8 @@ function FunctionalSessionGroups({
         label={t("projectOverview.card.functionalSessionGroup")}
         onToggle={() => onToggleGroup(sessionId, "functional")}
       />
-      {functionalExpanded
-        ? PROJECT_OVERVIEW_FUNCTION_SESSION_GROUPS.map((group) => {
+      <SlidingRows expanded={functionalExpanded}>
+        {() => PROJECT_OVERVIEW_FUNCTION_SESSION_GROUPS.map((group) => {
             const children = node.childrenByGroup[group];
             const expanded = expandedGroupKeys.has(
               sessionGroupKey(sessionId, group),
@@ -505,8 +509,8 @@ function FunctionalSessionGroups({
                   label={t(SESSION_GROUP_LABEL_KEYS[group])}
                   onToggle={() => onToggleGroup(sessionId, group)}
                 />
-                {expanded ? (
-                  children.length > 0 ? (
+                <SlidingRows expanded={expanded}>
+                  {() => children.length > 0 ? (
                     children.map((child) => (
                       <ProjectOverviewSessionTreeItem
                         key={child.session.session_id}
@@ -529,12 +533,12 @@ function FunctionalSessionGroups({
                     ))
                   ) : (
                     <EmptySessionGroup depth={depth + 2} />
-                  )
-                ) : null}
+                  )}
+                </SlidingRows>
               </Fragment>
             );
-          })
-        : null}
+          })}
+      </SlidingRows>
     </>
   );
 }
@@ -572,11 +576,7 @@ function SessionGroupHeader({
       onClick={onToggle}
     >
       <span className="project-category-overview__session-group-label">
-        {expanded ? (
-          <CaretDown size={12} weight="bold" aria-hidden="true" />
-        ) : (
-          <CaretRight size={12} weight="bold" aria-hidden="true" />
-        )}
+        <CaretRight className="sliding-rows__caret" size={12} weight="bold" aria-hidden="true" />
         <span>{label}</span>
       </span>
       <span>{count}</span>

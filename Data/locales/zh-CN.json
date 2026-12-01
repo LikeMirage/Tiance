@@ -215,6 +215,8 @@
       }
     },
     "projectList": {
+      "expandSessions": "展开“{project}”的会话",
+      "collapseSessions": "收起“{project}”的会话",
       "loading": "正在载入项目……",
       "loadFailed": "项目列表载入失败。",
       "emptyAll": "当前没有项目。",
@@ -937,6 +939,7 @@
         "enterCurrentSession": "进入当前会话",
         "expandSession": "展开会话“{title}”",
         "maximize": "放大项目卡片",
+        "folderUnavailable": "项目文件夹不存在或已被移动。",
         "noSessionToEnter": "暂无可进入的会话",
         "revealInExplorer": "在资源管理器中显示",
         "restore": "还原项目卡片",

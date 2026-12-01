@@ -215,6 +215,8 @@
       }
     },
     "projectList": {
+      "expandSessions": "Развернуть беседы проекта «{project}»",
+      "collapseSessions": "Свернуть беседы проекта «{project}»",
       "loading": "Загрузка проектов...",
       "loadFailed": "Не удалось загрузить список проектов.",
       "emptyAll": "Проектов пока нет.",
@@ -937,6 +939,7 @@
         "enterCurrentSession": "Открыть текущий диалог",
         "expandSession": "Развернуть диалог «{title}»",
         "maximize": "Развернуть карточку проекта",
+        "folderUnavailable": "Папка проекта отсутствует или была перемещена.",
         "noSessionToEnter": "Нет диалога для открытия",
         "revealInExplorer": "Показать в Проводнике",
         "restore": "Восстановить карточку проекта",

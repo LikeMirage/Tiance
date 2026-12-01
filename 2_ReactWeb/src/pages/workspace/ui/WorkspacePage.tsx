@@ -257,7 +257,7 @@ export function WorkspacePage({
       handleLayoutPreferenceChange({ sidePanelWidth });
     },
   });
-  const projectDocumentTabs = useDocumentTabs(projectCatalog.selectedProjectId);
+  const projectDocumentTabs = useDocumentTabs(projectCatalog.selectedProjectId, "projects", projectCatalog.selectedProject?.root_path);
   const {
     modal: unsavedChangesModal,
     requestTransition: requestUnsavedTransition,
@@ -268,7 +268,7 @@ export function WorkspacePage({
       readonly: !canModifyToolFolders(toolCatalog.selectedToolset),
     },
   );
-  const toolDocumentTabs = useDocumentTabs(toolFolders.selectedFolder?.project_id ?? null, "tools");
+  const toolDocumentTabs = useDocumentTabs(toolFolders.selectedFolder?.project_id ?? null, "tools", toolFolders.selectedFolder?.root_path);
   const displayedToolset = useMemo(
     () => toolFolders.displayedToolsetId
       ? toolCatalog.items.find((item) => item.category_id === toolFolders.displayedToolsetId) ?? null

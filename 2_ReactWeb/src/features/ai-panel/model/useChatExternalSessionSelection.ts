@@ -16,7 +16,7 @@ type ChatExternalSessionSelectionOptions = {
   onNavigateToMessage?: (sessionId: string, messageId: string) => void;
   projectId: string | null;
   request?: ChatPanelSessionSelectionRequest | null;
-  reloadSessions: (projectId: string) => Promise<ConversationSessionsReloadResult>;
+  reloadSessions: (projectId: string, sessionId: string) => Promise<ConversationSessionsReloadResult>;
   sessions: ConversationSession[];
   showChatView: () => void;
 };
@@ -47,9 +47,9 @@ export function useChatExternalSessionSelection({
     if (!sessions.some((session) => session.session_id === request.sessionId)) {
       if (reloadedRequestIdRef.current !== request.requestId) {
         reloadedRequestIdRef.current = request.requestId;
-        void reloadSessions(projectId).then((result) => {
+        void reloadSessions(projectId, request.sessionId).then((result) => {
           const latestRequest = latestRequestRef.current;
-          if (!latestRequest || latestRequest.requestId !== request.requestId) return;
+          if (latestRequest?.requestId !== request.requestId || handledRequestIdRef.current === request.requestId) return;
           if (result.status === "ignored") {
             reloadedRequestIdRef.current = null;
             return;

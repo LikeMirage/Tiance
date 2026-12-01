@@ -15,6 +15,7 @@ from app.domain.project.project_overview import (
     ProjectOverviewSession,
     ProjectOverviewUsage,
 )
+from app.infra.projects.project_storage import ProjectRootUnavailableError
 from app.services.llm.usage import LlmUsageService, get_llm_usage_service
 from app.services.project.project_conversations import (
     ProjectConversationService,
@@ -51,17 +52,19 @@ class ProjectCategoryOverviewService:
             for project in self._project_service.list_projects()
             if project.category_id == category.category_id
         )
-        session_data = {
-            project.project_id: self._conversation_service.get_overview_data(project.project_id)
-            for project in projects
-        }
+        session_data = {}
+        for project in projects:
+            try:
+                session_data[project.project_id] = self._conversation_service.get_overview_data(project.project_id)
+            except ProjectRootUnavailableError:
+                continue
         project_usage = self._usage_service.get_projects_session_totals({
             project_id: tuple(session.session_id for session in data[0])
             for project_id, data in session_data.items()
         })
         items = tuple(
             self._build_project_overview(
-                project, session_data[project.project_id], project_usage.get(project.project_id, {})
+                project, session_data.get(project.project_id), project_usage.get(project.project_id, {})
             )
             for project in projects
         )
@@ -93,10 +96,12 @@ class ProjectCategoryOverviewService:
         session_data: tuple[
             tuple[ProjectConversationSession, ...], tuple, str | None,
             dict[str, ProjectConversationSessionState],
-        ],
+        ] | None,
         session_usage: dict[str, LlmUsageSummary],
     ) -> ProjectOverviewItem:
-        sessions, session_relations, active_session_id, session_states = session_data
+        sessions, session_relations, active_session_id, session_states = (
+            session_data if session_data is not None else ((), (), None, {})
+        )
         overview_sessions = tuple(
             _session_to_overview(
                 session,
@@ -107,6 +112,7 @@ class ProjectCategoryOverviewService:
         )
         return ProjectOverviewItem(
             project=project,
+            root_unavailable=session_data is None,
             active_session_id=active_session_id,
             active_count=sum(
                 1 for session in overview_sessions if session.runtime_status == "running"

@@ -26,9 +26,12 @@ class ProjectWorkspaceService:
         self,
         project_id: str,
     ) -> dict | None:
+        return self.read_workspace(project_id)[1]
+
+    def read_workspace(self, project_id: str) -> tuple[str, dict | None]:
         with self._state_lock:
             project = self._require_project(project_id)
-            return self._state_store.read_state(project.root_path)
+            return project.root_path, self._state_store.read_state(project.root_path)
 
     def save_state(
         self,
@@ -61,6 +64,20 @@ class ProjectWorkspaceService:
                     open_tabs = [{**tab, "active": False} if tab["kind"] == "web" else tab for tab in open_tabs]
                 payload["open_tabs"] = open_tabs
             return self._state_store.write_state(project.root_path, payload)
+
+    def update_web_location(self, project_id: str, location: dict) -> dict:
+        with self._state_lock:
+            project = self._require_project(project_id)
+            state = self._state_store.read_state(project.root_path) or {}
+            for tab in state.get("open_tabs") or []:
+                if tab.get("kind") == "web" and tab.get("id") == location["id"]:
+                    tab.update(url=location["url"], title=location["title"])
+                    if location.get("favicon"):
+                        tab["favicon"] = location["favicon"]
+                    else:
+                        tab.pop("favicon", None)
+                    return self._state_store.write_state(project.root_path, state)
+            return state
 
     def patch_state(
         self,

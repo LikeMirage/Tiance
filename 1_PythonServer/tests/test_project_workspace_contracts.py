@@ -217,6 +217,23 @@ def test_workspace_get_state_ignores_old_workspace_directory(tmp_path):
     assert not (tmp_path / ".Tiance" / "tiance.db").exists()
 
 
+def test_background_web_navigation_only_updates_an_existing_entry(tmp_path):
+    service = ProjectWorkspaceService(FakeProjectRepository(str(tmp_path)))
+    web = {"kind": "web", "id": "cedf7b0a-b615-4b37-8409-e300dadaf23c",
+           "url": "https://example.test/", "title": "Start", "active": False}
+    file = {"kind": "file", "path": "notes.txt"}
+    service.save_state(PROJECT_ID, expanded_paths=["docs"], open_file_paths=["notes.txt"],
+                       active_file_path="notes.txt", open_tabs=[web, file])
+    location = {**web, "url": "https://example.test/next", "title": "Next", "active": True}
+    state = service.update_web_location(PROJECT_ID, location)
+    assert state["open_tabs"] == [{**location, "active": False}, file]
+    assert state["active_file_path"] == "notes.txt"
+    assert state["expanded_paths"] == ["docs"]
+    assert service.read_workspace(PROJECT_ID) == (str(tmp_path), state)
+    service.patch_state(PROJECT_ID, open_tabs=[file])
+    assert service.update_web_location(PROJECT_ID, location)["open_tabs"] == [file]
+
+
 @pytest.mark.parametrize("favicon", [None, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jmrkAAAAASUVORK5CYII="])
 def test_web_tabs_round_trip_with_files_and_legacy_clients(tmp_path, favicon):
     from app.schemas.project import ProjectWorkspaceStatePatchRequest, ProjectWorkspaceStateResponse

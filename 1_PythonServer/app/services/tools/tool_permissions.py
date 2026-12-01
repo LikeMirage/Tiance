@@ -122,7 +122,7 @@ def combine_tool_permission_evaluations(
 def _load_policy(tool_root: Path) -> dict[str, object]:
     path = tool_root / TOOL_PERMISSIONS_FILE
     try:
-        with path.open("r", encoding="utf-8") as file:
+        with path.open("r", encoding="utf-8-sig") as file:
             return normalize_tool_permission_policy(load(file))
     except (OSError, ValueError, TypeError):
         # A missing or damaged policy must never silently make a tool less restricted.

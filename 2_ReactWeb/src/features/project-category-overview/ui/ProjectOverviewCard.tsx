@@ -31,13 +31,13 @@ import {
   resolveEnterSessionId,
 } from "../model/projectOverviewDisplay";
 import {
-  getDisplaySessionUsage,
   mergeProjectOverviewUsage,
   sumLiveUsageForProject,
   type LiveUsageBySessionKey,
   type ProjectOverviewSessionWithDisplayUsage,
 } from "../model/projectOverviewUsage";
-import { buildProjectOverviewSessionTree } from "../model/projectOverviewSessionTree";
+import { useProjectOverviewSessionTree } from "../model/useProjectOverviewSessionTree";
+import { rememberOverviewSelection } from "../../../services/project/getProjectOverview";
 import { ProjectOverviewSessionTreeList } from "./ProjectOverviewSessionTree";
 
 type ProjectOverviewCardProps = {
@@ -100,20 +100,7 @@ export function ProjectOverviewCard({
   const [isRevealingProject, setIsRevealingProject] = useState(false);
   const [selectedUsageSessionId, setSelectedUsageSessionId] = useState<string | null>(null);
   const sessions = item.sessions;
-  const displaySessions = useMemo(
-    () => sessions.map((session) => ({
-      ...session,
-      displayUsage: getDisplaySessionUsage(projectId, session, liveUsageBySessionKey),
-    })),
-    [liveUsageBySessionKey, projectId, sessions],
-  );
-  const sessionTree = useMemo(
-    () => buildProjectOverviewSessionTree(
-      displaySessions,
-      item.session_relations ?? [],
-    ),
-    [displaySessions, item.session_relations],
-  );
+  const { displaySessions, sessionTree } = useProjectOverviewSessionTree(item, liveUsageBySessionKey);
   const displayProjectUsage = useMemo(
     () => mergeProjectOverviewUsage(
       item.usage,
@@ -259,7 +246,10 @@ export function ProjectOverviewCard({
               onCommitSessionRename={onCommitSessionRename}
               onOpenSessionContextMenu={(session, position) =>
                 onOpenSessionContextMenu(projectId, session, position)}
-              onSelectSession={(sessionId) => onSelectSession(projectId, sessionId)}
+              onSelectSession={(sessionId) => {
+                rememberOverviewSelection(item);
+                void onSelectSession(projectId, sessionId);
+              }}
               renameError={renameError}
               renamingSessionBusy={renamingSessionBusy}
               renamingSessionId={renamingSessionId}

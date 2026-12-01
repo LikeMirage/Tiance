@@ -102,6 +102,15 @@ def test_existing_role_cannot_restore_removed_cancellation_options(tmp_path):
     assert seed.settings["upstream_retry_count"] == 4
 
 
+def test_role_seed_preserves_prompt_saved_with_utf8_bom(tmp_path):
+    _, _, service, _ = _build_services(tmp_path)
+    role = service.ensure_default_role()
+    path = tmp_path / "roles" / role.project_id / "prompt.json"
+    path.write_text(dumps({"system_prompt": "角色专用提示"}, ensure_ascii=False), encoding="utf-8-sig")
+
+    assert service.build_new_session_seed(role.project_id).settings["system_prompt"] == "角色专用提示"
+
+
 def test_role_application_ignores_invalid_fields_and_tracks_custom_state(tmp_path):
     project_service, conversation_service, role_service, _default_roles = (
         _build_services(tmp_path)

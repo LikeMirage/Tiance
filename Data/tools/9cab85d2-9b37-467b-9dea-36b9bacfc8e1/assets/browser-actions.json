@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "actions": {
+    "observe": [
+      {
+        "op": "inspect",
+        "bind": {
+          "offset": "offset",
+          "limit": "limit",
+          "query": "query",
+          "kind": "kind",
+          "scope": "scope"
+        }
+      }
+    ],
+    "read": [
+      {
+        "op": "read",
+        "bind": {
+          "offset": "offset",
+          "limit": "limit",
+          "scope": "scope"
+        }
+      }
+    ],
+    "find_text": [
+      {
+        "op": "find_text",
+        "bind": {
+          "query": "query",
+          "offset": "offset",
+          "limit": "limit",
+          "scope": "scope"
+        }
+      }
+    ],
+    "overview": [
+      {
+        "op": "read",
+        "defaults": {
+          "limit": 600
+        },
+        "bind": {
+          "scope": "scope"
+        }
+      },
+      {
+        "op": "inspect",
+        "defaults": {
+          "limit": 6,
+          "scope": "main"
+        },
+        "bind": {
+          "scope": "scope"
+        }
+      }
+    ],
+    "choices": [
+      {
+        "op": "options",
+        "bind": {
+          "offset": "offset",
+          "limit": "limit",
+          "ref": "select_ref"
+        }
+      }
+    ],
+    "wait_for": [
+      {
+        "op": "check",
+        "bind": {
+          "query": "query",
+          "condition": "condition",
+          "kind": "kind",
+          "scope": "scope"
+        }
+      }
+    ],
+    "click": [
+      {
+        "op": "click",
+        "bind": {
+          "ref": "ref"
+        }
+      }
+    ],
+    "click_and_wait": [
+      {
+        "op": "click",
+        "bind": {
+          "ref": "ref"
+        }
+      },
+      {
+        "op": "check",
+        "bind": {
+          "query": "query",
+          "condition": "condition",
+          "kind": "kind",
+          "scope": "scope"
+        }
+      }
+    ],
+    "fill": [
+      {
+        "op": "fill",
+        "bind": {
+          "ref": "ref",
+          "text": "text"
+        }
+      }
+    ],
+    "fill_and_click": [
+      {
+        "op": "fill",
+        "bind": {
+          "ref": "ref",
+          "text": "text"
+        }
+      },
+      {
+        "op": "click",
+        "bind": {
+          "ref": "button_ref"
+        }
+      }
+    ],
+    "scroll": [
+      {
+        "op": "scroll",
+        "bind": {
+          "pixels": "pixels",
+          "ref": "region_ref"
+        }
+      }
+    ]
+  }
+}

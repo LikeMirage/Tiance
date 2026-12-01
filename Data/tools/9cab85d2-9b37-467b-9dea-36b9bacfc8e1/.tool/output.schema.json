@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string"
+    },
+    "tab_id": {
+      "type": "string"
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "failed_step": {
+      "type": "integer"
+    },
+    "code": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

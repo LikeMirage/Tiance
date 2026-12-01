@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import { createElement } from "react";
+import { act, createElement } from "react";
+import { create } from "react-test-renderer";
 import { renderToStaticMarkup } from "react-dom/server";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const vite = await createServer({
   appType: "custom",
@@ -341,6 +344,26 @@ test("overview rows and chat title share the local number while API session data
   assert.equal(root.sequence_number, 115);
   const pending = renderToStaticMarkup(createElement(SessionDisplayTitle, { session: root, displaySequence: null }));
   assert.doesNotMatch(pending, /session-title-index/);
+});
+
+test("选中子会话后可以直接收起上级，刷新用量保留折叠状态", async t => {
+  const { sessions, relations } = groupedFixture();
+  const renderTree = () => createElement(ProjectOverviewSessionTreeList, {
+    projectId: "project", activeSessionId: "deeper-child",
+    onSelectSession: () => assert.fail("展开或收起不应切换会话"),
+    tree: buildProjectOverviewSessionTree(sessions, relations),
+  });
+  let view;
+  await act(async () => { view = create(renderTree()); });
+  t.after(async () => { await act(async () => view.unmount()); });
+  const parentArrow = () => view.root.findAllByType("div").find(row =>
+    row.props.className?.split(" ").includes("project-category-overview__session") &&
+    row.findAllByProps({ children: "old-root" }).length > 0
+  ).findByProps({ className: "project-category-overview__session-toggle" });
+  assert.equal(parentArrow().props["aria-expanded"], true);
+  await act(async () => parentArrow().props.onClick());
+  await act(async () => view.update(renderTree()));
+  assert.equal(parentArrow().props["aria-expanded"], false);
 });
 
 function session(sessionId, sequenceNumber) {

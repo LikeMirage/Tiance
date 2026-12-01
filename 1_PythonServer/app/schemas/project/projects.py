@@ -189,6 +189,7 @@ class ProjectOverviewItemResponse(BaseModel):
     """分类项目总览中的单个项目卡片数据"""
 
     project: ProjectResponse
+    root_unavailable: bool = False
     active_session_id: str | None = None
     active_count: int
     idle_count: int
@@ -203,6 +204,7 @@ class ProjectOverviewItemResponse(BaseModel):
     def from_domain(cls, item: ProjectOverviewItem) -> "ProjectOverviewItemResponse":
         return cls(
             project=ProjectResponse.from_domain(item.project),
+            root_unavailable=item.root_unavailable,
             active_session_id=item.active_session_id,
             active_count=item.active_count,
             idle_count=item.idle_count,

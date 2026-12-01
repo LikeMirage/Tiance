@@ -3,6 +3,7 @@ import type { WorkspaceTabEntry } from "../../entities/editor/model/editorDocume
 
 export type WorkspaceStateResponse = {
   project_id: string;
+  root_path?: string;
   expanded_paths: string[];
   open_file_paths: string[];
   open_tabs?: WorkspaceTabEntry[] | null;

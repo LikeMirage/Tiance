@@ -24,6 +24,7 @@ import {
 } from "../../../features/project-catalog/ui/ProjectListPanel";
 import { ServerDirectoryPicker } from "../../../features/server-directory-picker/ui/ServerDirectoryPicker";
 import { useI18n } from "../../../shared/i18n";
+import { useWorkspaceNavigation } from "../../../shared/model/workspaceNavigation";
 import { ConfirmModal } from "../../../shared/ui/confirm-modal/ConfirmModal";
 import { EdgeScrollbar } from "@/shared/ui/edge-scrollbar";
 import { SlidingViewStage } from "../../../shared/ui/sliding-view-stage/SlidingViewStage";
@@ -464,6 +465,7 @@ function WorkspaceProjectList({
     categoryId: projectCatalog.selectedCategoryId,
     createProjectsFromFolders: projectCatalog.createProjectsFromFolders,
   });
+  const { selectProjectSession } = useWorkspaceNavigation();
   const { isFileDragOver, targetRef } = useDesktopFileDropTarget<HTMLDivElement>({
     enabled: allowExternalImport,
     onFileDrop: folderImport.handleFileDrop,
@@ -501,6 +503,7 @@ function WorkspaceProjectList({
         </div>
       ) : null}
       <ProjectListPanel
+        onSelectSession={selectProjectSession}
         itemKind={projectCatalog.selectedCategory?.category_kind ?? "project"}
         projectCatalog={projectCatalog}
         searchKeyword={searchKeyword}

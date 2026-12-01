@@ -85,6 +85,7 @@ export type ProjectOverviewUsage = {
 
 export type ProjectOverviewItem = {
   project: Project;
+  root_unavailable: boolean;
   active_session_id: string | null;
   active_count: number;
   idle_count: number;

@@ -96,6 +96,19 @@ def test_missing_parameter_permission_type_is_unknown_and_asks(tmp_path: Path):
     assert evaluation.facts[0].scope == "all"
 
 
+def test_bom_permission_file_keeps_explicit_denial(tmp_path):
+    policy = build_default_tool_permission_policy()
+    policy["policies"]["ui_control"]["all"] = "deny"
+    (tmp_path / ".tool").mkdir()
+    (tmp_path / ".tool/permissions.json").write_text(json.dumps(policy), encoding="utf-8-sig")
+    evaluation = evaluate_tool_permissions(
+        tool_name="test_tool", arguments={"action": "inspect"},
+        input_schema={"properties": {"action": {"permission_type": "ui_control"}}},
+        tool_root=str(tmp_path), workspace_root=None, project_id=None,
+    )
+    assert evaluation.decision == "deny"
+
+
 @pytest.mark.parametrize("broken_policy", [None, "not json"])
 def test_missing_or_invalid_policy_asks_for_unresolved_deletion(tmp_path, broken_policy):
     if broken_policy is not None:

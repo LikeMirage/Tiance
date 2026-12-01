@@ -5,13 +5,14 @@ import { EdgeScrollbar } from "./EdgeScrollbar";
 
 type EdgeScrollAreaProps = ComponentPropsWithoutRef<"div"> & {
   frameClassName?: string;
+  scrollbarSide?: "left" | "right";
   viewportRef?: RefObject<HTMLDivElement | null>;
   onUserScroll?: () => void;
 };
 
 /** Keeps the actual scrolling element available for focus, selection and reading position. */
 export function EdgeScrollArea({
-  frameClassName = "", viewportRef, onUserScroll, className = "", children, id, ...props
+  frameClassName = "", scrollbarSide, viewportRef, onUserScroll, className = "", children, id, ...props
 }: EdgeScrollAreaProps) {
   const { t } = useI18n();
   const localRef = useRef<HTMLDivElement>(null);
@@ -23,7 +24,7 @@ export function EdgeScrollArea({
       <div {...props} className={`edge-scroll-viewport ${className}`} id={scrollId} ref={scrollRef}>
         {children}
       </div>
-      <EdgeScrollbar scrollRef={scrollRef} scrollId={scrollId}
+      <EdgeScrollbar scrollRef={scrollRef} scrollId={scrollId} side={scrollbarSide}
         label={props["aria-label"] ?? t("common.scrollbar")} onUserScroll={onUserScroll} />
     </div>
   );

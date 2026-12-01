@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 from app.config import ShellSettings
 from app.editor_browser import EditorBrowser
+from app.editor_web_operations import operate_page
 from app.editor_browser_history import read_editor_downloads, read_editor_history, read_editor_records_page
 from app.external_file_import import ExternalFileImportResult, copy_external_entries_to_directory
 from app.runtime import is_shell_api_allowed_url
@@ -170,6 +171,19 @@ class ShellApi:
     def editor_web_command(self, tab_id: str, action: str, url: str = "") -> dict | None:
         window = self._require_allowed_window()
         return _run_on_native_window_thread(window, lambda: self._editor_browser.command(tab_id, action, url))
+
+    def editor_web_step(self, tab_id: str, step: dict) -> dict:
+        return self.editor_web_step_v3(tab_id, step)
+
+    def editor_web_step_v3(self, tab_id: str, step: dict) -> dict:
+        window = self._require_allowed_window()
+        return operate_page(self._editor_browser, lambda fn: _run_on_native_window_thread(window, fn),
+                            tab_id, step, (self._settings.app_url, self._settings.dev_url,
+                                           self._settings.api_url, self._settings.backend_url))
+
+    def editor_web_prepare(self, tab_id: str, url: str, workspace_root: str) -> None:
+        window = self._require_allowed_window()
+        _run_on_native_window_thread(window, lambda: self._editor_browser.prepare(tab_id, url, workspace_root))
 
     def editor_web_close(self, tab_id: str) -> None:
         window = self._require_allowed_window()

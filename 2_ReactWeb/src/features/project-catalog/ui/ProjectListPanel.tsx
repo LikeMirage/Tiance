@@ -1,13 +1,17 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowSquareIn, Check } from "@phosphor-icons/react";
+import { ArrowSquareIn, CaretRight, Check } from "@phosphor-icons/react";
 
 import type { UseProjectCatalogResult } from "../model/useProjectCatalog";
 import { runSequentialProjectBatchAction } from "../model/projectBatchActions";
 import { useProjectListSelection } from "../model/useProjectListSelection";
+import { useProjectListExpansion } from "../model/useProjectListExpansion";
+import { SlidingRows } from "../../../shared/ui/sliding-content/SlidingRows";
+import { prefetchProjectOverview } from "../../../services/project/getProjectOverview";
 import { useI18n } from "../../../shared/i18n";
 import { useReorderListAnimation } from "../../../shared/model/reorder-list-animation/useReorderListAnimation";
 import { ProjectDeleteConfirmModal } from "./ProjectDeleteConfirmModal";
 import { ProjectListContextMenu } from "./ProjectListContextMenu";
+import { ProjectListSessions } from "./ProjectListSessions";
 import type { PendingProjectDelete, ProjectContextMenuState } from "./projectListPanelTypes";
 import type { ProjectKind } from "../../../entities/project/model/project";
 import { PROJECT_DRAG_MIME_TYPE, serializeProjectDragData } from "../../../entities/project/model/projectDragData";
@@ -38,6 +42,7 @@ export type ProjectListPanelProjectCatalog = Pick<
   | "selectedCategoryProjects"
   | "selectedCategoryId"
   | "selectedProjectId"
+  | "selectedSessionId"
   | "state"
 > & {
   expandProject: (projectId: string) => boolean | void | Promise<boolean | void>;
@@ -47,6 +52,7 @@ export type ProjectListPanelProjectCatalog = Pick<
 
 export type ProjectListPanelProps = {
   itemKind?: ProjectKind;
+  onSelectSession: (projectId: string, sessionId: string) => Promise<boolean>;
   projectCatalog: ProjectListPanelProjectCatalog;
   searchKeyword: string;
 };
@@ -57,12 +63,14 @@ export type ProjectListPanelProps = {
 
 export const ProjectListPanel = memo(function ProjectListPanel({
   itemKind = "project",
+  onSelectSession,
   projectCatalog,
   searchKeyword,
 }: ProjectListPanelProps) {
   const { language, t } = useI18n();
   const normalizedKeyword = searchKeyword.trim().toLowerCase();
   const categoryProjects = projectCatalog.selectedCategoryProjects;
+  const expansion = useProjectListExpansion(projectCatalog.selectedProjectId, projectCatalog.selectedSessionId);
   const filteredProjects = useMemo(
     () =>
       normalizedKeyword.length === 0
@@ -333,14 +341,20 @@ export const ProjectListPanel = memo(function ProjectListPanel({
           const showBefore = dragHoverTarget?.projectId === proj.project_id && dragHoverTarget.position === "before";
           const showAfter = dragHoverTarget?.projectId === proj.project_id && dragHoverTarget.position === "after";
           const isRenaming = renamingId === proj.project_id;
+          const sessionsExpanded = expansion.isExpanded(proj.project_id);
+          const prepareRow = () => {
+            projectCatalog.prepareProject?.(proj.project_id);
+            if (!sessionsExpanded) prefetchProjectOverview(proj.project_id);
+          };
+          const toggleLabel = t(sessionsExpanded ? "projectList.collapseSessions" : "projectList.expandSessions", { project: proj.name });
 
-          return (
-            <article key={proj.project_id}
+          return <div key={proj.project_id} className="sliding-row-card" data-expanded={sessionsExpanded}
+            ref={node => listAnimation.registerAnimatedItem(proj.project_id, node)}>
+            <article
               ref={(node) => {
                 if (node) {
                   projectItemNodesRef.current.set(proj.project_id, node);
-                  listAnimation.registerAnimatedItem(proj.project_id, node as HTMLDivElement);
-                }
+                } else projectItemNodesRef.current.delete(proj.project_id);
               }}
               className={[
                 "catalog-list-entry",
@@ -415,7 +429,8 @@ export const ProjectListPanel = memo(function ProjectListPanel({
                   y: e.clientY,
                 });
               }}
-              onPointerEnter={() => projectCatalog.prepareProject?.(proj.project_id)}>
+              onPointerEnter={prepareRow}
+              onFocusCapture={prepareRow}>
               {showBefore && <div className="project-list-panel__drop-indicator" />}
 
               {isRenaming ? (
@@ -474,15 +489,19 @@ export const ProjectListPanel = memo(function ProjectListPanel({
                   className="catalog-list-entry__main project-list-panel__item-main"
                   type="button"
                   aria-pressed={isSelected}
-                  onFocus={() => projectCatalog.prepareProject?.(proj.project_id)}
-                  onClick={(event) => {
+                  onClick={async (event) => {
                     if (event.ctrlKey || event.metaKey) {
                       toggleSelection(proj.project_id);
                       return;
                     }
                     if (event.detail > 1) return;
+                    if (sessionsExpanded) {
+                      expansion.toggle(proj.project_id);
+                      return;
+                    }
+                    if (await projectCatalog.selectProject(proj.project_id) === false) return;
                     replaceSelection([proj.project_id]);
-                    void projectCatalog.selectProject(proj.project_id);
+                    expansion.select(proj.project_id);
                   }}
                   onDoubleClick={() => {
                     replaceSelection([proj.project_id]);
@@ -524,9 +543,28 @@ export const ProjectListPanel = memo(function ProjectListPanel({
                 </button>
               ) : null}
 
+              {!isRenaming && (
+                <button
+                  className="catalog-list-entry__enter project-list-panel__enter"
+                  type="button"
+                  aria-expanded={sessionsExpanded}
+                  aria-label={toggleLabel}
+                  title={toggleLabel}
+                  onClick={() => expansion.toggle(proj.project_id)}
+                >
+                  <CaretRight className="sliding-rows__caret" size={14} aria-hidden="true" />
+                </button>
+              )}
               {showAfter && <div className="project-list-panel__drop-indicator" />}
             </article>
-          );
+            <SlidingRows expanded={sessionsExpanded}>
+              <ProjectListSessions
+                projectId={proj.project_id}
+                activeSessionId={isActive ? projectCatalog.selectedSessionId : null}
+                onSelectSession={onSelectSession}
+              />
+            </SlidingRows>
+          </div>;
         })}
       </nav>
 

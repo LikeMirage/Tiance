@@ -239,7 +239,7 @@ class ProviderFileStore:
     @staticmethod
     def _read_json(path: Path, *, required: bool) -> dict[str, Any] | None:
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload = json.loads(path.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
             if not required:
                 return None

@@ -543,7 +543,7 @@ class RoleConfigurationApplicationService:
                 project_id,
                 file_name,
             )
-            payload = loads(content)
+            payload = loads(content.removeprefix("\ufeff"))
         except (NotFoundError, JSONDecodeError, TypeError, ValueError, OSError):
             return {}
         return payload if isinstance(payload, dict) else {}

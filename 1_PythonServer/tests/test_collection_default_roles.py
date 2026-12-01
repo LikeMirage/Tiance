@@ -158,7 +158,8 @@ def test_failed_move_rolls_back_table_and_version_then_can_retry(tmp_path):
     assert DefaultRoleRepository(database).get_all()["tool"] == "fixed"
 
 
-def test_public_initial_defaults_do_not_override_saved_choices(tmp_path):
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_public_initial_defaults_do_not_override_saved_choices(tmp_path, encoding):
     database = tmp_path / "global.db"
     ensure_database_schema(database)
     template = tmp_path / "initial-defaults.json"
@@ -166,7 +167,7 @@ def test_public_initial_defaults_do_not_override_saved_choices(tmp_path):
     assert repository.get_all() == {}
     template.write_text(dumps({"schemaVersion": 1, "defaults": {
         "tool": "tool-author", "role": "role-author",
-    }}), encoding="utf-8")
+    }}), encoding=encoding)
     assert repository.get_all() == {"tool": "tool-author", "role": "role-author"}
     repository.save(ProjectKind.TOOL, "chosen-by-user")
     assert repository.get_all() == {"tool": "chosen-by-user", "role": "role-author"}

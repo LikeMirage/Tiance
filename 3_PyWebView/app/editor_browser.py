@@ -104,6 +104,26 @@ class EditorBrowser:
 
         capture.GetAwaiter().OnCompleted(Action(completed))
 
+    def prepare(self, tab_id, url, workspace_root=None):
+        """Materialize an open tab without selecting it or moving a visible page."""
+        host = self.window.native.webview
+        if not self.watching_host:
+            host.CoreWebView2.NavigationStarting += self._host_navigating
+            self.watching_host = True
+        page = self.pages.get(tab_id)
+        if page is None:
+            if not web_address(url):
+                raise ValueError("网页标签缺少有效网址。")
+            def notify(state):
+                host.CoreWebView2.PostWebMessageAsJson(json.dumps({"type": "editor-web-state", "id": tab_id, "state": state}))
+
+            page = EditorPage(host.Parent, self.profile, url, notify, workspace_root, self.download_paths, self.appearance)
+            self.pages[tab_id] = page
+            page.view.Size = host.ClientSize
+        elif workspace_root:
+            page.workspace_root = workspace_root
+        return page
+
     def layout(self, tab_id, url, edges, workspace_root=None):
         from System.Drawing import Rectangle
 
@@ -115,23 +135,12 @@ class EditorBrowser:
         if len(edges) != 4 or not all(isfinite(n) and 0 <= n <= 1 for n in edges):
             raise ValueError("网页显示区域无效")
         host = self.window.native.webview
-        if not self.watching_host:
-            host.CoreWebView2.NavigationStarting += self._host_navigating
-            self.watching_host = True
         left, top, right, bottom = edges
         x, y = round(host.ClientSize.Width * left), round(host.ClientSize.Height * top)
         width, height = round(host.ClientSize.Width * right) - x, round(host.ClientSize.Height * bottom) - y
         if width <= 0 or height <= 0:
             return self.layout(tab_id, url, None)
-        page = self.pages.get(tab_id)
-        if page is None:
-            def notify(state):
-                host.CoreWebView2.PostWebMessageAsJson(json.dumps({"type": "editor-web-state", "id": tab_id, "state": state}))
-
-            page = EditorPage(host.Parent, self.profile, url, notify, workspace_root, self.download_paths, self.appearance)
-            self.pages[tab_id] = page
-        elif workspace_root:
-            page.workspace_root = workspace_root
+        page = self.prepare(tab_id, url, workspace_root)
         for other in self.pages.values():
             if other is not page and other.view.Visible:
                 other.cover_request = None
@@ -195,6 +204,7 @@ class EditorPage:
         self.favicon = ""
         self.favicon_revision = 0
         self.cover_request = None
+        self.last_location = None
         self.workspace_root = workspace_root
         self.download_paths = download_paths
         self.navigation_id = None
@@ -405,8 +415,15 @@ class EditorPage:
         event.Cancel = True
 
     def publish(self, *_args):
-        if not self.view.IsDisposed and self.view.Visible:
-            self.notify(self.state())
+        if self.view.IsDisposed:
+            return
+        state = self.state()
+        location = (state["url"], state["title"], state["favicon"])
+        if self.view.Visible:
+            self.notify(state)
+        elif location != self.last_location:
+            self.notify({**state, "background": True})
+        self.last_location = location
 
     def state(self):
         core = self.core

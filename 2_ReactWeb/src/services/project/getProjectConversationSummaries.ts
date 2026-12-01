@@ -1,6 +1,7 @@
 import type { ConversationSessionListResponse, ConversationSessionState } from "../../entities/llm-chat/model/conversation";
 import { fetchJson, HttpRequestError } from "../http/httpClient";
 import { getProjectConversationDetail } from "./getProjectConversationDetail";
+import { createProjectHoverPrefetch } from "./projectHoverPrefetch";
 
 export type ConversationSummaries = Omit<ConversationSessionListResponse, "session_states"> & {
   session_states: Record<string, Omit<ConversationSessionState, "draft" | "references">>;
@@ -13,37 +14,8 @@ export function getProjectConversationSummaries(projectId: string, signal?: Abor
   );
 }
 
-// Hover and keyboard focus share one speculative summary. A click takes ownership;
-// subsequent pointer movement can only cancel an unclaimed request.
-type SummaryPrefetch = {
-  projectId: string;
-  expires: number;
-  controller: AbortController;
-  result: Promise<ConversationSummaries | null>;
-};
-let prefetch: SummaryPrefetch | null = null;
-
-export function prefetchConversationSummaries(projectId: string) {
-  if (prefetch?.projectId === projectId && prefetch.expires > Date.now()) return;
-  prefetch?.controller.abort();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8_000);
-  const result = getProjectConversationSummaries(projectId, controller.signal)
-    .catch(() => null).finally(() => clearTimeout(timeout));
-  prefetch = { projectId, expires: Date.now() + 3_000, controller, result };
-}
-
-async function takePrefetchedSummary(projectId: string, signal?: AbortSignal) {
-  if (prefetch?.projectId !== projectId) return null;
-  const entry = prefetch;
-  prefetch = null;
-  if (entry.expires <= Date.now()) { entry.controller.abort(); return null; }
-  signal?.throwIfAborted();
-  const cancel = () => entry.controller.abort();
-  signal?.addEventListener("abort", cancel, { once: true });
-  try { return await entry.result; }
-  finally { signal?.removeEventListener("abort", cancel); }
-}
+const summaryPrefetch = createProjectHoverPrefetch(getProjectConversationSummaries);
+export const prefetchConversationSummaries = summaryPrefetch.prepare;
 
 export async function loadSelectedConversationList(
   projectId: string,
@@ -52,7 +24,7 @@ export async function loadSelectedConversationList(
   signal?: AbortSignal,
   usePrefetch = false,
 ): Promise<ConversationSessionListResponse> {
-  const prepared = usePrefetch ? await takePrefetchedSummary(projectId, signal) : null;
+  const prepared = usePrefetch ? await summaryPrefetch.take(projectId, signal) : null;
   signal?.throwIfAborted();
   const summary = prepared && (!selectedId || prepared.items.some(item => item.session_id === selectedId))
     ? prepared : await getProjectConversationSummaries(projectId, signal);

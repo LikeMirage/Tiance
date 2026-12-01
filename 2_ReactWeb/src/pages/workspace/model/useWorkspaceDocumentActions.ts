@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isEditorBrowserAvailable } from "../../../shared/desktop/editorBrowser";
+import { isEditorBrowserAvailable, useEditorPageOperationsVersion } from "../../../shared/desktop/editorBrowser";
 
 import type { DocumentTab } from "../../../entities/editor/model/editorDocument";
 import type { EditorReferenceViewerPayload } from "../../../entities/editor/model/editorReference";
@@ -23,6 +23,7 @@ import { makeTabId } from "../../../features/document-tabs/model/documentTabUtil
 import { isOverviewEditorTab } from "../../../features/document-tabs/model/workspaceTabEntries";
 import { referenceOriginalFile, referenceRevealTarget } from "../../../entities/editor/model/referenceNavigation";
 import { DocumentRevealError } from "../../../entities/editor/model/documentReveal";
+import { createEditorPageClientToolRegistration } from "../../../features/client-tools/model/editorPageClientTool";
 
 type UseWorkspaceDocumentActionsOptions = {
   documentTabs: ReturnType<typeof useDocumentTabs>;
@@ -277,12 +278,18 @@ export function useWorkspaceDocumentActions({
     ? documentTabs.activeTab
     : null;
   const visibleActiveTabId = visibleActiveTab ? documentTabs.activeTabId : null;
+  const pageVersion = useEditorPageOperationsVersion();
   const clientToolRegistrations = useMemo(() => [
     createEditorTabsClientToolRegistration({
       getEditorTabs: () => createEditorTabsCapability(documentTabsRef.current),
       getProjectId: () => projectIdRef.current,
     }),
-  ], []);
+    ...(pageVersion ? [createEditorPageClientToolRegistration(
+      (project, key) => documentTabsRef.current.findOpenWebPage(project, key),
+      (project, key, signal) => documentTabsRef.current.restoreBackgroundWebPage(project, key, signal),
+      pageVersion,
+    )] : []),
+  ], [pageVersion]);
   const activeConversationDataFile = useMemo(
     () => getActiveConversationDataFile(visibleActiveTab),
     [

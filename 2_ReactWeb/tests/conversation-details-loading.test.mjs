@@ -29,8 +29,8 @@ const mocks = {
     },
   },
   "../../../services/project/getProjectConversationSummaries": {
-    loadSelectedConversationList(pid, selectedId, states) {
-      return new Promise((resolve, reject) => lists.push({ pid, selectedId, states, resolve, reject }));
+    loadSelectedConversationList(pid, selectedId, states, _signal, usePrefetch) {
+      return new Promise((resolve, reject) => lists.push({ pid, selectedId, states, usePrefetch, resolve, reject }));
     },
   },
 };
@@ -61,7 +61,21 @@ function response(id = "a") { return { project_id: "p", revision: 1, active_sess
   session_states: { a: state(id === "a" ? "draft-a" : ""), b: state(id === "b" ? "draft-b" : ""), c: state("") },
   branch_nodes: [], message_variants: [] }; }
 function detail(id) { return { project_id: "p", revision: 2, session: session(id), state: state(`draft-${id}`) }; }
-function Harness(options) { value = useConversationSessions(options); return null; }
+const { useChatExternalSessionSelection } = load(fileURLToPath(new URL(
+  "../src/features/ai-panel/model/useChatExternalSessionSelection.ts", import.meta.url,
+)));
+function Harness(options) {
+  value = useConversationSessions(options);
+  useChatExternalSessionSelection({
+    ...options,
+    sessions: value.sessions,
+    activeSessionId: value.activeSessionId,
+    activateSession: value.activateSession,
+    handledRequestIdRef: React.useRef(null),
+    reloadSessions: value.reloadSessionsForSelection,
+  });
+  return null;
+}
 async function setup(preferredSessionId = null, loaded = response()) {
   requests = []; saves = []; lists = [];
   props = { projectId: "p", preferredSessionId, activeProjectIdRef: { current: null }, activeSessionIdRef: { current: null },
@@ -179,21 +193,72 @@ test("explicit overview target selected during initial loading is persisted in t
 
 test("navigation joins a pending list read; only a server change triggers a trailing refresh", async () => {
   await setup();
-  const select = () => value.reloadSessionsForSelection("p");
+  const select = () => value.reloadSessionsForSelection("p", "b");
   const first = select();
-  assert.equal(select(), first);
+  const joined = select();
   assert.equal(lists.length, 2);
-  await act(async () => { lists[1].resolve(response()); await first; });
+  await act(async () => { lists[1].resolve(response()); assert.equal(await joined, await first); });
   assert.equal(lists.length, 2);
   const second = select();
   await act(async () => {
     serverChangeListener({ source: "server", kind: "structure", projectId: "p" });
     serverChangeListener({ source: "server", kind: "structure", projectId: "p" });
-    assert.equal(select(), second);
-    lists[2].resolve(response()); await second;
+    const joined = select();
+    lists[2].resolve(response()); assert.equal(await joined, await second);
   });
   assert.equal(lists.length, 4);
   await act(async () => lists[3].resolve(response()));
+});
+
+async function selectFromCard(projectId, sessionId, results) {
+  await act(async () => renderer.update(React.createElement(Harness, {
+    ...props, projectId, preferredSessionId: sessionId,
+    request: { projectId, sessionId, requestId: 1 },
+    onResult: result => results.push(result),
+  })));
+}
+
+test("creating from the current project card checks membership after the hover snapshot", async () => {
+  await setup();
+  const results = [];
+  await selectFromCard("p", "new", results);
+  const list = lists.at(-1);
+  const current = response();
+  current.items.push(session("new", false));
+  await act(async () => list.resolve(list.usePrefetch ? response() : current));
+  assert.deepEqual(results, []);
+  assert.equal(requests.at(-1)?.sid, "new");
+  await act(async () => requests.at(-1).resolve(detail("new")));
+  assert.equal(value.activeSessionId, "new");
+});
+
+test("creating from a different project card while its earlier list is loading waits for current membership", async () => {
+  await setup();
+  const results = [];
+  await act(async () => renderer.update(React.createElement(Harness, { ...props, projectId: "q" })));
+  const earlier = lists.at(-1);
+  await selectFromCard("q", "new", results);
+  assert.equal(lists.length, 2);
+  await act(async () => earlier.resolve({ ...response(), project_id: "q" }));
+  assert.deepEqual(results, []);
+  assert.equal(lists.length, 3);
+  assert.equal(lists[2].usePrefetch, false);
+  const current = { ...response(), project_id: "q" };
+  current.items.push(session("new", false));
+  await act(async () => lists[2].resolve(current));
+  assert.equal(requests.at(-1)?.sid, "new");
+  await act(async () => requests.at(-1).resolve({ ...detail("new"), project_id: "q" }));
+  assert.equal(value.activeSessionId, "new");
+});
+
+test("a session missing from the fresh list still reports the correct fallback", async () => {
+  await setup();
+  const results = [];
+  await selectFromCard("p", "deleted", results);
+  await act(async () => lists.at(-1).resolve(response()));
+  assert.deepEqual(results.map(({ status, activeSessionId }) => [status, activeSessionId]), [["missing", "a"]]);
+  assert.equal(lists.length, 2);
+  assert.equal(requests.length, 0);
 });
 
 test("late initial response from a previous project cannot persist its selection into the new project", async () => {

@@ -1,5 +1,5 @@
 import { documentDisplayPath } from "../../../entities/editor/model/documentFilePath";
-import { editorBrowser } from "../../../shared/desktop/editorBrowser";
+import { editorBrowser, watchBackgroundWebLocations } from "../../../shared/desktop/editorBrowser";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -32,6 +32,8 @@ import {
   resolveRenamedTabId,
 } from "./documentTabUtils";
 import { HttpRequestError } from "../../../services/http/httpClient";
+import { readWorkspaceAfterWrites, saveBackgroundWebLocation } from "../../../services/project/saveProjectWorkspaceState";
+import { getProjectWorkspaceState } from "../../../services/project/getProjectWorkspaceState";
 import {
   buildToolDashboardTab,
   doesToolDashboardViewNeedContent,
@@ -65,7 +67,7 @@ import {
   buildVirtualReferenceViewerTab,
 } from "./documentVirtualTabs";
 
-export function useDocumentTabs(projectId: string | null, group = "projects") {
+export function useDocumentTabs(projectId: string | null, group = "projects", workspaceRoot = "") {
   const [initial] = useState(() => restoreWorkspaceTabEntries(
     projectId === null ? readOverviewTabs(group) : [], [], [], projectId, group, true,
   ));
@@ -76,8 +78,11 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
   });
   const tabsRef = useRef(tabs);
   const webTabIds = useRef(new Set<string>());
+  // Tab UUIDs are never reused. A stale workspace read must not reopen a locally closed page.
+  const closedWebTabIds = useRef(new Set<string>());
   const currentProject = useRef(projectId);
-  const parkedTabs = useRef(new Map<string | null, { tabs: DocumentTab[]; activeId: EditorTabId | null }>());
+  const currentRoot = useRef(workspaceRoot);
+  const parkedTabs = useRef(new Map<string | null, { tabs: DocumentTab[]; activeId: EditorTabId | null; root: string }>());
   const activeTabIdRef = useRef(activeTabId);
   const restoreRequestIdRef = useRef(0);
   const fileLoadRequestIdsRef = useRef(new Map<EditorTabId, number>());
@@ -89,7 +94,10 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
       for (const tab of workspace.tabs) if (tab.kind === "web" && !isWebHomeTab(tab)) retained.add(tab.id);
     }
     for (const id of webTabIds.current) {
-      if (!retained.has(id)) void editorBrowser.close(id);
+      if (!retained.has(id)) {
+        closedWebTabIds.current.add(id);
+        void editorBrowser.close(id);
+      }
     }
     webTabIds.current = retained;
     tabsRef.current = tabs;
@@ -104,22 +112,27 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
   }, [activeTabId]);
 
   useLayoutEffect(() => {
-    if (currentProject.current === projectId) return;
+    if (currentProject.current === projectId) {
+      currentRoot.current = workspaceRoot;
+      return;
+    }
     const parked = parkedTabs.current;
     const retained = tabsRef.current.filter(isOverviewEditorTab);
     if (retained.length) {
       parked.set(currentProject.current, {
         tabs: retained,
+        root: currentRoot.current,
         activeId: retained.find(tab => tab.id === activeTabIdRef.current)?.id ?? null,
       });
     }
     let returning = parked.get(projectId);
     if (!returning && projectId === null) {
       const overview = restoreWorkspaceTabEntries(readOverviewTabs(group), [], [], null, group, true);
-      returning = { tabs: overview.tabs, activeId: overview.savedActiveId };
+      returning = { tabs: overview.tabs, activeId: overview.savedActiveId, root: "" };
     }
     parked.delete(projectId);
     currentProject.current = projectId;
+    currentRoot.current = workspaceRoot;
     restoreRequestIdRef.current += 1;
     fileLoadRequestIdsRef.current.clear();
     tabsRef.current = [...tabsRef.current.filter(tab => !isOverviewEditorTab(tab)), ...(returning?.tabs ?? [createHomeTab(projectId, group)])];
@@ -129,7 +142,7 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
     };
     setTabs(tabsRef.current);
     setActiveTabId(activeTabIdRef.current);
-  }, [group, projectId]);
+  }, [group, projectId, workspaceRoot]);
 
   useLayoutEffect(() => {
     if (projectId !== null || tabs !== tabsRef.current) return;
@@ -176,6 +189,44 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
     activeTabId: activeTabIdRef.current,
     tabs: tabsRef.current,
   }), []);
+
+  const findOpenWebPage = useCallback((owner: string, key: string) => {
+    const current = currentProject.current === owner;
+    const parked = current ? undefined : parkedTabs.current.get(owner);
+    const candidates = current ? tabsRef.current : parked?.tabs;
+    const tab = candidates?.find(item => item.kind === "web" && item.projectId === owner &&
+      webKey(item) === key && item.displayPath && !isWebHomeTab(item));
+    return tab ? { id: tab.id, url: tab.displayPath, root: current ? currentRoot.current : parked!.root } : null;
+  }, []);
+
+  const restoreBackgroundWebPage = useCallback(async (owner: string, key: string, signal: AbortSignal) => {
+    if ((currentProject.current === owner && !webTabsOnEntry.current) || findOpenWebPage(owner, key)) return;
+    // open_url on a background project records the tab in its workspace before a WebView exists.
+    const state = await readWorkspaceAfterWrites(owner);
+    const entry = state.open_tabs?.find(item => item.kind === "web" && item.id === key);
+    if (entry?.kind !== "web" || !entry.url) return;
+    signal.throwIfAborted();
+    const tab = createWebTab(owner, group, entry);
+    if (isWebHomeTab(tab) || closedWebTabIds.current.has(tab.id)) return;
+    const root = (currentProject.current === owner ? currentRoot.current : parkedTabs.current.get(owner)?.root)
+      || state.root_path || (await getProjectWorkspaceState(owner)).root_path;
+    signal.throwIfAborted();
+    if (!root) throw new Error("无法取得目标网页所属的工作区目录。");
+    if (closedWebTabIds.current.has(tab.id) || findOpenWebPage(owner, key)) return;
+    if (currentProject.current === owner) {
+      if (!webTabsOnEntry.current || tabsRef.current.some(item => item.id === tab.id)) return;
+      currentRoot.current = root;
+      tabsRef.current = [...tabsRef.current, tab];
+      setTabs(tabsRef.current);
+      return;
+    }
+    const workspace = parkedTabs.current.get(owner) ?? { tabs: [createHomeTab(owner, group)], activeId: null, root };
+    if (workspace.tabs.some(tab => tab.kind === "web" && webKey(tab) === key)) return;
+    workspace.tabs.push(tab);
+    workspace.root = root;
+    parkedTabs.current.set(owner, workspace);
+    webTabIds.current.add(tab.id);
+  }, [findOpenWebPage, group]);
 
   const {
     refreshTabContent,
@@ -457,6 +508,26 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
       };
     }));
   }, []);
+
+  useEffect(() => watchBackgroundWebLocations((id, state) => {
+    const prefix = `web:${group}:`;
+    if (!id.startsWith(prefix) || !state.url) return;
+    const owner = id.slice(prefix.length, id.lastIndexOf(":")) || null;
+    const parked = parkedTabs.current.get(owner);
+    const local = owner === currentProject.current;
+    const tab = (local ? tabsRef.current : parked?.tabs)?.find(item => item.id === id);
+    if (!tab?.displayPath || isWebHomeTab(tab)) return;
+    const title = webTabTitle(state.url, state.title);
+    const favicon = state.favicon || undefined;
+    if (tab.displayPath === state.url && tab.title === title && tab.favicon === favicon) return;
+    if (local) {
+      updateWebTab(id, state.url, state.title, state.favicon);
+    } else if (parked) {
+      parked.tabs = parked.tabs.map(item => item !== tab ? item : { ...tab, displayPath: state.url, title, favicon });
+      if (owner) void saveBackgroundWebLocation(owner, webKey(tab), state.url, title, favicon)
+        .catch(error => console.warn("后台网页地址保存失败", error));
+    }
+  }), [group, updateWebTab]);
 
   const openVirtualHtmlPreview = useCallback((html: string, options?: { projectId?: string | null }) => {
     const newTab = buildVirtualHtmlPreviewTab(html, {
@@ -1020,6 +1091,8 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
     ensureProjectRoleConfiguration,
     ensureProjectThemeConfiguration,
     getSnapshot,
+    findOpenWebPage,
+    restoreBackgroundWebPage,
     markTabDirty,
     markTabMissing,
     openNode,
@@ -1059,6 +1132,8 @@ export function useDocumentTabs(projectId: string | null, group = "projects") {
     ensureProjectRoleConfiguration,
     ensureProjectThemeConfiguration,
     getSnapshot,
+    findOpenWebPage,
+    restoreBackgroundWebPage,
     markTabDirty,
     markTabMissing,
     openNode,

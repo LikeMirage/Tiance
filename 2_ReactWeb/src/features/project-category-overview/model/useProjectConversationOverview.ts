@@ -4,7 +4,7 @@ import { useConversationRuntimeVersion } from "../../../entities/llm-chat/model/
 
 import type { ProjectOverviewItem } from "../../../entities/project/model/project";
 import { listenProjectConversationUpdated } from "../../../entities/llm-chat/model/projectConversationEvents";
-import { getProjectOverview } from "../../../services/project/getProjectOverview";
+import { getOverviewSelectionPreview, getProjectOverview, loadInitialProjectOverview } from "../../../services/project/getProjectOverview";
 import {
   buildOverviewSessionKey,
   chatUsageToProjectOverviewUsage,
@@ -19,20 +19,23 @@ const RUNNING_SESSION_POLL_INTERVAL_MS = 10000;
 export function useProjectConversationOverview(
   projectId: string | null,
   isActive: boolean,
+  selectedSessionId?: string | null,
 ) {
   const [error, setError] = useState<string | null>(null);
   const [liveUsageBySessionKey, setLiveUsageBySessionKey] =
     useState<LiveUsageBySessionKey>({});
-  const [overview, setOverview] = useState<ProjectOverviewItem | null>(null);
+  const [overview, setOverview] = useState<ProjectOverviewItem | null>(() => getOverviewSelectionPreview(projectId));
   const [state, setState] = useState<ProjectConversationOverviewState>("loading");
   const abortControllerRef = useRef<AbortController | null>(null);
   const loadRunIdRef = useRef(0);
-  const overviewRef = useRef<ProjectOverviewItem | null>(null);
+  const overviewRef = useRef<ProjectOverviewItem | null>(overview);
+  const selectedSessionRef = useRef(selectedSessionId);
+  selectedSessionRef.current = selectedSessionId;
   const runtimeVersion = useConversationRuntimeVersion();
   const presentedOverview = useMemo(() => overview?.project.project_id === projectId
     ? projectOverviewRuntime(overview) : null, [overview, projectId, runtimeVersion]);
 
-  const loadOverview = useCallback(async () => {
+  const loadOverview = useCallback(async (initial = false) => {
     abortControllerRef.current?.abort();
     if (!projectId || !isActive) return;
 
@@ -50,9 +53,9 @@ export function useProjectConversationOverview(
     setState(hasCurrentOverview ? "ready" : "loading");
 
     try {
-      const response = await getProjectOverview(projectId, {
-        signal: controller.signal,
-      });
+      const response = initial
+        ? await loadInitialProjectOverview(projectId, controller.signal, selectedSessionRef.current)
+        : await getProjectOverview(projectId, { signal: controller.signal });
       if (controller.signal.aborted || loadRunIdRef.current !== runId) return;
       overviewRef.current = response;
       setOverview(response);
@@ -86,7 +89,7 @@ export function useProjectConversationOverview(
     if (overviewRef.current?.project.project_id !== projectId) {
       setLiveUsageBySessionKey({});
     }
-    void loadOverview();
+    void loadOverview(true);
   }, [isActive, loadOverview, projectId]);
 
   useEffect(() => {

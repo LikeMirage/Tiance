@@ -1,4 +1,7 @@
+from dataclasses import replace
 from datetime import UTC, datetime
+
+import pytest
 
 from app.domain.llm.usage import LlmUsageSummary
 from app.domain.project import Project, ProjectCategory
@@ -7,7 +10,11 @@ from app.domain.project.project_conversation import (
     ProjectConversationSessionSettings,
     ProjectConversationSessionState,
 )
+from app.infra.projects.project_storage import ProjectRootUnavailableError
+from app.repositories.project.conversation_repository import ProjectConversationRepository
+from app.schemas.project.projects import ProjectCategoryOverviewResponse
 from app.services.project.project_category_overview import ProjectCategoryOverviewService
+from app.services.project.project_conversations import ProjectConversationService
 
 
 def test_project_category_overview_counts_sessions_and_usage(tmp_path):
@@ -73,6 +80,39 @@ def test_project_category_overview_counts_sessions_and_usage(tmp_path):
     ]
 
 
+def test_category_keeps_other_sessions_when_external_folder_moves_and_returns(tmp_path):
+    now = datetime.now(UTC).isoformat()
+    category = ProjectCategory("cat", "分类", False, 0, now, now)
+    folder = tmp_path / "external"
+    folder.mkdir()
+    external = Project("external", "外部项目", str(folder), False, 0, now, now, category.category_id)
+    other_folder = tmp_path / "other"
+    other_folder.mkdir()
+    other = replace(external, project_id="other", name="其他项目", root_path=str(other_folder))
+    projects = _FakeProjectService(category, (external, other))
+    repository = ProjectConversationRepository(projects)
+    for project in (external, other):
+        repository.create_session(project.project_id, title=project.name, provider_id=None,
+                                  model_id=None, reasoning_mode=None)
+    service = ProjectCategoryOverviewService(projects, ProjectConversationService(repository), _FakeUsageService({}))
+
+    moved = folder.rename(tmp_path / "moved")
+    response = ProjectCategoryOverviewResponse.from_domain(service.get_category_overview(category.category_id))
+    assert (response.project_count, response.session_count) == (2, 1)
+    unavailable, available = response.projects
+    assert unavailable.root_unavailable and unavailable.project.root_path == str(folder)
+    assert not available.root_unavailable and available.sessions[0].title == other.name
+    with pytest.raises(ProjectRootUnavailableError):
+        service.get_project_overview(external.project_id)
+    assert not folder.exists()
+
+    moved.rename(folder)
+    restored = service.get_category_overview(category.category_id)
+    assert restored.session_count == 2
+    assert not restored.projects[0].root_unavailable
+    assert restored.projects[0].sessions[0].title == external.name
+
+
 class _FakeProjectService:
     def __init__(self, category: ProjectCategory, projects: tuple[Project, ...]) -> None:
         self._category = category
@@ -83,6 +123,9 @@ class _FakeProjectService:
 
     def list_projects(self) -> tuple[Project, ...]:
         return self._projects
+
+    def get_project(self, project_id: str) -> Project | None:
+        return next((p for p in self._projects if p.project_id == project_id), None)
 
 
 class _FakeConversationService:

@@ -8,22 +8,26 @@ from app.schemas.project import (
     ProjectWorkspaceTabsActionResponse,
 )
 from app.core.errors import AppError
+from app.schemas.project.project_files import ProjectWorkspaceStateReadResponse, WorkspaceWebTab
 from app.services.project import get_project_file_service, get_project_workspace_service
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
+@router.patch("/{project_id}/workspace-state/web-location", response_model=ProjectWorkspaceStateResponse)
+def update_web_location(project_id: str, payload: WorkspaceWebTab) -> ProjectWorkspaceStateResponse:
+    state = get_project_workspace_service().update_web_location(project_id, payload.model_dump(mode="json"))
+    return ProjectWorkspaceStateResponse(project_id=project_id, **state)
+
+
 @router.get(
     "/{project_id}/workspace-state",
-    response_model=ProjectWorkspaceStateResponse,
+    response_model=ProjectWorkspaceStateReadResponse,
     summary="Get workspace state for a project",
 )
-def get_project_workspace_state(project_id: str) -> ProjectWorkspaceStateResponse:
-    service = get_project_workspace_service()
-    state = service.get_state(project_id)
-    if state is None:
-        return ProjectWorkspaceStateResponse(project_id=project_id)
-    return ProjectWorkspaceStateResponse(project_id=project_id, **state)
+def get_project_workspace_state(project_id: str) -> ProjectWorkspaceStateReadResponse:
+    root, state = get_project_workspace_service().read_workspace(project_id)
+    return ProjectWorkspaceStateReadResponse(project_id=project_id, root_path=root, **(state or {}))
 
 
 @router.put(

@@ -41,7 +41,8 @@ after(async () => {
   }
   await vite.close();
 });
-const createNodeMock = () => ({ style: {}, focus() {}, contains() { return false; },
+const createNodeMock = () => ({ style: {}, clientHeight: 0, scrollHeight: 0, scrollTop: 0,
+  focus() {}, closest() { return null; }, contains() { return false; },
   getBoundingClientRect: () => ({ left: 20, top: 300, height: 20, width: 200 }),
   addEventListener() {}, removeEventListener() {} });
 
@@ -56,17 +57,28 @@ function event(dataTransfer) {
 const projectArticle = (view, id) => view.root.findAllByType("article").find(node =>
   node.findByProps({ className: "catalog-list-entry__name" }).children.join("") === `项目 ${id}`);
 
-async function listHarness(failSave = false) {
+async function listHarness(failSave = false, onSelectSession, selectProject = () => true) {
   const saves = [], selections = [], previews = [];
-  let view, current;
+  let view, current, selectFromElsewhere;
   function Harness() {
     const [items, setItems] = React.useState(projects);
+    const [selectedProjectId, setSelectedProjectId] = React.useState("b");
+    const [selectedSessionId, setSelectedSessionId] = React.useState(null);
+    selectFromElsewhere = (id, sessionId = null) => {
+      setSelectedProjectId(id);
+      setSelectedSessionId(sessionId);
+    };
     current = items.map(item => item.project_id);
     const reorder = ids => setItems(old => ids.map(id => old.find(item => item.project_id === id)));
     const catalog = {
       categories, items, selectedCategoryProjects: items, selectedCategoryId: "category",
-      selectedProjectId: "b", state: "ready", error: null,
-      selectProject: id => selections.push(id), expandProject: id => selections.push(id),
+      selectedProjectId, selectedSessionId, state: "ready", error: null,
+      selectProject: async id => {
+        selections.push(id);
+        if (await selectProject(id) === false) return false;
+        selectFromElsewhere(id);
+        return true;
+      }, expandProject: id => selections.push(id),
       previewProjectOrder: ids => { previews.push(ids.slice()); reorder(ids); },
       persistProjectOrder: async ids => { saves.push(ids); if (failSave) throw new Error("保存失败"); reorder(ids); },
       getReorderedProjectIds: (source, target, position) => {
@@ -74,12 +86,149 @@ async function listHarness(failSave = false) {
         ids.splice(ids.indexOf(target) + (position === "after" ? 1 : 0), 0, source); return ids;
       },
     };
-    return React.createElement(ProjectListPanel, { projectCatalog: catalog, searchKeyword: "" });
+    return React.createElement(ProjectListPanel, { projectCatalog: catalog, searchKeyword: "", onSelectSession });
   }
   await act(async () => { view = create(React.createElement(Harness), { createNodeMock }); });
-  return { view, saves, selections, previews, order: () => current,
+  return { view, saves, selections, previews, order: () => current, selectFromElsewhere,
     close: () => act(async () => { view.unmount(); }) };
 }
+
+test("再次单击当前项目只收起，取消切换和多选不触发展开", async t => {
+  const reads = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    reads.push(String(url));
+    return Response.json({ project: projects[0], sessions: [], session_relations: [] });
+  });
+  const list = await listHarness(false, undefined, async id => id !== "c");
+  const buttons = id => projectArticle(list.view, id).findAllByType("button");
+  const click = (id, modifiers = {}) => act(async () => buttons(id)[0].props.onClick({ detail: 1, ...modifiers }));
+  const expanded = id => buttons(id).at(-1).props["aria-expanded"];
+  try {
+    await click("a");
+    assert.equal(expanded("a"), true);
+    await click("a");
+    assert.equal(expanded("a"), false);
+    assert.equal(reads.length, 1);
+    await click("c");
+    await click("b", { ctrlKey: true });
+    assert.equal(expanded("c"), false);
+    assert.equal(expanded("b"), false);
+    assert.equal(expanded("a"), false);
+    assert.deepEqual(list.selections, ["a", "c"]);
+  } finally { await list.close(); }
+});
+
+test("只收回自动展开的项目；手动展开跨切换、列表重挂载保留，手动收起后移出缓存", async t => {
+  t.mock.method(globalThis, "fetch", async url => {
+    const project = projects.find(item => String(url).endsWith(`/${item.project_id}/overview`));
+    return Response.json({ project, sessions: [], session_relations: [] });
+  });
+  let list = await listHarness();
+  const buttons = id => projectArticle(list.view, id).findAllByType("button");
+  const choose = id => act(async () => buttons(id)[0].props.onClick({ detail: 1 }));
+  const toggle = id => act(async () => buttons(id).at(-1).props.onClick());
+  const open = () => projects.map(p => p.project_id).filter(id => buttons(id).at(-1).props["aria-expanded"]);
+  try {
+    await choose("a");
+    await toggle("c");
+    await choose("b");
+    assert.deepEqual(open(), ["b", "c"]);
+    await choose("c");
+    assert.deepEqual(open(), ["b"]);
+    assert.deepEqual(list.selections, ["a", "b"], "单击已展开的非当前项目只收起");
+    await toggle("c");
+    await choose("a");
+    await act(async () => list.selectFromElsewhere("b"));
+    assert.deepEqual(open(), ["c"]);
+    await list.close();
+    list = await listHarness();
+    assert.deepEqual(open(), ["c"]);
+    await toggle("c");
+    await list.close();
+    list = await listHarness();
+    assert.deepEqual(open(), []);
+  } finally { await list.close(); }
+});
+
+test("展开非当前项目及其会话层级只读总览，点击子会话才请求切换", async t => {
+  const reads = [], selected = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    reads.push(String(url));
+    const sessions = ["parent", "child"].map((id, i) => ({
+      session_id: id, title: id, sequence_number: i + 1, runtime_status: "idle",
+      usage: { total_tokens: 0 },
+    }));
+    return Response.json({ project: projects[0], sessions, session_relations: [
+      { session_id: "parent", branch_id: "p", relation_kind: "root", deleted_at: null },
+      { session_id: "child", branch_id: "c", parent_branch_id: "p", parent_session_id: "parent", relation_kind: "child", deleted_at: null },
+    ] });
+  });
+  const list = await listHarness(false, async (...args) => { selected.push(args); return true; });
+  try {
+    const projectArrow = () => projectArticle(list.view, "a").findAllByType("button").at(-1);
+    const sessionArrow = () => list.view.root.findByProps({ className: "project-category-overview__session-toggle" });
+    assert.deepEqual(reads, []);
+    await act(async () => projectArrow().props.onClick());
+    assert.equal(projectArrow().props["aria-expanded"], true);
+    assert.equal(reads.length, 1);
+    assert.match(reads[0], /\/api\/projects\/a\/overview$/);
+    await act(async () => sessionArrow().props.onClick());
+    assert.equal(sessionArrow().props["aria-expanded"], true);
+    const group = list.view.root.findAllByType("button").find(button =>
+      button.findAllByProps({ children: "projectOverview.card.childSessionGroup" }).length > 0);
+    await act(async () => group.props.onClick());
+    assert.deepEqual(selected, []);
+    assert.deepEqual(list.selections, []);
+    const child = list.view.root.findAllByType("button").find(button =>
+      button.findAllByProps({ className: "project-category-overview__session-title-text", children: "child" }).length > 0);
+    await act(async () => child.props.onClick());
+    assert.deepEqual(selected, [["a", "child"]]);
+    await act(async () => projectArrow().props.onClick());
+    assert.equal(projectArrow().props["aria-expanded"], false);
+    assert.equal(list.view.root.findAllByProps({ className: "project-category-overview__session-toggle" }).length, 0);
+    assert.deepEqual(list.selections, []);
+  } finally { await list.close(); }
+});
+
+test("总览切到子会话时，接管悬浮预加载并展开选中路径，等待期间没有加载文字", async t => {
+  const reads = [];
+  let finish;
+  t.mock.method(globalThis, "fetch", async url => {
+    const project = projects.find(item => String(url).endsWith(`/${item.project_id}/overview`));
+    reads.push(project.project_id);
+    if (project.project_id !== "b") return Response.json({ project, sessions: [], session_relations: [] });
+    await new Promise(resolve => { finish = resolve; });
+    return Response.json({ project, sessions: ["parent", "child"].map((id, index) => ({
+      session_id: id, title: id, sequence_number: index + 1, runtime_status: "idle", usage: {},
+    })), session_relations: [
+      { session_id: "parent", relation_kind: "root", deleted_at: null },
+      { session_id: "child", parent_session_id: "parent", relation_kind: "child", deleted_at: null },
+    ] });
+  });
+  const list = await listHarness();
+  const article = id => projectArticle(list.view, id);
+  const arrow = id => article(id).findAllByType("button").at(-1);
+  try {
+    await act(async () => article("a").findAllByType("button")[0].props.onClick({ detail: 1 }));
+    await act(async () => arrow("c").props.onClick());
+    await act(async () => { article("b").props.onPointerEnter(); article("b").props.onFocusCapture(); });
+    await act(async () => list.selectFromElsewhere("b", "child"));
+    assert.deepEqual(projects.map(p => arrow(p.project_id).props["aria-expanded"]), [false, true, true]);
+    assert.equal(list.view.root.findAllByProps({ children: "projectOverview.loadingAria" }).length, 0);
+    await act(async () => finish());
+    const active = list.view.root.findByProps({ "aria-current": "true" });
+    assert.equal(active.findByProps({ className: "project-category-overview__session-title-text" }).children.join(""), "child");
+    const parentRow = list.view.root.findAllByType("div").find(row =>
+      row.props.className?.split(" ").includes("project-category-overview__session") &&
+      row.findAllByProps({ className: "project-category-overview__session-title-text", children: "parent" }).length);
+    assert.equal(parentRow.findByProps({ className: "project-category-overview__session-toggle" }).props["aria-expanded"], true);
+    assert.match(active.parent.props.className, /session--nested/);
+    assert.deepEqual(reads, ["a", "c", "b"]);
+  } finally {
+    await act(async () => arrow("c").props.onClick());
+    await list.close();
+  }
+});
 
 test("经过其他项目再拖进会话，只添加引用，顺序恢复且不切换项目", async () => {
   const list = await listHarness();

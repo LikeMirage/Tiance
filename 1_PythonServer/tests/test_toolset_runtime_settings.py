@@ -46,12 +46,15 @@ def test_runtime_settings_patch_updates_all_card_switches(tmp_path: Path) -> Non
     assert registry.rebuild_count == 1
 
 
-def test_runtime_settings_patch_preserves_unspecified_switches(tmp_path: Path) -> None:
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_runtime_settings_patch_preserves_unspecified_switches(tmp_path: Path, encoding: str) -> None:
     projects = ToolProjectFixture(tmp_path)
     toolset = projects.create_toolset(name="基础工具")
     folder = projects.create_tool_folder(toolset.category_id, name="测试工具")
     service = ToolsetService(projects)
 
+    manifest = Path(folder.root_path) / TOOL_FOLDER_MANIFEST_FILE
+    manifest.write_text(manifest.read_text(encoding="utf-8"), encoding=encoding)
     result = service.set_tool_folder_runtime_settings(
         toolset.category_id,
         folder.project_id,

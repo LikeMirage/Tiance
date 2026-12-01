@@ -628,7 +628,7 @@ export function useConversationSessions({
     saveConversationState,
   ]);
 
-  const reloadSessionsForSelection = useCallback((pid: string, usePrefetch = true) => {
+  const loadSessions = useCallback((pid: string, usePrefetch = true) => {
     const existing = reloadSessionsInFlightRef.current.get(pid);
     if (existing) return existing;
     reloadSessionsDirtyRef.current.delete(pid);
@@ -638,18 +638,32 @@ export function useConversationSessions({
       if (reloadSessionsInFlightRef.current.get(pid) === request) {
         reloadSessionsInFlightRef.current.delete(pid);
         if (reloadSessionsDirtyRef.current.delete(pid)) {
-          void reloadSessionsForSelection(pid, false);
+          void loadSessions(pid, false);
         }
       }
     });
     return request;
   }, [performReloadSessions]);
 
+  const reloadSessionsForSelection = useCallback(async (pid: string, sessionId: string) => {
+    const pending = reloadSessionsInFlightRef.current.get(pid);
+    if (pending) {
+      const result = await pending;
+      // A list started before this selection can confirm membership, but it
+      // can omit a session created after the request began.
+      if (activeProjectIdRef.current !== pid || result.status === "failed" ||
+          (result.status === "applied" && result.sessionIds.has(sessionId))) {
+        return result;
+      }
+    }
+    return loadSessions(pid, false);
+  }, [activeProjectIdRef, loadSessions]);
+
   const reloadSessions = useCallback(async (pid: string) => {
     // Server changes during a read need one trailing refresh. Navigation callers just join.
     if (reloadSessionsInFlightRef.current.has(pid)) reloadSessionsDirtyRef.current.add(pid);
-    await reloadSessionsForSelection(pid, false);
-  }, [reloadSessionsForSelection]);
+    await loadSessions(pid, false);
+  }, [loadSessions]);
 
   useEffect(() => listenProjectConversationUpdated(detail => {
     if (detail.source === "server" && detail.projectId === activeProjectIdRef.current) {
@@ -671,7 +685,7 @@ export function useConversationSessions({
   } = useConversationSessionLoader({
     hasProjectSnapshot,
     isActive,
-    loadSessions: reloadSessionsForSelection,
+    loadSessions,
     projectId,
   });
 

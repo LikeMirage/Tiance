@@ -17,7 +17,11 @@ function load(path, mocks = {}) {
   const module = { exports: {} };
   const imports = { react: React, "react/jsx-runtime": jsx, ...mocks };
   vm.runInThisContext(`(function(require,module,exports){${js}\n})`, { filename: file.pathname })(
-    name => { if (name in imports) return imports[name]; throw new Error(`Unmocked ${name}`); }, module, module.exports);
+    name => {
+      if (name in imports) return imports[name];
+      if (name === "./projectHoverPrefetch") return load("services/project/projectHoverPrefetch.ts");
+      throw new Error(`Unmocked ${name}`);
+    }, module, module.exports);
   return module.exports;
 }
 

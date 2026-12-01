@@ -14,6 +14,35 @@ export function useEditorBrowserAvailable() {
   return useSyncExternalStore(onBridgeReady, isEditorBrowserAvailable);
 }
 
+function pageOperationsVersion() {
+  const api = typeof window !== "undefined" ? window.pywebview?.api : undefined;
+  if (!api?.editor_web_prepare) return 0;
+  return api.editor_web_step_v3 ? 3 : api.editor_web_step ? 2 : 0;
+}
+export function useEditorPageOperationsVersion() {
+  return useSyncExternalStore(onBridgeReady, pageOperationsVersion);
+}
+
+export type OpenEditorWebPage = { id: string; url: string; root: string };
+
+export function prepareEditorWebPage(resolveTarget: () => OpenEditorWebPage) {
+  return enqueue(() => {
+    const api = window.pywebview?.api;
+    if (!api?.editor_web_prepare) throw new Error("请重启天策以使用后台网页操作。");
+    const tab = resolveTarget();
+    return api.editor_web_prepare(tab.id, tab.url, tab.root);
+  });
+}
+
+export async function runEditorPageStep(resolveTarget: () => string, step: Record<string, unknown>) {
+  // Finish pending layout first. A slow page must not block hiding or closing its tab.
+  await lastCall;
+  const api = window.pywebview?.api;
+  const execute = api?.editor_web_step_v3 ?? api?.editor_web_step;
+  if (!execute) throw new Error("桌面壳未提供网页操作能力，请重启天策。");
+  return execute(resolveTarget(), step);
+}
+
 export function watchEditorWebState(id: string, update: (state: EditorWebState) => void,
   preview: (requestId: string, imageUrl: string) => void) {
   const webview = (window as Window & { chrome?: { webview?: EventTarget } }).chrome?.webview;
@@ -25,6 +54,16 @@ export function watchEditorWebState(id: string, update: (state: EditorWebState) 
       if (message.png) preview(message.request, "data:image/png;base64," + message.png);
       else if (message.jpeg) preview(message.request, "data:image/jpeg;base64," + message.jpeg);
     }
+  }
+  webview?.addEventListener("message", receive);
+  return () => webview?.removeEventListener("message", receive);
+}
+
+export function watchBackgroundWebLocations(update: (id: string, state: EditorWebState) => void) {
+  const webview = (window as Window & { chrome?: { webview?: EventTarget } }).chrome?.webview;
+  function receive(event: Event) {
+    const data = (event as MessageEvent).data;
+    if (data?.type === "editor-web-state" && data.state?.background && typeof data.id === "string") update(data.id, data.state);
   }
   webview?.addEventListener("message", receive);
   return () => webview?.removeEventListener("message", receive);

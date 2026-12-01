@@ -18,6 +18,7 @@ import type { ProjectNavigationOptions } from "../../../entities/project/model/p
 import type { ProjectMarketScope } from "../../../features/project-market/model/projectMarket";
 import { revealProjectFile } from "../../../services/project/revealProjectFile";
 import { useWorkspaceConversationSelection } from "../model/useWorkspaceConversationSelection";
+import { useActiveProjectSessionSelection } from "../../../shared/model/workspaceNavigation";
 import { useWorkspaceDocumentActions } from "../model/useWorkspaceDocumentActions";
 import { useWorkspaceEditorReferences } from "../model/useWorkspaceEditorReferences";
 import { ProjectCategoryOverviewKeepAlive } from "./ProjectCategoryOverviewKeepAlive";
@@ -131,6 +132,7 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
     projectId,
     selectedSessionId,
   });
+  useActiveProjectSessionSelection(isActive, handleSelectOverviewSession);
   const prepareReferenceFileOpen = useCallback(async () => {
     if (!projectId) return false;
     if (expandedProjectId === projectId) return true;

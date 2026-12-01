@@ -1,4 +1,5 @@
 import { EdgeScrollArea } from "@/shared/ui/edge-scrollbar";
+import { ArrowClockwise } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import type {
@@ -121,7 +122,7 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
       || !maximizedProjectId
       || !selectedProjectId
       || selectedProjectId === maximizedProjectId
-      || !projects.some((item) => item.project.project_id === selectedProjectId)
+      || !projects.some((item) => item.project.project_id === selectedProjectId && !item.root_unavailable)
     ) {
       return;
     }
@@ -141,7 +142,7 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
     if (
       state === "ready"
       && maximizedProjectId
-      && !projects.some((item) => item.project.project_id === maximizedProjectId)
+      && !projects.some((item) => item.project.project_id === maximizedProjectId && !item.root_unavailable)
     ) {
       onMaximizedProjectChange(null);
     }
@@ -249,7 +250,28 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
     ? projects.find((item) => item.project.project_id === maximizedProjectId) ?? null
     : null;
 
-  const renderProjectCard = (project: ProjectOverviewItem) => (
+  const renderProjectCard = (project: ProjectOverviewItem) => project.root_unavailable ? (
+    <article className="project-category-overview__card" key={project.project.project_id}>
+      <header className="project-category-overview__card-header">
+        <h3 className="project-category-overview__project-name" title={project.project.name}>
+          {project.project.name}
+        </h3>
+        <button
+          className="project-category-overview__card-action"
+          type="button"
+          aria-label={t("common.actions.retry")}
+          title={t("common.actions.retry")}
+          onClick={() => void loadOverview()}
+        >
+          <ArrowClockwise size={14} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="project-category-overview__missing-folder">
+        <span>{t("projectOverview.card.folderUnavailable")}</span>
+        <span title={project.project.root_path}>{project.project.root_path}</span>
+      </div>
+    </article>
+  ) : (
     <ProjectOverviewCard
       key={project.project.project_id}
       creating={creatingProjectId === project.project.project_id}

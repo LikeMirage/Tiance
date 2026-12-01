@@ -416,20 +416,20 @@ export function useBodyAutoScroll({
     };
 
     const resizeObserver = new ResizeObserver(scheduleStickToBottom);
-    let messagesEl: Element | null = null;
-    const observeMessageList = () => {
-      const next = scrollEl.querySelector(".ai-panel__messages");
-      if (next === messagesEl) return;
-      if (messagesEl) resizeObserver.unobserve(messagesEl);
-      messagesEl = next;
-      if (messagesEl) resizeObserver.observe(messagesEl);
+    let contentRoot: Element | null = null;
+    const observeContentRoot = () => {
+      // ChatMessageList reuses its root div when empty history becomes messages.
+      // Observe that node even before it has the messages class.
+      const next = scrollEl.firstElementChild;
+      if (next === contentRoot) return;
+      if (contentRoot) resizeObserver.unobserve(contentRoot);
+      contentRoot = next;
+      if (contentRoot) resizeObserver.observe(contentRoot);
       scheduleStickToBottom();
     };
     resizeObserver.observe(scrollEl);
-    observeMessageList();
-    // Rebind when the empty state is replaced. Text, rich content and virtual
-    // row measurements all change the height of the same message-list wrapper.
-    const mutationObserver = new MutationObserver(observeMessageList);
+    observeContentRoot();
+    const mutationObserver = new MutationObserver(observeContentRoot);
     mutationObserver.observe(scrollEl, { childList: true });
     scrollEl.addEventListener("wheel", pauseForUpwardWheel, { passive: true });
     scrollEl.addEventListener("keydown", pauseForScrollKey);

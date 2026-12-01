@@ -23,6 +23,7 @@ type UseChatPanelClientToolRegistryInput = {
   clientToolRegistrations: readonly ClientToolRegistration[];
   reloadSessionsForSelection: (
     projectId: string,
+    sessionId: string,
   ) => Promise<ConversationSessionsReloadResult>;
   setSessionRuntimeStatus: (
     projectId: string,
@@ -48,7 +49,7 @@ export function useChatPanelClientToolRegistry({
     if (requestedProjectId !== activeProjectIdRef.current) {
       throw new Error("只能在当前打开的项目中显示会话。");
     }
-    const result = await reloadSessionsForSelection(requestedProjectId);
+    const result = await reloadSessionsForSelection(requestedProjectId, sessionId);
     if (result.status === "failed") {
       throw new Error(result.message ?? "会话列表刷新失败。");
     }

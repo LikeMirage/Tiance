@@ -12,6 +12,34 @@ const { useCollectionOverviewNavigation } = await vite.ssrLoadModule("/src/pages
 const { useToolOverviewNavigation } = await vite.ssrLoadModule("/src/pages/workspace/model/useToolOverviewNavigation.ts");
 const { WORKSPACE_LAYOUT_DEFAULTS } = await vite.ssrLoadModule("/src/entities/workspace/model/workspaceLayoutPreferences.ts");
 
+test("项目列表选会话使用当前可见看板的导航，隐藏的集不会接管", async t => {
+  const { WorkspaceNavigationProvider, useActiveProjectSessionSelection, useWorkspaceNavigation } =
+    await vite.ssrLoadModule("/src/shared/model/workspaceNavigation.tsx");
+  const calls = [];
+  let navigation, renderer;
+  function Canvas({ active, kind }) {
+    const select = React.useCallback(async (projectId, sessionId) => {
+      calls.push([kind, projectId, sessionId]);
+      return true;
+    }, [kind]);
+    useActiveProjectSessionSelection(active, select);
+    return null;
+  }
+  function List() { navigation = useWorkspaceNavigation(); return null; }
+  const value = { openGithubSettings() {} };
+  const render = kind => React.createElement(WorkspaceNavigationProvider, { value },
+    React.createElement(List),
+    ...["project", "role"].map(key => React.createElement(Canvas, { key, kind: key, active: key === kind })));
+  await act(async () => { renderer = create(render("project")); });
+  t.after(async () => { await act(async () => renderer.unmount()); });
+  assert.equal(await navigation.selectProjectSession("p", "child"), true);
+  await act(async () => renderer.update(render("role")));
+  assert.equal(await navigation.selectProjectSession("r", "fork"), true);
+  await act(async () => renderer.update(render("settings")));
+  assert.equal(await navigation.selectProjectSession("p", "old"), false);
+  assert.deepEqual(calls, [["project", "p", "child"], ["role", "r", "fork"]]);
+});
+
 for (const kind of ["project", "role", "theme", "provider", "tool"]) {
   test(`${kind} overview preserves outer scope and opens inner tab only after entering project`, async () => {
     let open, renderer;

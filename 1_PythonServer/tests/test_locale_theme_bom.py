@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from app.repositories.themes.theme_settings_repository import ThemeSettingsRepository
 from app.services.locales.locale_catalog import ensure_locale_catalog, get_active_locale
 from app.services.themes.theme_catalog import load_theme_package, ThemeCatalogError
 
@@ -35,3 +36,10 @@ def test_bom_does_not_hide_invalid_theme_json(tmp_path):
     (tmp_path / "theme.json").write_text('{"broken":', encoding="utf-8-sig")
     with pytest.raises(ThemeCatalogError, match="Invalid theme JSON"):
         load_theme_package(tmp_path)
+
+
+def test_bom_theme_settings_keep_selected_theme(tmp_path):
+    path = tmp_path / "theme-settings.json"
+    path.write_text(json.dumps({"activeThemeId": "my-theme"}), encoding="utf-8-sig")
+
+    assert ThemeSettingsRepository(path).ensure_active_theme_id("light") == "my-theme"

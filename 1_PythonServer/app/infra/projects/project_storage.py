@@ -241,14 +241,19 @@ class ProjectStorage:
             raise ValueError("Project path is outside the configured projects directory.")
 
 
+class ProjectRootUnavailableError(NotFoundError):
+    def __init__(self) -> None:
+        super().__init__(
+            "项目文件夹不存在或已被移动。",
+            details={"reason": "project_root_unavailable"},
+        )
+
+
 def require_existing_project_root(project_root: str | Path) -> Path:
     """返回现存项目根；项目被移动或删除时禁止写入链路重建原路径。"""
     resolved_root = Path(project_root).expanduser().resolve(strict=False)
     if not resolved_root.is_dir():
-        raise NotFoundError(
-            "项目文件夹不存在或已被移动。",
-            details={"reason": "project_root_unavailable"},
-        )
+        raise ProjectRootUnavailableError()
     return resolved_root
 
 

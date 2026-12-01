@@ -18,7 +18,7 @@ class ThemeSettingsRepository:
 
     def get_active_theme_id(self) -> str | None:
         try:
-            payload = json.loads(self._settings_path.read_text(encoding="utf-8"))
+            payload = json.loads(self._settings_path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError):
             return None
 

@@ -33,7 +33,7 @@ export function readWorkspaceAfterWrites(projectId: string): Promise<WorkspaceSt
 
 export function patchProjectWorkspaceState(
   projectId: string,
-  payload: Partial<Omit<WorkspaceStateResponse, "project_id">>,
+  payload: Partial<Omit<WorkspaceStateResponse, "project_id" | "root_path">>,
 ) {
   const body = JSON.stringify(payload);
   const write = () => fetchJson<WorkspaceStateResponse>(
@@ -41,6 +41,13 @@ export function patchProjectWorkspaceState(
     { method: "PATCH", body, keepalive: new Blob([body]).size < 60_000, signal: AbortSignal.timeout(10_000) },
   );
   return queueWorkspaceStateRequest(projectId, write);
+}
+
+export function saveBackgroundWebLocation(projectId: string, id: string, url: string, title: string, favicon?: string) {
+  return queueWorkspaceStateRequest(projectId, () => fetchJson<WorkspaceStateResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/workspace-state/web-location`,
+    { method: "PATCH", body: JSON.stringify({ kind: "web", id, url, title, favicon: favicon || null }) },
+  ));
 }
 
 export function queueWorkspaceStateRequest<T extends WorkspaceStateResponse>(projectId: string, write: () => Promise<T>) {

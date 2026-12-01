@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action",
+    "tab_id"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "概览只读短摘要；有目标用 observe 或 find_text。click_and_wait 点击一次后等待，与 wait_for 使用同样的条件。",
+      "permission_type": "external_data_read",
+      "enum": [
+        "observe",
+        "read",
+        "find_text",
+        "overview",
+        "choices",
+        "wait_for",
+        "click",
+        "click_and_wait",
+        "fill",
+        "fill_and_click",
+        "scroll"
+      ]
+    },
+    "tab_id": {
+      "type": "string",
+      "description": "调用方项目中目标网页的标签 ID，取自 editor_tabs_manager。用户可以在其他标签或项目中工作。",
+      "permission_type": "ui_control",
+      "minLength": 1
+    },
+    "ref": {
+      "type": "string",
+      "description": "observe 返回的目标引用；翻页可复用，引用失效后重新查找。",
+      "permission_type": "external_data_modify",
+      "minLength": 1
+    },
+    "button_ref": {
+      "type": "string",
+      "description": "fill_and_click 使用的提交按钮引用。",
+      "permission_type": "external_data_modify",
+      "minLength": 1
+    },
+    "text": {
+      "type": "string",
+      "description": "填写的文本；下拉框使用选项 value。",
+      "permission_type": "ui_control",
+      "maxLength": 16000
+    },
+    "pixels": {
+      "type": "integer",
+      "description": "垂直滚动像素，正数向下，负数向上。",
+      "permission_type": "ui_control",
+      "minimum": -10000,
+      "maximum": 10000
+    },
+    "offset": {
+      "type": "integer",
+      "description": "正文或控件翻页起点。使用上次相应结果的 next_offset。",
+      "permission_type": "ui_control",
+      "minimum": 0
+    },
+    "select_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "choices 使用的下拉框引用。",
+      "permission_type": "external_data_read"
+    },
+    "query": {
+      "type": "string",
+      "description": "控件名称或正文关键词；等待网址时填目标片段或此前完整网址。",
+      "permission_type": "external_data_read",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "kind": {
+      "type": "string",
+      "description": "控件类型；scroll_region 单独列出内部滚动区。",
+      "permission_type": "external_data_read",
+      "enum": [
+        "all",
+        "button",
+        "link",
+        "input",
+        "select",
+        "checkbox",
+        "radio",
+        "scroll_region"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "description": "main 优先正文地标，没有唯一正文时回到整页；page 包括导航。read/find_text/overview 默认 main，observe/wait_for 默认 page。",
+      "permission_type": "external_data_read",
+      "enum": [
+        "main",
+        "page"
+      ]
+    },
+    "limit": {
+      "type": "integer",
+      "description": "read 默认 2000、最多 6000 字符；find_text 默认 3、最多 8 处；控件或选项默认 12、最多 40 项。",
+      "permission_type": "external_data_read",
+      "minimum": 1,
+      "maximum": 6000
+    },
+    "condition": {
+      "type": "string",
+      "description": "等待条件。判断文字或控件时使用 query；url_changed 需此前的完整网址。",
+      "permission_type": "external_data_read",
+      "enum": [
+        "text_present",
+        "control_present",
+        "control_absent",
+        "url_contains",
+        "url_changed"
+      ]
+    },
+    "region_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "内部滚动区引用。省略时滚动整页。",
+      "permission_type": "ui_control"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "click"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "fill"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref",
+          "text"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "fill_and_click"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref",
+          "text",
+          "button_ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "scroll"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pixels"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "choices"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "select_ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "click_and_wait"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref",
+          "condition",
+          "query"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "wait_for"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "condition",
+          "query"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "find_text"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "query"
+        ]
+      }
+    }
+  ]
+}

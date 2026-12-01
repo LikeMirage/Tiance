@@ -348,6 +348,8 @@
 }
 
 .chat-msg__thinking {
+  --thinking-caret-width: 14px;
+  --thinking-label-gap: 4px;
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -433,7 +435,7 @@
 .chat-msg__thinking-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--thinking-label-gap);
   min-width: 0;
   padding: 0;
   border: 0;
@@ -449,6 +451,7 @@
 
 .chat-msg__thinking-toggle span:first-child {
   display: inline-flex;
+  flex: 0 0 var(--thinking-caret-width);
   align-items: center;
   justify-content: center;
 }
@@ -465,9 +468,9 @@
   display: block;
   min-width: 0;
   overflow: hidden;
-  margin: 0 -14px;
-  padding-right: 14px;
-  padding-left: 14px;
+  margin-inline-end: -14px;
+  padding-inline-end: 14px;
+  padding-inline-start: calc(var(--thinking-caret-width) + var(--thinking-label-gap));
   color: inherit;
   font-size: inherit;
   opacity: 1;

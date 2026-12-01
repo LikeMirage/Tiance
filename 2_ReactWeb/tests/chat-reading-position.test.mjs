@@ -26,15 +26,20 @@ function environment() {
   };
   const resizeObservers = new Set();
   globalThis.ResizeObserver = class {
+    targets = new Set();
     constructor(callback) { this.callback = callback; }
-    observe() { resizeObservers.add(this.callback); }
-    unobserve() {}
-    disconnect() { resizeObservers.delete(this.callback); }
+    observe(node) { this.targets.add(node); resizeObservers.add(this); }
+    unobserve(node) { this.targets.delete(node); }
+    disconnect() { resizeObservers.delete(this); this.targets.clear(); }
   };
   globalThis.MutationObserver = class { observe() {} disconnect() {} };
   globalThis.HTMLElement = class {};
   return {
-    resize() { resizeObservers.forEach((callback) => callback()); },
+    resize(target) {
+      for (const observer of resizeObservers) {
+        if (!target || observer.targets.has(target)) observer.callback();
+      }
+    },
     frame() { frameTime += 16; const pending = [...frames.values()]; frames.clear(); pending.forEach((callback) => callback(frameTime)); },
   };
 }
@@ -248,6 +253,43 @@ test("未锁定时，滚动条已到底和工具卡片增高期间的书签都�
     await act(async () => { element.scrollTop = element.scrollHeight; hook.handleScrollbarScroll(true); grow(); });
     assert.equal(hook.isFollowingBottom, true);
     assert.equal(element.scrollTop, element.scrollHeight - element.clientHeight);
+  } finally { if (view) await act(async () => view.unmount()); }
+});
+
+test("空会话原地加载消息后，思考和工具卡片展开、收起以及后续正文继续跟随", async () => {
+  const clock = environment();
+  const { element } = scrollDom();
+  const content = { className: "ai-panel__empty" };
+  element.firstElementChild = content;
+  element.scrollHeight = element.clientHeight;
+  element.querySelector = (selector) => selector === "." + content.className ? content : null;
+  let hook, view;
+  function Harness() {
+    hook = useBodyAutoScroll({ activeSessionKey: "A", isChatViewActive: true });
+    return createElement("div", { ref: hook.bodyRef });
+  }
+  const layout = async (height) => {
+    await act(async () => {
+      element.scrollHeight = height;
+      element.scrollTop = Math.min(element.scrollTop, height - element.clientHeight);
+      clock.resize(content);
+      for (let i = 0; i < 60; i++) clock.frame();
+    });
+  };
+  try {
+    await act(async () => { view = create(createElement(Harness), { createNodeMock: () => element }); });
+    await act(async () => hook.syncAfterContentReady());
+    // Both ChatMessageList states render a div. Only its class and descendants change.
+    content.className = "ai-panel__messages";
+    for (const height of [1100, 1196, 1500, 1120, 1450]) {
+      await layout(height);
+      assert.equal(element.scrollTop, height - element.clientHeight);
+      assert.equal(hook.isBottomFollowLocked, false);
+    }
+    await act(async () => { hook.pauseForUserScroll(); element.scrollTop = 180; hook.handleBodyScroll(); });
+    await layout(1250);
+    await layout(1600);
+    assert.equal(element.scrollTop, 180);
   } finally { if (view) await act(async () => view.unmount()); }
 });
 

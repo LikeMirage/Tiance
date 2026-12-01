@@ -148,7 +148,7 @@ class ToolsetService:
 
 def _read_object(path: Path) -> dict[str, object]:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise BadRequestError("tool.json 不是合法 JSON。") from exc
     if not isinstance(payload, dict):

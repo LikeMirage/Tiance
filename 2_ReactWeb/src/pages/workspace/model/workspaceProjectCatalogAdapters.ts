@@ -128,6 +128,7 @@ export function buildSidePanelProjectCatalog({
       (project) => project.category_id === selectedCategoryId,
     ),
     selectedProjectId: selectedProject?.project_id ?? null,
+    selectedSessionId: selectedProject?.project_id === catalog.selectedProjectId ? catalog.selectedSessionId : null,
     state: catalog.state,
   };
 }

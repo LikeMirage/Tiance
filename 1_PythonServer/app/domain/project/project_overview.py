@@ -42,6 +42,7 @@ class ProjectOverviewItem:
     usage: ProjectOverviewUsage
     sessions: tuple[ProjectOverviewSession, ...]
     session_relations: tuple[ProjectConversationBranchNode, ...]
+    root_unavailable: bool = False
 
 
 @dataclass(frozen=True, slots=True)

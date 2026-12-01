@@ -32,6 +32,25 @@ from app.services.llm.provider.storage_bootstrap import ensure_provider_file_sto
 from app.services.llm.provider.storage_actions import ProviderStorageActionsService
 
 
+def test_model_prices_saved_with_utf8_bom_can_be_read(tmp_path):
+    store = ProviderFileStore(tmp_path)
+    path = store.provider_file("deepseek", "models.json")
+    path.parent.mkdir()
+    prices = {
+        "modelId": "deepseek-flash",
+        "priceCurrency": "CNY",
+        "inputPricePerMillion": 2,
+        "cacheHitPricePerMillion": 0.04,
+        "outputPricePerMillion": 8,
+    }
+    path.write_text(json.dumps({"schemaVersion": 1, "items": [prices]}), encoding="utf-8-sig")
+
+    (model,) = ProviderCustomModelRepository(store).list_models("deepseek")
+    assert model.input_price_per_million == 2
+    assert model.cache_hit_price_per_million == 0.04
+    assert model.output_price_per_million == 8
+
+
 def test_preset_provider_uses_same_update_delete_rules_and_stays_deleted(tmp_path):
     providers_path = tmp_path / "providers"
     database_path = tmp_path / "tiance.db"

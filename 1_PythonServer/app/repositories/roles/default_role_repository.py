@@ -23,7 +23,7 @@ class DefaultRoleRepository:
         if all(kind.value in saved for kind in ProjectKind) or self._initial_defaults_path is None:
             return saved
         try:
-            payload = json.loads(self._initial_defaults_path.read_text(encoding="utf-8"))
+            payload = json.loads(self._initial_defaults_path.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
             return saved
         if (not isinstance(payload, dict) or payload.get("schemaVersion") != 1

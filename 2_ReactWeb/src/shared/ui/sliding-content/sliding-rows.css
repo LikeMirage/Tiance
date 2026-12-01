@@ -1,0 +1,30 @@
+.sliding-row-card {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.sliding-rows {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  overflow: hidden;
+  transition: grid-template-rows 280ms ease;
+}
+
+.sliding-rows[data-expanded="true"] {
+  grid-template-rows: 1fr;
+}
+
+.sliding-rows__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+button[aria-expanded] .sliding-rows__caret {
+  transition: transform 200ms ease;
+}
+
+button[aria-expanded="true"] .sliding-rows__caret {
+  transform: rotate(90deg);
+}

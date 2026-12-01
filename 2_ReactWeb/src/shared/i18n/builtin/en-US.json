@@ -290,6 +290,8 @@
       }
     },
     "projectList": {
+      "expandSessions": "Expand conversations in “{project}”",
+      "collapseSessions": "Collapse conversations in “{project}”",
       "loading": "Loading projects...",
       "roleLoading": "Loading roles...",
       "loadFailed": "Failed to load project list.",
@@ -1745,6 +1747,7 @@
         "enterCurrentSession": "Enter current conversation",
         "expandSession": "Expand conversation “{title}”",
         "maximize": "Maximize project card",
+        "folderUnavailable": "The project folder is missing or has moved.",
         "noSessionToEnter": "No conversation to enter",
         "revealInExplorer": "Show in File Explorer",
         "restore": "Restore project card",

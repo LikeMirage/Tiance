@@ -262,6 +262,10 @@ class ProjectWorkspaceStateResponse(WorkspaceTabList):
     active_dashboard: WorkspaceDashboardName | None = None
 
 
+class ProjectWorkspaceStateReadResponse(ProjectWorkspaceStateResponse):
+    root_path: str
+
+
 class ProjectWorkspaceStateSaveRequest(WorkspaceTabList):
     """工作区状态保存请求"""
 
