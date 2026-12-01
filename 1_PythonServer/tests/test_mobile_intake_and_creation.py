@@ -3,11 +3,13 @@ from app.services.mobile import menu_pages
 import asyncio
 import base64
 from contextlib import asynccontextmanager
+from io import BytesIO
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
+from PIL import Image
 
 from tests.test_mobile_access import host, repository
 from app.services.mobile import context, navigation, wechat_media, feishu_transport
@@ -83,6 +85,65 @@ def test_real_transport_saves_into_fresh_intake_directory(host, tmp_path, monkey
             assert ref['reference']['projectId'] == 'p'
         assert not list((tmp_path / '远程收件').rglob('*.part'))
         assert all('已保存' in ''.join(o['parts']) for _, o in await host.records('outbox'))
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('kind,fmt,filename,expected', [
+    ('image', 'JPEG', None, 'message.jpg'),
+    ('post', 'PNG', None, 'img_key.png'),
+    ('post', 'WEBP', None, 'img_key.webp'),
+    ('image', 'JPEG', 'original.jpeg', 'original.jpeg'),
+    ('image', 'GIF', 'wrong.png', 'wrong.gif'),
+    ('image', 'BMP', None, 'message.bmp'),
+    ('image', None, None, None),
+])
+def test_feishu_image_intake_uses_downloaded_format(host, tmp_path, monkeypatch, kind, fmt, filename, expected):
+    host.platform, host.label = 'feishu', '飞书'
+    transport = feishu_transport.FeishuTransport('app', 'secret')
+    transport.access_token = AsyncMock(return_value='test-token')
+    host.desktop.submit = AsyncMock(return_value='job')
+    payload = b'not an image'
+    if fmt:
+        output = BytesIO()
+        Image.new('RGB', (7, 5)).save(output, fmt)
+        payload = output.getvalue()
+
+    @asynccontextmanager
+    async def lease(_):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, content=payload, headers={'Content-Type': 'image/png'}))) as client:
+            yield client
+
+    monkeypatch.setattr(feishu_transport, 'lease_http_client', lease)
+    monkeypatch.setattr(feishu_transport, 'get_shared_http_client', lambda: None)
+    monkeypatch.setattr(feishu_transport, 'get_http_timeout', lambda: httpx.Timeout(5))
+    content = {'image_key': 'img_key', 'file_name': filename} if kind == 'image' else {
+        'content': [[{'tag': 'img', 'image_key': 'img_key'}]]}
+    event = feishu_transport.normalize_event({
+        'header': {'event_type': 'im.message.receive_v1'},
+        'event': {'sender': {'sender_type': 'user', 'sender_id': {'open_id': 'user'}},
+                  'message': {'chat_type': 'p2p', 'chat_id': 'chat', 'message_id': 'message',
+                              'message_type': kind, 'content': content}},
+    })
+
+    async def run():
+        peer = 'feishu:app:user:chat'
+        await host.put('peers', peer, {'allowed': True, 'user_id': 'user', 'chat_id': 'chat'})
+        ok = await host.download(peer, TARGET, event['media'][0], transport)
+        assert ok == (expected is not None), await host.records('outbox')
+        files = [p for p in (tmp_path / '远程收件').rglob('*') if p.is_file()]
+        if expected is None:
+            assert not files and not await host.get('staged', host.staging_key(peer, TARGET))
+            assert '无法识别图片内容' in (await host.records('outbox'))[0][1]['parts'][0]
+            return
+        path, = files
+        assert path.name == expected and path.read_bytes() == payload
+        await host.submit(peer, TARGET, '看图', [])
+        _, _, _, refs, parts, _ = host.desktop.submit.call_args.args
+        ref = refs[0]['reference']
+        assert ref['fileName'] == expected and tmp_path / ref['filePath'] == path
+        assert parts[-1]['image_ref'] == {'name': expected, 'path': str(path), 'mime_type': Image.MIME[fmt]}
 
     asyncio.run(run())
 

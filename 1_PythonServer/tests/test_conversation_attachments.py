@@ -1,3 +1,4 @@
+from base64 import b64encode
 from datetime import UTC, datetime
 
 import pytest
@@ -24,6 +25,33 @@ from app.services.project.conversation_attachments import ConversationAttachment
 from app.services.project.conversation_image_references import ConversationImageReferenceResolver
 
 PROJECT_ID = "project-attachment-test"
+
+
+@pytest.mark.parametrize("with_snapshot", [True, False])
+def test_replay_legacy_feishu_png_reference_with_jpeg_bytes(tmp_path, with_snapshot):
+    projects = _ProjectRepository(str(tmp_path))
+    project_service = _ProjectService(str(tmp_path))
+    session = ProjectConversationRepository(projects).create_session(
+        PROJECT_ID, title="飞书收件", provider_id="provider", model_id="vision", reasoning_mode=None,
+    )
+    source = tmp_path / "远程收件" / "飞书" / "old-download" / "message.png"
+    source.parent.mkdir(parents=True)
+    Image.new("RGB", (11, 7)).save(source, "JPEG")
+    original = source.read_bytes()
+    storage = FileWorkspaceStorage()
+    attachments = ConversationAttachmentService(ConversationAttachmentRepository(projects), project_service, storage)
+    resolver = ConversationImageReferenceResolver(
+        project_service, storage, attachment_service=attachments if with_snapshot else None,
+    )
+    request = _image_request(session.session_id, image_path=str(source), references=[])
+    prepared = resolver.prepare(request)
+    if with_snapshot:
+        ref = prepared.messages[0].content_parts[0].image_ref
+        assert (ref.name, ref.mime_type, ref.source_path) == ("message.jpg", "image/jpeg", str(source))
+        assert attachments.read_image(PROJECT_ID, session.session_id, ref) == (original, "image/jpeg")
+    url = resolver.resolve(prepared).messages[0].content_parts[0].image_url.url
+    assert url == "data:image/jpeg;base64," + b64encode(original).decode("ascii")
+    assert source.read_bytes() == original
 
 
 def test_image_is_copied_to_session_and_remains_readable_after_source_delete(tmp_path):

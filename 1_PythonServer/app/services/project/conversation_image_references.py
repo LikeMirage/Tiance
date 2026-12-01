@@ -1,6 +1,5 @@
 from dataclasses import replace
 from functools import lru_cache
-from mimetypes import guess_type
 from typing import Protocol
 
 from app.core.errors import BadRequestError, NotFoundError
@@ -13,13 +12,12 @@ from app.domain.llm.chat import (
 from app.domain.llm.runtime_capabilities import DEFAULT_IMAGE_MAX_LONG_EDGE_PX, LlmRuntimeCapabilities
 from app.services.llm.chat.prompt_images import prepare_request_images, request_image_count
 from app.infra.file_workspace import FileWorkspaceStorage, get_file_workspace_storage
+from app.infra.image_format import image_content_type
 from app.services.llm.runtime import get_llm_runtime_capabilities_service
 from app.services.project.projects import ProjectService, get_project_service
 from app.services.project.conversation_attachments import (
     ConversationAttachmentService,
     get_conversation_attachment_service,
-    normalize_image_mime_type,
-    validate_image_signature,
 )
 from app.repositories.project.conversation_attachment_repository import is_attachment_uri
 from app.services.tools.tool_resource_uris import local_absolute_path
@@ -132,8 +130,7 @@ class ConversationImageReferenceResolver:
         if not path.is_file():
             raise NotFoundError("图片文件不存在。")
         content = path.read_bytes()
-        mime = normalize_image_mime_type(ref.mime_type or guess_type(str(path))[0] or "")
-        validate_image_signature(content, mime)
+        image_content_type(content)
         return content
 
     def _supports_image_input(self, request: ChatCompletionRequest) -> bool:

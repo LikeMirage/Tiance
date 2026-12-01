@@ -8,11 +8,19 @@ from urllib.parse import parse_qs, urlsplit, quote
 from uuid import NAMESPACE_URL, uuid5
 
 from app.core.errors import BadRequestError
+from app.infra.image_format import image_content_type, image_path_for_type
 from app.infra.http_client import get_shared_http_client, lease_http_client, get_http_timeout, get_network_proxy_url
 from .feishu_events import normalize_event
 from .feishu_cards import build_card
 
 BASE = 'https://open.feishu.cn'
+
+
+def _finish_download(temporary: Path, destination: Path, kind: str) -> Path:
+    if kind == 'image':
+        with temporary.open('rb') as stream:
+            destination = image_path_for_type(destination, image_content_type(stream.read(12)))
+    return temporary.replace(destination)
 
 
 class FeishuTransport:
@@ -127,7 +135,8 @@ class FeishuTransport:
             return await self.send_file(peer['chat_id'], document, caption, delivery_id)
         return await self.send(peer['chat_id'], 'interactive', build_card(text, rows, header=header), delivery_id)
 
-    async def download(self, media, destination):
+    async def download(self, media, destination: Path) -> Path:
+        """Return the published path so staged references use the detected image suffix."""
         path = '/open-apis/im/v1/messages/' + quote(media['message_id'], safe='') + '/resources/' + quote(media['file_key'], safe='')
         token = await self.access_token()
         temporary = destination.with_suffix(destination.suffix + '.part')
@@ -140,7 +149,7 @@ class FeishuTransport:
                     with temporary.open('wb') as handle:
                         async for chunk in response.aiter_bytes(128 * 1024):
                             await asyncio.to_thread(handle.write, chunk)
-            await asyncio.to_thread(temporary.replace, destination)
+            return await asyncio.to_thread(_finish_download, temporary, destination, media['type'])
         finally:
             temporary.unlink(missing_ok=True)
 

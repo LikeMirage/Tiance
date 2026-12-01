@@ -24,7 +24,7 @@ def normalize_event(payload):
     elif kind in {'image', 'file', 'audio', 'media'}:
         key = content.get('image_key') if kind == 'image' else content.get('file_key')
         if key:
-            suffix = {'image': '.png', 'audio': '.opus', 'media': '.mp4', 'file': ''}[kind]
+            suffix = {'image': '', 'audio': '.opus', 'media': '.mp4', 'file': ''}[kind]
             media.append(dict(file_key=key, message_id=message['message_id'],
                               type='image' if kind == 'image' else 'file',
                               file_name=content.get('file_name') or f"{message['message_id']}{suffix}"))
@@ -37,7 +37,7 @@ def normalize_event(payload):
                 text += item.get('text', '')
                 if item.get('tag') == 'img' and item.get('image_key'):
                     media.append(dict(file_key=item['image_key'], message_id=message['message_id'],
-                                      type='image', file_name=item['image_key'] + '.png'))
+                                      type='image', file_name=item['image_key']))
             text += '\n'
     return dict(id=header.get('event_id') or message['message_id'],
                 user_id=sender['sender_id']['open_id'], chat_id=message['chat_id'],

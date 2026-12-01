@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import mimetypes
 import json
 import time
 from pathlib import Path
@@ -12,6 +11,7 @@ from uuid import uuid4
 
 from app.core.config import get_settings
 from app.core.errors import BadRequestError
+from app.infra.image_format import IMAGE_EXTENSIONS, image_type_for_name
 from app.infra.secrets import decrypt_secret
 from app.repositories.mobile_repository import MobileRepository
 from .context import resolve_target, target_header, incoming_path, file_reference
@@ -367,7 +367,10 @@ class MobileService:
             await self.access_scope.require_target(target)
             name = safe_filename(media.get("file_name") or f"recording_{uuid4().hex}.ogg")
             path, relative = await asyncio.to_thread(incoming_path, target, name, self.label)
-            await transport.download(media["file_id"] if self.platform == 'telegram' else media, path)
+            saved_path = await transport.download(media["file_id"] if self.platform == 'telegram' else media, path)
+            if saved_path is not None:
+                name = saved_path.name
+                relative = Path(relative).with_name(name).as_posix()
             await self.access_scope.require_target(target)
             ref = file_reference(target, relative, name)
             key = self.staging_key(peer, target)
@@ -397,15 +400,14 @@ class MobileService:
             async with self.file_lock:
                 refs = await self.get("staged", key, [])
                 project, _ = await asyncio.to_thread(resolve_target, target)
-                from pathlib import Path
                 from .source import append_message_source
                 text = append_message_source(text, platform=self.label, connection_id=self.channel,
                                              user_id=identity['user_id'], chat_id=identity['chat_id'])
                 parts = [{"type":"text", "text":text}]
                 for item in refs:
                     ref = item["reference"]
-                    mime = mimetypes.guess_type(ref["fileName"])[0]
-                    if mime in {"image/jpeg","image/png","image/webp","image/gif"}:
+                    mime = image_type_for_name(ref["fileName"])
+                    if mime in IMAGE_EXTENSIONS:
                         parts.append({"type":"image_ref","image_ref":{
                             "path":str(Path(project.root_path)/ref["filePath"]),"name":ref["fileName"],"mime_type":mime}})
                 job_id = await self.desktop.submit(peer, target, text, refs, parts if len(parts)>1 else [], key)

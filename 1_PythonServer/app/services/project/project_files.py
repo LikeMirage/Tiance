@@ -12,6 +12,7 @@ from app.core.errors import BadRequestError, NotFoundError
 from app.domain.file_workspace import ContentFileSnapshot, FileEntryTree, TextFileUpdate
 from app.domain.project.project_file import ProjectFileKind, ProjectFileNode
 from app.infra.file_workspace import FileWorkspaceStorage, get_file_workspace_storage
+from app.infra.image_format import IMAGE_EXTENSIONS, validate_image_signature
 from app.infra.projects import require_existing_project_root, watch_project_file_changes
 from app.repositories.project import ProjectRepository, get_project_repository
 from app.services.document_conversion import (
@@ -26,13 +27,6 @@ from app.services.project.project_ids import normalize_project_id
 _UPLOAD_ROOT_DIR = ".Tiance/conversation_references"
 _UPLOAD_IMAGE_DIR = f"{_UPLOAD_ROOT_DIR}/images"
 _UPLOAD_FILE_DIR = f"{_UPLOAD_ROOT_DIR}/files"
-_IMAGE_MIME_EXTENSIONS = {
-    "image/png": ".png",
-    "image/jpeg": ".jpg",
-    "image/webp": ".webp",
-    "image/gif": ".gif",
-    "image/bmp": ".bmp",
-}
 _GENERIC_UPLOAD_IMAGE_NAMES = {
     "blob",
     "clipboard",
@@ -207,8 +201,8 @@ class ProjectFileService:
         project_root = self._require_project_root(project_id)
         normalized_mime_type = _normalize_image_mime_type(mime_type)
         content = _decode_upload_image(data_base64)
-        _validate_image_signature(content, normalized_mime_type)
-        extension = _IMAGE_MIME_EXTENSIONS[normalized_mime_type]
+        validate_image_signature(content, normalized_mime_type)
+        extension = IMAGE_EXTENSIONS[normalized_mime_type]
         target_path = _resolve_unique_upload_path(
             _UPLOAD_IMAGE_DIR,
             _build_upload_image_name(filename, extension),
@@ -361,7 +355,7 @@ class ProjectFileService:
 
 def _normalize_image_mime_type(mime_type: str) -> str:
     normalized = mime_type.split(";", 1)[0].strip().lower()
-    if normalized not in _IMAGE_MIME_EXTENSIONS:
+    if normalized not in IMAGE_EXTENSIONS:
         raise BadRequestError("仅支持粘贴 PNG、JPEG、WebP、GIF 或 BMP 图片。")
     return normalized
 
@@ -391,18 +385,6 @@ def _decode_upload_base64(
     return content
 
 
-def _validate_image_signature(content: bytes, mime_type: str) -> None:
-    is_valid = (
-        (mime_type == "image/png" and content.startswith(b"\x89PNG\r\n\x1a\n"))
-        or (mime_type == "image/jpeg" and content.startswith(b"\xff\xd8\xff"))
-        or (mime_type == "image/gif" and content.startswith((b"GIF87a", b"GIF89a")))
-        or (mime_type == "image/webp" and len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP")
-        or (mime_type == "image/bmp" and content.startswith(b"BM"))
-    )
-    if not is_valid:
-        raise BadRequestError("图片内容和图片类型不匹配。")
-
-
 def _build_upload_image_name(filename: str | None, extension: str) -> str:
     safe_filename = _sanitize_upload_image_filename(filename, extension)
     if safe_filename is not None:
@@ -420,7 +402,7 @@ def _sanitize_upload_image_filename(filename: str | None, extension: str) -> str
     if not stem or stem.lower() in _GENERIC_UPLOAD_IMAGE_NAMES:
         return None
     suffix = path.suffix.lower()
-    if suffix not in set(_IMAGE_MIME_EXTENSIONS.values()):
+    if suffix not in IMAGE_EXTENSIONS.values():
         suffix = extension
     image_filename = f"{stem}{suffix}"
     return image_filename

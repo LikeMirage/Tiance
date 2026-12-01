@@ -5,7 +5,6 @@ from binascii import Error as Base64Error
 from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
-from mimetypes import guess_type
 from pathlib import Path
 
 import httpx
@@ -14,6 +13,9 @@ from PIL import Image
 from app.core.errors import BadRequestError, NotFoundError
 from app.domain.llm.chat import ChatImageRef, ChatImageUrl
 from app.infra.file_workspace import FileWorkspaceStorage, get_file_workspace_storage
+from app.infra.image_format import (
+    IMAGE_EXTENSIONS, image_content_type, image_path_for_type, validate_image_signature,
+)
 from app.repositories.project.conversation_attachment_repository import (
     ConversationAttachmentRepository,
     get_conversation_attachment_repository,
@@ -22,14 +24,6 @@ from app.repositories.project.conversation_attachment_repository import (
 from app.services.project.projects import ProjectService, get_project_service
 from app.services.llm.chat.prompt_images import read_image_url
 from app.services.tools.tool_resource_uris import local_absolute_path
-
-_SUPPORTED_IMAGE_MIME_TYPES = {
-    "image/png",
-    "image/jpeg",
-    "image/webp",
-    "image/gif",
-    "image/bmp",
-}
 
 
 class ConversationAttachmentService:
@@ -85,16 +79,16 @@ class ConversationAttachmentService:
             raise BadRequestError("工具读取后图片内容已变化。")
         if not content:
             raise BadRequestError("图片内容为空。")
-        mime_type = normalize_image_mime_type(
-            image_ref.mime_type or guess_type(str(source_file))[0] or ""
-        )
-        validate_image_signature(content, mime_type)
+        # File references can outlive incorrect filename/MIME hints from older clients.
+        mime_type = image_content_type(content)
+        display_name = Path(image_ref.name or source_file.name).name or source_file.name
+        snapshot_name = image_path_for_type(Path(display_name), mime_type)
         attachment = self._repository.save_bytes(
             project_id,
             session_id,
             content=content,
-            suffix=source_file.suffix,
-            display_name=image_ref.name or source_file.name,
+            suffix=snapshot_name.suffix,
+            display_name=snapshot_name.name,
             mime_type=mime_type,
             source_kind=source_kind or _source_kind(image_ref.path),
             source_path=image_ref.source_path or image_ref.path,
@@ -217,26 +211,9 @@ class ConversationAttachmentService:
 
 def normalize_image_mime_type(value: str) -> str:
     mime_type = value.split(";", 1)[0].strip().lower()
-    if mime_type not in _SUPPORTED_IMAGE_MIME_TYPES:
+    if mime_type not in IMAGE_EXTENSIONS:
         raise BadRequestError("仅支持 PNG、JPEG、WebP、GIF 或 BMP 图片。")
     return mime_type
-
-
-def validate_image_signature(content: bytes, mime_type: str) -> None:
-    is_valid = (
-        (mime_type == "image/png" and content.startswith(b"\x89PNG\r\n\x1a\n"))
-        or (mime_type == "image/jpeg" and content.startswith(b"\xff\xd8\xff"))
-        or (mime_type == "image/gif" and content.startswith((b"GIF87a", b"GIF89a")))
-        or (
-            mime_type == "image/webp"
-            and len(content) >= 12
-            and content[:4] == b"RIFF"
-            and content[8:12] == b"WEBP"
-        )
-        or (mime_type == "image/bmp" and content.startswith(b"BM"))
-    )
-    if not is_valid:
-        raise BadRequestError("图片内容和图片类型不匹配。")
 
 
 def get_conversation_attachment_service() -> ConversationAttachmentService:
