@@ -15,7 +15,8 @@
       "then": {
         "type": "object",
         "properties": {
-          "action": {}
+          "action": {},
+          "call_summary": {}
         },
         "additionalProperties": false
       }
@@ -23,6 +24,11 @@
   ],
   "description": "主题设计工具。action=list 精简列出可用主题；action=get_current 查看当前主题核心信息；action=create 通过完整参数创建新主题包；action=clone 完整复制已有主题包并允许覆盖指定主题参数；action=derive_palette 从四个基础色确定性生成并应用完整配色 Token；action=edit 通过独立参数编辑已有主题；action=switch 切换当前主题；action=restore 恢复内置主题备份；action=delete 删除未激活主题包及包内资源。主题内容保存在 Data/themes/<theme_id>/theme.json，主题资源保存在 Data/themes/<theme_id>/assets/，当前选中主题 ID 保存在 Data/themes/theme-settings.json。 initialize_current 只在调用会话所属主题集根目录补齐模板和说明，不能带目标路径或 theme_id。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「预览浅色主题的编辑器底色」。",
+      "permission_type": "none"
+    },
     "accent_base": {
       "description": "主题主强调色，按钮、图标、重点文字常用。create 必填；clone 或 edit 可选。对应 tokens.color.accent.base。",
       "permission_type": "none",

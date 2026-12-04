@@ -77,6 +77,11 @@ def patch_project_workspace_state(
 
 
 @router.post(
+    "/{project_id}/workspace-state/editor-tabs/v2",
+    response_model=ProjectWorkspaceTabsActionResponse,
+    summary="Manage workspace tabs with lock-aware close results",
+)
+@router.post(
     "/{project_id}/workspace-state/editor-tabs",
     response_model=ProjectWorkspaceTabsActionResponse,
     summary="Apply an editor tab action to an unloaded project workspace",
@@ -94,6 +99,7 @@ def apply_project_workspace_tabs_action(
         action=payload.action,
         path=payload.path,
         paths=payload.paths,
+        web_tab_ids=[str(key) for key in payload.web_tab_ids or []],
         url=payload.url,
         tab_id=str(payload.tab_id) if payload.tab_id is not None else None,
     )

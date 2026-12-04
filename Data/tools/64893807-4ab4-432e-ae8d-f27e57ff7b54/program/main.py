@@ -134,6 +134,8 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         if os.name != "nt":
             raise ToolError("PLATFORM_NOT_SUPPORTED", "GUI工具目前只支持Windows。")
         workspace, state = context_and_state()
+        if any(isinstance(step, dict) and "viewport_percent" in step for step in payload.get("actions", [])) and not state.get("viewport_scroll"):
+            raise ToolError("GUI_RUNTIME_UPDATE_REQUIRED", "按可视高度滚动需要 gui_runtime 8.4 或更新版本，请更新并重新建立界面锁。")
         response = call_helper(state, payload)
         if not response.get("ok"):
             info = response.get("error_info") if isinstance(response.get("error_info"), dict) else {}

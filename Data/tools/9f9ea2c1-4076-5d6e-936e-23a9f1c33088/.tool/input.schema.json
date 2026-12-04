@@ -4,12 +4,13 @@
     {
       "oneOf": [
         {
-          "maxProperties": 1,
           "properties": {
             "action": {
               "const": "libraries"
-            }
-          }
+            },
+            "call_summary": {}
+          },
+          "additionalProperties": false
         },
         {
           "additionalProperties": false,
@@ -20,7 +21,8 @@
             "libraries": {},
             "limit": {},
             "offset": {},
-            "queries": {}
+            "queries": {},
+            "call_summary": {}
           },
           "required": [
             "queries"
@@ -35,7 +37,8 @@
             "color": {},
             "columns": {},
             "icons": {},
-            "output_dir": {}
+            "output_dir": {},
+            "call_summary": {}
           },
           "required": [
             "icons"
@@ -51,7 +54,8 @@
             "formats": {},
             "icons": {},
             "output_dir": {},
-            "size": {}
+            "size": {},
+            "call_summary": {}
           },
           "required": [
             "icons"
@@ -62,6 +66,11 @@
   ],
   "description": "先 search 获取候选 ID，再 preview 选中的 ID 并用图片读取工具查看，最后 export。libraries 查看本地库与样式。各操作只接受相应参数。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查找适合下载按钮的图标」。",
+      "permission_type": "none"
+    },
     "action": {
       "description": "列库、搜索、合并预览或导出。",
       "enum": [

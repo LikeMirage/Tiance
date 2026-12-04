@@ -1,6 +1,7 @@
 import type { FileWorkspaceBrowserNode } from "./fileWorkspaceBrowserTreeModel";
 
 export type UseFileWorkspaceBrowserResult = {
+  assetUrl?: (path: string) => string;
   cancelInlineEdit: () => void;
   copyNode: (nodeId: string, targetParentNodeId: string | null) => Promise<void>;
   createFile: (parentNodeId?: string) => Promise<void>;

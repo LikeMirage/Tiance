@@ -11,6 +11,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 from tiance_runtime import run_tool
@@ -24,6 +25,27 @@ kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes
 kernel32.GetExitCodeProcess.restype = wintypes.BOOL
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 kernel32.CloseHandle.restype = wintypes.BOOL
+
+LOCK_STATE = Path(tempfile.gettempdir()) / "Tiance" / "gui-control" / "active-lock.json"
+
+
+def notify_lock(workspace, project_id, summary):
+    """Announce this call if its own session has a lock. Annotations also work independently."""
+    try:
+        state = read_json(LOCK_STATE)
+        session_id = os.environ.get("TIANCE_SESSION_ID")
+        if (not session_id or not state.get("supports_activity_notice") or state.get("status") != "active"
+                or state.get("input_mode") != "blocked" or state.get("project_id") != project_id
+                or state.get("session_id") != session_id or Path(state["workspace"]) != workspace
+                or not process_alive(state["pid"])):
+            return
+        request = {"method": "notice", "token": state["token"], "project_id": project_id, "session_id": session_id,
+                   "payload": {"label": "屏幕标注", "call_summary": summary}}
+        with socket.create_connection(("127.0.0.1", int(state["port"])), timeout=0.15) as connection:
+            connection.sendall((json.dumps(request, ensure_ascii=False) + "\n").encode("utf-8"))
+            connection.recv(128)  # Let the overlay accept this notice before the next tool call starts.
+    except (AnnotationError, OSError, KeyError, ValueError, TypeError, OverflowError):
+        return
 
 
 def process_alive(pid):
@@ -189,6 +211,8 @@ def run(payload):
             raise AnnotationError("PLATFORM_NOT_SUPPORTED", "标注显示目前支持Windows。")
         validate(payload)
         workspace, project_id = current_context()
+        payload = dict(payload)
+        notify_lock(workspace, project_id, payload.pop("call_summary", None))
         store = AnnotationStore(workspace, project_id)
         path = store.root / "annotation-runtime.json"
         with mutex(store.root):

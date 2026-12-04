@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
 
 from app.port_probe import is_port_open
+from gateway.settings_file import read_settings, settings_path
 from app.startup_preferences import (
     NetworkStartupPreferences,
     load_desktop_window_size_preferences,
@@ -38,7 +38,7 @@ class ShellSettings:
     backend_host: str
     backend_port: int
     backend_url: str
-    gateway_executable_path: str
+    gateway_entrypoint: str
     external_access_enabled: bool
     gateway_https_enabled: bool
     gateway_https_port: int
@@ -64,12 +64,9 @@ class ShellSettings:
 
 def load_settings() -> ShellSettings:
     network_preferences = load_network_startup_preferences(PROJECT_ROOT)
-    configured_host = os.getenv("TIANCE_API_HOST")
-    gateway_listen_host = (
-        configured_host.strip()
-        if configured_host is not None and configured_host.strip()
-        else "0.0.0.0" if network_preferences.external_access_enabled else "127.0.0.1"
-    )
+    gateway_listen_host = "127.0.0.1"
+    if network_preferences.external_access_enabled:
+        gateway_listen_host = os.getenv("TIANCE_API_HOST", "").strip() or "0.0.0.0"
     api_host = _local_connection_host(gateway_listen_host)
     api_port = _resolve_api_port(api_host, network_preferences)
     api_url = f"http://{api_host}:{api_port}"
@@ -78,7 +75,8 @@ def load_settings() -> ShellSettings:
     backend_url = f"http://{backend_host}:{backend_port}"
     gateway_security = _load_gateway_security_projection()
     frontend_dist_path = _resolve_frontend_dist_path()
-    default_frontend_url = os.getenv("TIANCE_FRONTEND_DEV_URL", "http://127.0.0.1:18100").strip()
+    source_checkout = (PROJECT_ROOT / ".git").exists() and (PROJECT_ROOT / "2_ReactWeb/vite.config.ts").is_file()
+    default_frontend_url = os.getenv("TIANCE_FRONTEND_DEV_URL", "http://127.0.0.1:18100" if source_checkout else "").strip()
     default_app_url = _build_default_app_url(api_url, frontend_dist_path)
     debug = _read_bool(
         os.getenv("TIANCE_SHELL_DEBUG"),
@@ -98,7 +96,7 @@ def load_settings() -> ShellSettings:
         backend_host=backend_host,
         backend_port=backend_port,
         backend_url=backend_url,
-        gateway_executable_path=str(_resolve_gateway_executable_path()),
+        gateway_entrypoint=str(_resolve_gateway_entrypoint()),
         external_access_enabled=network_preferences.external_access_enabled,
         gateway_https_enabled=bool(gateway_security.get("httpsEnabled", False)),
         gateway_https_port=int(gateway_security.get("httpsPort", 18443)),
@@ -174,11 +172,8 @@ def _resolve_api_port(
         if not is_port_open(host, port):
             return port
 
-    raise SystemExit(
-        "No available Tiance API port. "
-        f"Checked {host}:{start_port}-{end_port}. "
-        "Close the conflicting process or set TIANCE_API_PORT."
-    )
+    # Let the startup page report the occupied port and retry after it is freed.
+    return start_port
 
 
 def _resolve_backend_port(host: str) -> int:
@@ -202,23 +197,19 @@ def _resolve_backend_port(host: str) -> int:
     )
 
 
-def _resolve_gateway_executable_path() -> Path:
-    configured_path = os.getenv("TIANCE_GATEWAY_EXECUTABLE")
+def _resolve_gateway_entrypoint() -> Path:
+    configured_path = os.getenv("TIANCE_GATEWAY_ENTRYPOINT")
     if configured_path:
         return _resolve_path(configured_path)
-    return (PROJECT_ROOT / "runtime" / "gateway" / "TianceRemoteGateway.exe").resolve()
+    return (PROJECT_ROOT / "3_PyWebView" / "gateway" / "main.py").resolve()
 
 
 def _load_gateway_security_projection() -> dict[str, object]:
-    settings_path = PROJECT_ROOT / "Data" / "security" / "access-security.json"
-    if not settings_path.is_file():
-        return {}
     try:
-        payload = json.loads(settings_path.read_text(encoding="utf-8"))
+        return read_settings(settings_path(PROJECT_ROOT / "Data"))
     except (OSError, ValueError):
+        # The startup page can diagnose and recover the file after the shell opens.
         return {}
-    settings = payload.get("settings") if isinstance(payload, dict) else None
-    return settings if isinstance(settings, dict) else {}
 
 
 def _read_port_range(value: str | None, *, default: tuple[int, int]) -> tuple[int, int]:

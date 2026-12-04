@@ -5,18 +5,33 @@ import re
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 
 from app.core.config import Settings
+from app.core.http_encoding import accepts_gzip
 
 logger = logging.getLogger(__name__)
 _HASHED_ASSET = re.compile(r"^.+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|ttf|otf|png|jpe?g|webp|gif|svg|ico|wasm)(?:\.map)?$")
 
-
 class FrontendStaticFiles(StaticFiles):
     def file_response(self, full_path, stat_result, scope, status_code=200):
-        response = super().file_response(full_path, stat_result, scope, status_code=status_code)
         relative = Path(full_path).resolve().relative_to(Path(self.directory).resolve())
-        if relative.parts[0] == "assets" and _HASHED_ASSET.fullmatch(relative.name):
+        versioned = relative.parts[0] == "assets" and _HASHED_ASSET.fullmatch(relative.name)
+        compressible = versioned and relative.suffix in {".js", ".css"}
+        headers = Headers(scope=scope)
+        encoded = False
+        if compressible and "range" not in headers and accepts_gzip(headers.get("accept-encoding", "")):
+            compressed_path, compressed_stat = self.lookup_path(str(relative) + ".gz")
+            if compressed_stat is not None:
+                full_path, stat_result = compressed_path, compressed_stat
+                encoded = True
+        response = super().file_response(full_path, stat_result, scope, status_code=status_code)
+        if compressible:
+            response.headers.add_vary_header("Accept-Encoding")
+        if encoded:
+            response.headers["Content-Encoding"] = "gzip"
+            response.headers["Content-Type"] = "text/javascript" if relative.suffix == ".js" else "text/css"
+        if versioned:
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             # HTML and public/ files retain stable URLs across builds.

@@ -4,8 +4,8 @@
     "content": "{\"argv\":[\"git\",\"status\",\"--short\"],\"timeout_seconds\":20}"
   },
   {
-    "title": "运行项目测试",
-    "content": "{\"command\":\"python -m pytest\",\"workdir\":\"1_PythonServer\",\"timeout_seconds\":120,\"max_output_chars\":40000}"
+    "title": "用项目已有的 Windows 虚拟环境运行测试",
+    "content": "{\"command\":\".\\\\.venv\\\\Scripts\\\\python.exe -m unittest discover -s tests -v\",\"timeout_seconds\":120,\"max_output_chars\":40000}"
   },
   {
     "title": "使用结构化字段查询 Windows 系统信息",
@@ -25,6 +25,6 @@
   },
   {
     "title": "为命令补充非敏感环境变量",
-    "content": "{\"argv\":[\"python\",\"box_type_fix.py\",\"--once\"],\"extra_env\":{\"BOX_FIX_DRY_RUN\":\"1\"},\"timeout_seconds\":60}"
+    "content": "{\"argv\":[\"git\",\"status\",\"--short\"],\"extra_env\":{\"GIT_OPTIONAL_LOCKS\":\"0\"},\"timeout_seconds\":60}"
   }
 ]

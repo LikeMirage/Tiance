@@ -96,6 +96,8 @@ def finish_manifest(catalog: Catalog, records: list[dict], folder: Path, data: d
 def run(arguments: dict) -> dict:
     folder = None
     try:
+        if isinstance(arguments, dict):
+            arguments = {key: value for key, value in arguments.items() if key != "call_summary"}
         validate(arguments)
         catalog = Catalog()
         action = arguments["action"]

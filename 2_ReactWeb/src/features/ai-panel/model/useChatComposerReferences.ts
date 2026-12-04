@@ -7,6 +7,7 @@ import type {
   ProjectFileReferenceRequest,
 } from "../../../entities/project/model/projectFileDragData";
 import { uploadConversationImageAttachment } from "../../../services/project/uploadConversationImageAttachment";
+import { uploadProjectUserFile } from "../../../services/project/uploadProjectUserFile";
 import type { DesktopPathEntry } from "../../../shared/types/desktopShell";
 import { readDesktopClipboardPathEntries } from "../../desktop-shell/model/desktopClipboard";
 import {
@@ -50,8 +51,11 @@ export function useChatComposerReferences({
   showChatView,
 }: UseChatComposerReferencesInput) {
   const [uploadStatus, setUploadStatus] = useState<ChatComposerUploadStatus>(IDLE_UPLOAD_STATUS);
+  const [filePickerRequestId, setFilePickerRequestId] = useState<number | null>(null);
   const previousProjectIdRef = useRef(projectId);
   const uploadRequestIdRef = useRef(0);
+  const deviceUpload = useRef<AbortController | null>(null);
+  useEffect(() => () => deviceUpload.current?.abort(), [projectId, activeSessionId]);
   const previousUploadSessionIdRef = useRef<string | null>(null);
   const handledProjectFileReferenceRequestIdRef = useRef<number | null>(null);
 
@@ -59,6 +63,7 @@ export function useChatComposerReferences({
     if (previousProjectIdRef.current === projectId) return;
     previousProjectIdRef.current = projectId;
     uploadRequestIdRef.current += 1;
+    setFilePickerRequestId(null);
     setUploadStatus(IDLE_UPLOAD_STATUS);
     showChatView();
   }, [projectId, showChatView]);
@@ -67,6 +72,7 @@ export function useChatComposerReferences({
     if (previousUploadSessionIdRef.current === activeSessionId) return;
     previousUploadSessionIdRef.current = activeSessionId;
     uploadRequestIdRef.current += 1;
+    setFilePickerRequestId(null);
     setUploadStatus(IDLE_UPLOAD_STATUS);
   }, [activeSessionId]);
 
@@ -163,6 +169,33 @@ export function useChatComposerReferences({
     referencePathEntries,
   ]);
 
+  const handleDeviceFiles = useCallback(async (files: File[]) => {
+    if (!files.length || !projectId || !activeSessionId || !onReferenceProjectFile ||
+        activeProjectIdRef.current !== projectId || activeSessionIdRef.current !== activeSessionId) return;
+    deviceUpload.current?.abort();
+    const controller = new AbortController();
+    deviceUpload.current = controller;
+    const requestId = ++uploadRequestIdRef.current;
+    const isCurrent = () => !controller.signal.aborted && uploadRequestIdRef.current === requestId &&
+      activeProjectIdRef.current === projectId && activeSessionIdRef.current === activeSessionId;
+    const errors: string[] = [];
+    for (const file of files) {
+      if (!isCurrent()) return;
+      setUploadStatus({ kind: "saving", message: `正在上传 ${file.name}…` });
+      try {
+        const uploaded = await uploadProjectUserFile(projectId, file, { signal: controller.signal });
+        if (!isCurrent()) return;
+        onReferenceProjectFile({ projectId, kind: "file", path: uploaded.path, name: uploaded.original_filename });
+      } catch (error) {
+        errors.push(`${file.name}：${error instanceof Error ? error.message : "上传失败"}`);
+      }
+    }
+    if (isCurrent()) {
+      deviceUpload.current = null;
+      setUploadStatus(errors.length ? { kind: "error", message: errors.join("；") } : IDLE_UPLOAD_STATUS);
+    }
+  }, [projectId, activeSessionId, activeProjectIdRef, activeSessionIdRef, onReferenceProjectFile]);
+
   const handleSelectExternalFiles = useCallback(async () => {
     const requestId = uploadRequestIdRef.current + 1;
     uploadRequestIdRef.current = requestId;
@@ -176,6 +209,7 @@ export function useChatComposerReferences({
       if (
         uploadRequestIdRef.current !== requestId
         || activeProjectIdRef.current !== projectId
+        || activeSessionIdRef.current !== activeSessionId
       ) return;
       if (entries.length === 0) {
         setUploadStatus(IDLE_UPLOAD_STATUS);
@@ -189,15 +223,25 @@ export function useChatComposerReferences({
       if (
         uploadRequestIdRef.current !== requestId
         || activeProjectIdRef.current !== projectId
+        || activeSessionIdRef.current !== activeSessionId
       ) return;
-      setUploadStatus({
-        kind: "error",
-        message: error instanceof DesktopFilePickerUnavailableError
-          ? "当前环境无法打开系统文件选择器。"
-          : "选择文件失败，未能建立引用。",
-      });
+      if (error instanceof DesktopFilePickerUnavailableError) {
+        setUploadStatus(IDLE_UPLOAD_STATUS);
+        setFilePickerRequestId(requestId);
+      } else {
+        setUploadStatus({ kind: "error", message: "选择文件失败，未能建立引用。" });
+      }
     }
-  }, [activeProjectIdRef, projectId, referencePathEntries]);
+  }, [activeProjectIdRef, activeSessionId, activeSessionIdRef, projectId, referencePathEntries]);
+
+  const closeServerFilePicker = () => setFilePickerRequestId(null);
+  const selectServerFiles = (files: Pick<DesktopPathEntry, "path" | "name">[]) => {
+    closeServerFilePicker();
+    if (filePickerRequestId !== uploadRequestIdRef.current || activeProjectIdRef.current !== projectId
+      || activeSessionIdRef.current !== activeSessionId) return;
+    const count = referencePathEntries(files.map(file => ({ ...file, kind: "file" })));
+    setUploadStatus(count === files.length ? IDLE_UPLOAD_STATUS : { kind: "error", message: "部分文件路径无效，未能建立引用。" });
+  };
 
   const handleDropProjectFile = useCallback((file: ProjectFileDragData) => {
     const requestId = uploadRequestIdRef.current + 1;
@@ -243,10 +287,14 @@ export function useChatComposerReferences({
   }, [handleDropProjectFile, projectFileReferenceRequest, showChatView]);
 
   return {
+    isServerFilePickerOpen: filePickerRequestId !== null,
+    closeServerFilePicker,
+    selectServerFiles,
     handleDropExternalPaths,
     handleDropProjectFile,
     handleExternalFileDrop,
     handlePasteFiles,
+    handleDeviceFiles,
     handleSelectExternalFiles,
     uploadStatus,
   };

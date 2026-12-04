@@ -1,3 +1,5 @@
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, Field
 
 from app.domain.workspace_state import (
@@ -172,3 +174,37 @@ class ServerDirectoryListingResponse(BaseModel):
     parent_path: str | None = None
     roots: list[ServerDirectoryEntryResponse] = Field(default_factory=list)
     directories: list[ServerDirectoryEntryResponse] = Field(default_factory=list)
+    files: list[ServerDirectoryEntryResponse] = Field(default_factory=list)
+
+
+class ExplorerListingResponse(ServerDirectoryListingResponse):
+    selected_path: str | None = None
+
+
+class ExplorerLocalTarget(BaseModel):
+    kind: Literal["local"]
+    path: str
+
+
+class ExplorerProjectTarget(BaseModel):
+    kind: Literal["project"]
+    project_id: str
+    path: str
+
+
+class ExplorerToolTarget(BaseModel):
+    kind: Literal["tool"]
+    category_id: str
+    project_id: str
+    path: str
+
+
+class ExplorerProviderTarget(BaseModel):
+    kind: Literal["provider"]
+    provider_id: str
+
+
+ExplorerTarget = Annotated[
+    ExplorerLocalTarget | ExplorerProjectTarget | ExplorerToolTarget | ExplorerProviderTarget,
+    Field(discriminator="kind"),
+]

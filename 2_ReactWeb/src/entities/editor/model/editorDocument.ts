@@ -5,8 +5,8 @@ import type { ReferenceOpenResolution } from "./editorReference";
 export type EditorTabId = string;
 
 export type WorkspaceTabEntry =
-  | { kind: "file"; path: string }
-  | { kind: "web"; id: string; url: string; title: string; favicon?: string | null; active: boolean };
+  | { kind: "file"; path: string; locked?: boolean }
+  | { kind: "web"; id: string; url: string; title: string; favicon?: string | null; active: boolean; locked?: boolean };
 
 export type DocumentLanguage = "javascript" | "typescript" | "python" | "html" | "css" | "json" | "markdown" | "plaintext";
 
@@ -40,6 +40,7 @@ export type DocumentTab = {
     sizeBytes: number;
     limitBytes: number;
   } | null;
+  locked?: boolean;
   isDirty: boolean;
   isMissing: boolean;
   saveState: "idle" | "saving" | "saved" | "error";

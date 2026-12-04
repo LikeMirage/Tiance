@@ -91,13 +91,14 @@ def test_missing_or_blank_json_key_uses_scoped_bridge(tool, monkeypatch, local_c
         return {"status": 200, "data": {"results": []}}
     monkeypatch.setattr(tool, "call_host_capability", bridge)
     monkeypatch.setattr(tool, "post_direct", lambda *a: pytest.fail("no direct call without JSON key"))
-    result = tool.run({"action": "search", "query": "no results"})
+    result = tool.run({"action": "search", "query": "no results", "call_summary": "搜索产品手册"})
     assert result["ok"]
     assert result["data"]["result_count"] == 0
     assert result["data"]["key_source"] == "provider"
     assert calls[0][0] == "provider_auth"
     assert calls[0][1]["endpoint"] == "search"
     assert calls[0][1]["body"]["query"] == "no results"
+    assert "call_summary" not in calls[0][1]["body"]
     assert "api_key" not in calls[0][1]
     assert not (tool.CONFIG_PATH.parent / "web_searches").exists()
 

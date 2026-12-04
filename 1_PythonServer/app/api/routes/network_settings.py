@@ -1,8 +1,9 @@
 from time import monotonic
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
+from app.domain.network_settings import ExternalAccessStatus
 from app.infra.http_client import lease_http_client, get_shared_http_client
 from app.schemas.network_settings import (
     ExternalAccessSaveRequest,
@@ -35,32 +36,27 @@ def save_network_settings(
 
 
 @router.get("/access", response_model=ExternalAccessStatusResponse)
-def get_external_access_status() -> ExternalAccessStatusResponse:
-    status = get_network_settings_service().get_external_access_status()
-    return ExternalAccessStatusResponse(
-        configured_enabled=status.configured_enabled,
-        effective_enabled=status.effective_enabled,
-        restart_required=status.restart_required,
-        listen_host=status.listen_host,
-        port=status.port,
-        local_url=status.local_url,
-        access_urls=list(status.access_urls),
-    )
+def get_external_access_status(request: Request) -> ExternalAccessStatusResponse:
+    return _access_response(request, get_network_settings_service().get_external_access_status())
 
 
 @router.put("/access", response_model=ExternalAccessStatusResponse)
 def save_external_access(
-    payload: ExternalAccessSaveRequest,
+    payload: ExternalAccessSaveRequest, request: Request,
 ) -> ExternalAccessStatusResponse:
-    status = get_network_settings_service().save_external_access(payload.enabled)
+    return _access_response(request, get_network_settings_service().save_external_access(payload.enabled))
+
+
+def _access_response(request: Request, status: ExternalAccessStatus) -> ExternalAccessStatusResponse:
+    lan_failed = request.headers.get("x-tiance-lan-tls-unavailable") == "1"
     return ExternalAccessStatusResponse(
         configured_enabled=status.configured_enabled,
-        effective_enabled=status.effective_enabled,
-        restart_required=status.restart_required,
-        listen_host=status.listen_host,
+        effective_enabled=status.effective_enabled and not lan_failed,
+        restart_required=status.configured_enabled if lan_failed else status.restart_required,
+        listen_host="127.0.0.1" if lan_failed else status.listen_host,
         port=status.port,
         local_url=status.local_url,
-        access_urls=list(status.access_urls),
+        access_urls=[] if lan_failed else list(status.access_urls),
     )
 
 

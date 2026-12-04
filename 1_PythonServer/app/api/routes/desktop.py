@@ -37,8 +37,9 @@ async def _require_managed_shell(request: Request) -> None:
              dependencies=[Depends(_require_managed_shell)])
 async def prepare_desktop_exit() -> DesktopExitPreparationResponse:
     # Polling returns immediately, even while a critical disk commit is running.
-    pending = get_desktop_exit_coordinator().begin()
-    return DesktopExitPreparationResponse(ready=pending == 0, pending_tasks=pending)
+    coordinator = get_desktop_exit_coordinator()
+    pending = coordinator.begin()
+    return DesktopExitPreparationResponse(ready=pending == 0, pending_tasks=pending, stage=coordinator.stage)
 
 
 @router.delete("/exit-preparation", status_code=204,

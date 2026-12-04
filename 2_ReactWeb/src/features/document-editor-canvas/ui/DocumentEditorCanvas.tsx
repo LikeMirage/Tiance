@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import type { ReactNode } from "react";
 
 import { useAiPanelLayout } from "../../ai-panel/model/useAiPanelLayout";
+import { tabCloseBlockReason } from "../../document-tabs/model/documentTabUtils";
 import { isWebHomeTab } from "../../document-tabs/model/workspaceTabEntries";
 import { useHorizontalScrollAnimation } from "../../../shared/model/horizontal-scroll-animation/useHorizontalScrollAnimation";
 import { ConfirmModal } from "../../../shared/ui/confirm-modal/ConfirmModal";
@@ -67,6 +68,7 @@ type Props = {
   statusMessage?: string | null;
   tabs: DocumentTab[];
   toolEntryCandidates?: string[];
+  onToggleTabLock: (id: string) => void;
   onCloseTab: (id: string) => void;
   onCloseOtherTabs: (id: string) => void;
   onCloseAllTabs: () => void;
@@ -105,7 +107,7 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
   overviewTabs,
   onOpenWebTab, onOpenDownloadedFile, onWebTabChanged, webPaneVisible,
   activeConversationMessageId = null, activeConversationSessionId = null, activeTab, activeTabId, aiPanelInitialWidth, assistantPanel = null, emptyContent = null, emptyMessage = "点击左侧文件树中的文件以打开", persistentEmptyContent = null, persistentEmptyContentVisible = false, projectConversationOverviewContent = null, projectKnowledgeContent = null, roleConfigurationContent = null, themeConfigurationContent = null, projectRootPath = "", onSaveCodeBlock, statusMessage = null, tabs, toolEntryCandidates = [],
-  onCloseTab, onCloseOtherTabs, onCloseAllTabs,
+  onToggleTabLock, onCloseTab, onCloseOtherTabs, onCloseAllTabs,
   onAiPanelWidthCommit,
   onOverwriteExternalChange,
   onSaveTabAs,
@@ -330,14 +332,11 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
     return () => observer.disconnect();
   }, [hasTabBar, hasOverviewTabs, scrollDocumentTabsTo]);
 
+  const menuTab = contextMenu ? tabs.find(tab => tab.id === contextMenu.tabId) : null;
   const resolveCloseTabs = (action: PendingCloseAction) => {
-    if (action.mode === "single") {
-      return tabs.filter((tab) => tab.id === action.tabId);
-    }
-    if (action.mode === "others") {
-      return tabs.filter((tab) => tab.id !== action.tabId);
-    }
-    return tabs;
+    return tabs.filter(tab => !tabCloseBlockReason(tab) && (
+      action.mode === "all" || (action.mode === "single" ? tab.id === action.tabId : tab.id !== action.tabId)
+    ));
   };
 
   const closeByAction = (action: PendingCloseAction) => {
@@ -591,12 +590,16 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
       ) : null}
 
       {/* 右键菜单 */}
-      {contextMenu && (
+      {contextMenu && menuTab && (
         <ContextMenu
           onClose={() => setContextMenu(null)}
           position={{ x: contextMenu.x, y: contextMenu.y }}
         >
-          <ContextMenuItem onSelect={() => { requestClose({ mode: "single", tabId: contextMenu.tabId }); setContextMenu(null); }}>
+          <ContextMenuItem onSelect={() => { onToggleTabLock(menuTab.id); setContextMenu(null); }}>
+            {menuTab.locked ? "解锁标签页" : "锁定标签页"}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem disabled={Boolean(menuTab.locked)} onSelect={() => { requestClose({ mode: "single", tabId: contextMenu.tabId }); setContextMenu(null); }}>
             关闭
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => { requestClose({ mode: "others", tabId: contextMenu.tabId }); setContextMenu(null); }}>
@@ -607,7 +610,7 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem onSelect={() => { copyTabPath(contextMenu.tabId); setContextMenu(null); }}>
-              {tabs.find(tab => tab.id === contextMenu.tabId)?.kind === "web" ? "复制网址" : "复制路径"}
+              {menuTab.kind === "web" ? "复制网址" : "复制路径"}
           </ContextMenuItem>
         </ContextMenu>
       )}

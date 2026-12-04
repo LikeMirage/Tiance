@@ -143,7 +143,8 @@ class AnthropicMessagesChatAdapter:
                     _start_anthropic_content_block(payload, content_blocks)
                     block = payload.get("content_block")
                     if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name"):
-                        yield ChatStreamEvent(kind=ChatStreamEventKind.TOOL_CALL_DELTA)
+                        initial_input = block.get("input")
+                        yield _tool_input_delta(block, _json_arguments(initial_input) if initial_input else "")
                 elif event_type == "content_block_delta":
                     delta = payload.get("delta")
                     if isinstance(delta, dict):
@@ -152,7 +153,9 @@ class AnthropicMessagesChatAdapter:
                         thinking_delta = _extract_thinking_delta(delta)
                         if thinking_delta:
                             yield ChatStreamEvent(kind=ChatStreamEventKind.THINKING_DELTA, content=thinking_delta)
-                        _append_anthropic_content_delta(payload, delta, content_blocks)
+                        tool_delta = _append_anthropic_content_delta(payload, delta, content_blocks)
+                        if tool_delta is not None:
+                            yield tool_delta
                 elif event_type == "content_block_stop":
                     try:
                         tool_call = _anthropic_tool_call_from_block(payload, content_blocks)
@@ -349,6 +352,13 @@ def _extract_anthropic_tool_calls(value: object) -> tuple[ChatToolCall, ...]:
         )
     return tuple(tool_calls)
 
+def _tool_input_delta(block: dict, fragment: str) -> ChatStreamEvent:
+    return ChatStreamEvent(
+        kind=ChatStreamEventKind.TOOL_CALL_DELTA,
+        tool_call=ChatToolCall(call_id=str(block.get("id") or ""), name=str(block["name"]), arguments=fragment),
+    )
+
+
 def _start_anthropic_content_block(
     payload: dict[str, object],
     content_blocks: dict[int, dict[str, object]],
@@ -365,7 +375,7 @@ def _append_anthropic_content_delta(
     payload: dict[str, object],
     delta: dict[str, object],
     content_blocks: dict[int, dict[str, object]],
-) -> None:
+) -> ChatStreamEvent | None:
     index = payload.get("index")
     if not isinstance(index, int) or index not in content_blocks:
         return
@@ -378,9 +388,11 @@ def _append_anthropic_content_delta(
     elif delta_type == "signature_delta":
         block["signature"] = str(block.get("signature") or "") + str(delta.get("signature") or "")
     elif delta_type == "input_json_delta":
-        block["_partial_json"] = str(block.get("_partial_json") or "") + str(
-            delta.get("partial_json") or ""
-        )
+        fragment = str(delta.get("partial_json") or "")
+        block["_partial_json"] = str(block.get("_partial_json") or "") + fragment
+        if fragment and block.get("type") == "tool_use" and block.get("name"):
+            return _tool_input_delta(block, fragment)
+    return None
 
 def _anthropic_tool_call_from_block(
     payload: dict[str, object],

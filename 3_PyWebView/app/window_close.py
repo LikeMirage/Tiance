@@ -25,11 +25,13 @@ class CloseRequest:
 
 class WindowCloseCoordinator:
     def __init__(self, *, dispatch: Callable[[str, str], None], prepare: Callable[[], None],
-                 destroy: Callable[[], None], prompt: Callable[[str, str], str]) -> None:
+                 destroy: Callable[[], None], prompt: Callable[[str, str], str],
+                 committed: Callable[[], bool] = lambda: False) -> None:
         self._dispatch = dispatch
         self._prepare = prepare
         self._destroy = destroy
         self._prompt = prompt
+        self._committed = committed
         self._lock = threading.RLock()
         self._request: CloseRequest | None = None
         self._timer: threading.Timer | None = None
@@ -52,6 +54,11 @@ class WindowCloseCoordinator:
                 self._dispatch_running = True
                 self._spawn(lambda: self._send(request, intent))
             return request.request_id
+
+    def phase(self, request_id: str) -> str | None:
+        with self._lock:
+            request = self._request
+            return request.phase if request and request.request_id == request_id else None
 
     def report(self, request_id: str, state: str) -> bool:
         if state not in {"waiting", "saving", "cancelled"}:
@@ -129,7 +136,7 @@ class WindowCloseCoordinator:
                 self._arm(request)
                 return
             reason = request.phase
-            if reason not in {"frontend", "settling", "failed"}:
+            if reason not in {"frontend", "settling", "failed", "shutdown_failed"}:
                 return
             request.prompt_open = True
         # This runs on a timer thread, never inside the blocked JS dispatch or
@@ -156,6 +163,8 @@ class WindowCloseCoordinator:
             elif reason == "frontend" and choice == "exit":
                 self._begin_settlement(request)
                 action = "settle"
+            elif reason == "shutdown_failed" and choice == "retry":
+                action = "destroy"
             elif reason == "failed" and choice == "retry":
                 self._begin_settlement(request)
                 action = "settle"
@@ -205,7 +214,7 @@ class WindowCloseCoordinator:
         with self._lock:
             if self._request is not request or request.phase == "destroying":
                 return
-            request.phase = "failed"
+            request.phase = "shutdown_failed" if self._committed() else "failed"
             request.error = str(exc)
             request.deadline = time.monotonic()
             self._arm(request)
@@ -224,7 +233,7 @@ class WindowCloseCoordinator:
                 if self._request is request:
                     request.phase = "failed"
             self._failed(request, exc)
-            if propagate:
+            if propagate and not self._committed():
                 raise
         else:
             self.dispose()
@@ -245,6 +254,10 @@ def show_native_exit_prompt(hwnd: int | None, reason: str, error: str) -> str:
         message = ("后台任务仍在收尾或保存，暂时不能正常退出。\n\n"
                    "是否强制退出？强制退出可能丢失未完成的数据或中断文件写入。\n选择“否”继续等待。")
         choices, flags = {6: "force", 7: "wait"}, 0x00000004
+    elif reason == "shutdown_failed":
+        title = "天策正在退出"
+        message = f"关闭未完成：{error}\n\n点击确定重试。"
+        choices, flags = {1: "retry"}, 0
     else:
         title = "天策退出失败"
         message = (f"{error}\n\n选择“是”：重试正常退出。\n"

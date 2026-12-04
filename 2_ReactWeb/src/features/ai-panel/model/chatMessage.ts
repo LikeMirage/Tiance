@@ -12,6 +12,7 @@ import type {
   ConversationRunOutcome,
 } from "../../../entities/llm-chat/model/conversation";
 import { createUuid } from "../../../shared/model/createUuid";
+import { toolCallSummary } from "./toolCallSummary";
 
 export type ChatToolProcessStatus =
   | "preparing"
@@ -395,6 +396,7 @@ export function upsertPreparingToolProcessDeltaInTimeline(
   }
   if (index < 0) {
     const tool = createPreparingToolProcessItem(toolCall, now);
+    toolCallSummary(tool);
     return [
       ...items,
       {
@@ -417,6 +419,7 @@ export function upsertPreparingToolProcessDeltaInTimeline(
     startedAt: item.tool.startedAt ?? now,
     finishedAt: null,
   };
+  toolCallSummary(nextTool, item.tool, toolCall.arguments);
   next[index] = {
     id: nextTool.id,
     type: "tool",

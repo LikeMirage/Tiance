@@ -20,11 +20,11 @@
   "registration_name": "GUI 界面锁",
   "runtime": {
     "entry": "program/main.py",
-    "timeout_seconds": 30,
-    "type": "python",
     "host_capabilities": [
       "run_status"
-    ]
+    ],
+    "timeout_seconds": 30,
+    "type": "python"
   },
   "state": {
     "enabled": true

@@ -1,7 +1,12 @@
 {
   "additionalProperties": false,
-  "description": "执行 Python 脚本。script_text 和 script_path 二选一；运行时会自动加载 pip_package_manager 安装到本工具 dependencies 目录的独立依赖。默认使用 wait 并等待脚本结束；需要后台运行时显式选择 detached 或 auto_detach。默认工作目录是工作区根目录，脚本和工作目录默认不能越出工作区。",
+  "description": "script_text 和 script_path 二选一。当前脚本可导入工作目录和本工具独立依赖中的模块。sys.executable 指向工具解释器；用它启动 -m 子进程不会继承这些导入路径，内置隔离环境也会忽略 PYTHONPATH。验证项目命令行入口时用 run_command 指定项目解释器。默认等待结束，后台运行可选 detached 或 auto_detach。脚本和工作目录默认限制在工作区内。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「统计各部门的工单数」。",
+      "permission_type": "none"
+    },
     "script_text": {
       "permission_type": "program_execute",
       "description": "要执行的 Python 脚本文本。适合多行脚本、复杂引号和临时验证脚本。与 script_path 二选一。",

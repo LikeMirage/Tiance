@@ -80,17 +80,25 @@ test("界面异常显示恢复入口，错误记录有上限且存储失败不�
   let saved = "invalid json", reloads = 0, dismissed = 0;
   const previousWindow = globalThis.window;
   globalThis.window = {
+    pywebview: { api: {} },
     localStorage: { getItem: () => saved, setItem: (_key, value) => { saved = value; } },
     location: { reload: () => { reloads++; } },
   };
   t.after(() => { globalThis.window = previousWindow; });
   t.mock.method(console, "error", () => {});
-  const logging = load("app/model/frontendErrorLog.ts");
+  const cache = load("shared/model/workspaceViewCache.ts");
+  const logging = load("app/model/frontendErrorLog.ts", { "../../shared/model/workspaceViewCache": cache });
   for (let index = 0; index < 8; index++) logging.recordFrontendError(new Error(`failure-${index}`), { componentStack: "x".repeat(20000) });
   const records = JSON.parse(saved);
   assert.equal(records.length, 5);
   assert.equal(records[0].message, "failure-3");
   assert.equal(records.at(-1).componentStack.length, 16000);
+  delete globalThis.window.pywebview;
+  const desktopLog = saved;
+  logging.recordFrontendError(new Error("browser only"), {});
+  assert.equal(saved, desktopLog);
+  assert.equal(JSON.parse(cache.readWorkspaceViewCache(logging.FRONTEND_ERROR_LOG_KEY))[0].message, "browser only");
+  globalThis.window.pywebview = { api: {} };
   globalThis.window.localStorage.setItem = () => { throw new Error("Storage full"); };
   const { WorkspaceErrorBoundary } = load("app/ui/WorkspaceErrorBoundary.tsx", {
     "../../shared/i18n": { useI18n: () => ({ t: key => key }) },
@@ -152,6 +160,36 @@ test("a deleted prefetched session falls back to a fresh list; a failed prefetch
     assert.equal((await api.loadSelectedConversationList("p", null, {}, undefined, true)).active_session_id, "current");
     assert.equal(reads, expectedReads);
   }
+});
+
+test("known target detail starts with the list; an older detail is refreshed before editing", async () => {
+  let finishList, reads = 0;
+  const api = load("services/project/getProjectConversationSummaries.ts", {
+    "../http/httpClient": { fetchJson: () => new Promise(resolve => { finishList = resolve; }) },
+    "./getProjectConversationDetail": { async getProjectConversationDetail(_p, id) {
+      return { session: { session_id: id, settings: {} }, state: { draft: "v" + ++reads }, revision: reads };
+    } },
+  });
+  const pending = api.loadSelectedConversationList("p", "s", {});
+  assert.equal(reads, 1);
+  finishList({ items: [{ session_id: "s" }], session_states: {}, revision: 2 });
+  const response = await pending;
+  assert.equal(response.session_states.s.draft, "v2");
+});
+
+test("a missing requested target still loads the current session and its own draft", async () => {
+  const api = load("services/project/getProjectConversationSummaries.ts", {
+    "../http/httpClient": { async fetchJson() {
+      return { items: [{ session_id: "current" }], active_session_id: "current", session_states: {}, revision: 2 };
+    } },
+    "./getProjectConversationDetail": { async getProjectConversationDetail(_p, id) {
+      if (id === "gone") throw new Error("missing");
+      return { session: { session_id: id, settings: {} }, state: { draft: id }, revision: 2 };
+    } },
+  });
+  const response = await api.loadSelectedConversationList("p", "gone", {});
+  assert.equal(response.active_session_id, "current");
+  assert.equal(response.session_states.current.draft, "current");
 });
 
 test("workspace tab and tree restore share a read; reads after a write use the new state", async () => {

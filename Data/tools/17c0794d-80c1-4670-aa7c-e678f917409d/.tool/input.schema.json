@@ -2,6 +2,11 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查找本机的验收报告」。",
+      "permission_type": "none"
+    },
     "action": {
       "type": "string",
       "enum": [
@@ -58,7 +63,11 @@
         ]
       },
       "else": {
-        "maxProperties": 1
+        "properties": {
+          "action": {},
+          "call_summary": {}
+        },
+        "additionalProperties": false
       }
     }
   ],

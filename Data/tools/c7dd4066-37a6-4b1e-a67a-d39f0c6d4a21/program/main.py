@@ -288,15 +288,17 @@ def start_lock(
     project_id: str,
     session_id: str,
     idle_timeout_seconds: float = 120.0,
+    call_summary: str | None = None,
 ) -> dict[str, Any]:
     if not math.isfinite(idle_timeout_seconds) or idle_timeout_seconds <= 0:
         raise ToolError("INVALID_ARGUMENT", "idle_timeout_seconds必须是有限正数。")
     existing = require_owned_state(workspace, project_id, session_id)
+    start_notice = {"action": "start", "call_summary": call_summary}
     if existing is not None:
         if existing.get("input_mode") != "blocked":
             raise ToolError("GUI_LOCK_REQUIRED", "旧的无锁运行器仍在运行，请先调用gui_runtime stop，再调用start。")
         try:
-            status = rpc_call(existing, "status")
+            status = rpc_call(existing, "status", start_notice)
             data = confirmed_lock_status(existing, status)
         except ToolError as exc:
             exc.details.setdefault("pid", existing.get("pid"))
@@ -378,7 +380,7 @@ def start_lock(
                     raise ToolError("GUI_RUNTIME_START_FAILED", "GUI后台运行器启动失败。",
                                     {"reason": state.get("error") or "辅助进程启动失败。"})
                 if state.get("status") == "active" and state.get("pid") == process.pid and process.poll() is None:
-                    data = confirmed_lock_status(state, rpc_call(state, "status"))
+                    data = confirmed_lock_status(state, rpc_call(state, "status", start_notice))
                     if process.stdin is None:
                         raise ToolError("GUI_START_CONFIRMATION_FAILED", "启动确认通道不可用。")
                     process.stdin.write(b"confirm\n")
@@ -416,13 +418,14 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
             raise ToolError("INVALID_ARGUMENT", "action必须是start、status或stop。")
         with state_mutex():
             if action == "start":
-                return start_lock(workspace, project_id, session_id, float(payload.get("idle_timeout_seconds", 120)))
+                return start_lock(workspace, project_id, session_id, float(payload.get("idle_timeout_seconds", 120)),
+                                  payload.get("call_summary"))
             state = require_owned_state(workspace, project_id, session_id)
             if state is None:
                 if action == "status":
                     return success("GUI后台运行器当前没有启动。", {"active": False})
                 return success("GUI后台运行器当前没有启动。", {"active": False, "released": False})
-            response = rpc_call(state, "unlock" if action == "stop" else action)
+            response = rpc_call(state, "unlock" if action == "stop" else action, payload)
             if not response.get("ok"):
                 info = response.get("error_info") if isinstance(response.get("error_info"), dict) else {}
                 raise ToolError(str(info.get("code") or "GUI_RUNTIME_ERROR"), str(response.get("error") or "GUI后台运行器操作失败。"), info.get("details"))

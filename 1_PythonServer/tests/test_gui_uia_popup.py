@@ -144,9 +144,22 @@ def test_uia_failure_keeps_uncertainty_and_does_not_retry(uia_service, monkeypat
     assert service._load_session(point["gui_session_id"])["latest_frame_id"] == (-1 if status == "unknown" else 0)
 
 
+def test_uia_snapshot_focus_is_independent_of_search_and_never_includes_value(uia_service):
+    _, service, _, point, records, _ = uia_service
+    args = {"action": "inspect", "gui_session_id": point["gui_session_id"], "query": "确定"}
+    assert service.uia(args)["data"]["focused_control"] is None
+    records[0]["focused"] = True
+    state = service.uia(args)["data"]
+    assert state["focused_control"] == {"name": "输入框", "type": "ControlType.Edit", "automation_id": "input"}
+    assert [item["name"] for item in state["elements"]] == ["确定"]
+
+
 def test_uia_schema_examples_and_observe_contract():
     examples = json.loads((_tool_root("gui_uia") / ".tool/examples.json").read_text(encoding="utf-8"))
     for example in examples:
+        if example["title"] == "操作流程与注意事项":
+            assert example["content"].strip()
+            continue
         assert validate_tool_arguments(json.loads(example["content"]), _schema("gui_uia")) == []
     valid = {"action": "start", "target": "window", "hwnd": 123, "activate": False}
     assert validate_tool_arguments(valid, _schema("gui_inspect")) == []

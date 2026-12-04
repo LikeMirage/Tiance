@@ -3,24 +3,31 @@ const startupConfig = __TIANCE_STARTUP_CONFIG__;
 let startupAttempt = 0;
 let startupStage = "backend";
 let startupCheckRunning = false;
+let gatewayTimer;
 
 startStartup();
-
-function setTitlebarVisible(visible) {
-  document.body.dataset.titlebarVisible = visible ? "true" : "false";
-}
 
 function setPageState(state) {
   document.getElementById("loader")?.setAttribute("data-state", state);
   if (state === "error") {
     startupStage = "error";
-    setTitlebarVisible(true);
   }
 }
 
 function setText(id, text) {
   const element = document.getElementById(id);
   if (element && element.textContent !== text) element.textContent = text;
+}
+
+function showGatewayIssue(status) {
+  const restart = status.state === "restart";
+  setPageState("error");
+  setText("summary", restart ? "访问设置已恢复" : "访问网关未能启动");
+  setText("hint", status.message);
+  document.getElementById("reset-settings").hidden = !status.canReset;
+  document.getElementById("open-target").hidden = restart;
+  if (!restart) startupStage = "gateway";
+  if (status.retrying) gatewayTimer = window.setTimeout(runStartupCheck, 1000);
 }
 
 function waitForShellApi() {
@@ -172,16 +179,28 @@ async function advanceStartup() {
   }
 
   if (startupStage === "gateway") {
-    if (!(await canReach(startup.gatewayHealthUrl, startupConfig.apiTimeoutMs))) {
-      if (startupAttempt >= startupConfig.maxAttempts) {
-        setPageState("error");
-        setText("summary", "启动失败");
-        setText("hint", "本地服务长时间未就绪，请关闭后重新启动。");
+    let status;
+    try {
+      status = await window.pywebview.api.gateway_startup_status();
+    } catch (_error) {
+      if (!window.pywebview?.api && startupAttempt < startupConfig.maxAttempts) {
+        gatewayTimer = window.setTimeout(runStartupCheck, getRetryDelay());
         return;
       }
-      window.setTimeout(runStartupCheck, getRetryDelay());
+      setPageState("error");
+      setText("summary", "无法读取本机网关状态");
+      setText("hint", "请重试或重新启动天策。");
       return;
     }
+    if (status.state === "error" || status.state === "restart") {
+      showGatewayIssue(status);
+      return;
+    }
+    if (status.state !== "ready") {
+      gatewayTimer = window.setTimeout(runStartupCheck, getRetryDelay());
+      return;
+    }
+    setPageState("loading");
     try {
       if (!(await window.pywebview.api.prepare_gateway_access())) throw new Error("Desktop authentication unavailable");
     } catch (_error) {
@@ -240,16 +259,56 @@ async function startStartup() {
   window.setTimeout(runStartupCheck, startupConfig.initialDelayMs);
 }
 
-document.getElementById("open-target")?.addEventListener("click", () => {
-  if (startupStage !== "error" || startupCheckRunning) return;
+document.getElementById("open-target")?.addEventListener("click", async () => {
+  if (!["error", "gateway"].includes(startupStage) || startupCheckRunning) return;
+  window.clearTimeout(gatewayTimer);
+  if (startupStage === "gateway") {
+    startupCheckRunning = true;
+    try {
+      await window.pywebview.api.retry_gateway_startup();
+    } catch (_error) {
+      showGatewayIssue({ message: "无法连接本机启动服务，请重试。" });
+      return;
+    } finally {
+      startupCheckRunning = false;
+    }
+  }
   startupAttempt = 0;
+  document.getElementById("reset-settings").hidden = true;
   startupStage = "backend";
-  setTitlebarVisible(false);
   runStartupCheck();
 });
 
-document.getElementById("reload-page")?.addEventListener("click", () => {
-  window.location.reload();
+function confirmReset(show) {
+  document.getElementById("open-target").hidden = show;
+  document.getElementById("reset-settings").hidden = show;
+  document.getElementById("confirm-reset").hidden = !show;
+  document.getElementById("cancel-reset").hidden = !show;
+}
+
+document.getElementById("reset-settings")?.addEventListener("click", () => {
+  setText("hint", "天策将备份损坏的配置，关闭局域网和 TianceWeb 访问。重启后可重新设置密码、证书和远程链接。");
+  confirmReset(true);
+});
+document.getElementById("cancel-reset")?.addEventListener("click", () => {
+  confirmReset(false);
+  runStartupCheck();
+});
+document.getElementById("confirm-reset")?.addEventListener("click", async () => {
+  if (startupCheckRunning) return;
+  startupCheckRunning = true;
+  setPageState("loading");
+  setText("summary", "正在备份访问配置");
+  try {
+    const result = await window.pywebview.api.reset_invalid_gateway_settings();
+    confirmReset(false);
+    showGatewayIssue(result);
+  } catch (_error) {
+    confirmReset(false);
+    showGatewayIssue({ message: "无法连接本机启动服务，请重试。" });
+  } finally {
+    startupCheckRunning = false;
+  }
 });
 
 document.getElementById("minimize-window")?.addEventListener("click", async () => {
@@ -258,10 +317,19 @@ document.getElementById("minimize-window")?.addEventListener("click", async () =
   } catch (_error) {}
 });
 
-document.getElementById("close-window")?.addEventListener("click", async () => {
-  try {
-    await window.pywebview?.api?.close_window?.();
-  } catch (_error) {
-    window.close();
+async function requestStartupClose() {
+  if (!window.pywebview?.api?.request_window_close) {
+    setText("summary", "正在请求退出，也可按 Alt+F4 关闭窗口。");
+    window.addEventListener("pywebviewready", requestStartupClose, { once: true });
+    return;
   }
-});
+  try {
+    await window.pywebview.api.request_window_close("close");
+  } catch (_error) {
+    setPageState("error");
+    setText("summary", "无法发送关闭请求");
+    setText("hint", "请按 Alt+F4 通过系统窗口退出。");
+  }
+}
+
+document.getElementById("close-window")?.addEventListener("click", requestStartupClose);

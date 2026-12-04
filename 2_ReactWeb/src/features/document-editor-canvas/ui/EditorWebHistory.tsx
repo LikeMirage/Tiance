@@ -1,6 +1,7 @@
-import { CaretLeft, CaretRight, ClockCounterClockwise, DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
+import { ArrowSquareOut, CaretLeft, CaretRight, ClockCounterClockwise, DownloadSimple, FolderOpen, MagnifyingGlass } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createEditorRecordsReader } from "../../../shared/desktop/editorBrowser";
+import { openDesktopLocalPath, revealDesktopLocalPath } from "../../../services/desktop/localPathApi";
 import type { EditorWebRecordKind, EditorWebRecordsPage } from "../../../shared/types/desktopShell";
 
 const visitTime = new Intl.DateTimeFormat(undefined, {
@@ -18,6 +19,7 @@ function RecordsPanel({ id, kind, onSelect }: {
 }) {
   const [request, setRequest] = useState<PageRequest>({ query: "", cursors: [null] });
   const [result, setResult] = useState<PageResult>();
+  const [actionError, setActionError] = useState<{ request: PageRequest; message: string }>();
   const [readPage] = useState(() => createEditorRecordsReader(kind));
   const current = result?.request === request ? result : undefined;
   const page = current?.page;
@@ -42,6 +44,15 @@ function RecordsPanel({ id, kind, onSelect }: {
     return () => { active = false; window.clearTimeout(timer); };
   }, [readPage, request]);
 
+  async function actOnDownload(path: string, action: (path: string) => Promise<void>) {
+    setActionError(undefined);
+    try {
+      await action(path);
+    } catch (reason) {
+      setActionError({ request, message: reason instanceof Error ? reason.message : "无法打开下载文件或所在文件夹。" });
+    }
+  }
+
   return <section id={id} className="editor-web__history" role="dialog" aria-label={menuTitles[kind]}>
     <header>
       <span>{menuTitles[kind]}</span>
@@ -54,12 +65,20 @@ function RecordsPanel({ id, kind, onSelect }: {
       </label>
     </header>
     {page?.recentOnly && <small className="editor-web__recent-limit">当前可查最近 100 条，重启天策可查看全部。</small>}
-    {page?.items.length ? <ul>{page.items.map((entry, index) => <li key={index}>
+    {actionError?.request === request && <p role="alert">{actionError.message}</p>}
+    {page?.items.length ? <ul>{page.items.map((entry, index) => <li key={index}
+      className={kind === "downloads" ? "editor-web__download-row" : undefined}>
       <button type="button" className="editor-web__visit" title={entry.target} onClick={() => onSelect(entry.target)}>
         <span>{entry.title || entry.target}</span>
         <time dateTime={new Date(entry.time).toISOString()}>{visitTime.format(entry.time)}</time>
         <small>{entry.target}</small>
       </button>
+      {kind === "downloads" && <div className="editor-web__download-actions">
+        <button type="button" title="在文件夹中显示" aria-label={`在文件夹中显示：${entry.title || entry.target}`}
+          onClick={() => void actOnDownload(entry.target, revealDesktopLocalPath)}><FolderOpen size={16} /></button>
+        <button type="button" title="用系统默认应用打开" aria-label={`用系统默认应用打开：${entry.title || entry.target}`}
+          onClick={() => void actOnDownload(entry.target, openDesktopLocalPath)}><ArrowSquareOut size={16} /></button>
+      </div>}
     </li>)}</ul> : <p role="status">{!current ? "正在读取…" : current.error ||
       (request.query.trim() ? (kind === "downloads" ? "没有匹配的下载记录" : "没有匹配的浏览记录")
         : kind === "downloads" ? "暂无已完成的下载" : "暂无浏览记录")}

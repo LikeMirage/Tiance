@@ -467,6 +467,7 @@ export function useFileWorkspaceBrowserController({
   // This browser object is passed through the recursive file tree. When adding
   // a returned field, keep the dependency list in sync so unchanged nodes stay memoized.
   return useMemo(() => ({
+    assetUrl: fileWorkspaceApi?.assetUrl,
     cancelInlineEdit: browserFileActions.cancelInlineEdit,
     copyNode: browserFileActions.copyNode,
     createFile: browserFileActions.createFile,
@@ -495,6 +496,7 @@ export function useFileWorkspaceBrowserController({
     treeData,
     userExpandedNodeIds,
   }), [
+    fileWorkspaceApi?.assetUrl,
     browserFileActions.cancelInlineEdit,
     browserFileActions.copyNode,
     browserFileActions.createFile,

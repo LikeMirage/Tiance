@@ -326,6 +326,7 @@ function createEditorTabsCapability(
 ): EditorTabsCapability {
   return {
     closeTab: documentTabs.closeTab,
+    releaseClosedWebTabs: documentTabs.releaseClosedWebTabs,
     getSnapshot: documentTabs.getSnapshot,
     canOpenWebTab: isEditorBrowserAvailable,
     openWebTab: documentTabs.openWebTab,

@@ -2,7 +2,7 @@ import { EdgeScrollbar } from "@/shared/ui/edge-scrollbar";
 import { useI18n } from "@/shared/i18n";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { useDocumentReadingScroll } from "../../../entities/editor/model/documentReadingState";
 import { useDocumentRevealRequest } from "../../../entities/editor/model/documentRevealContext";
 import { DocumentRevealError, resolveTextReveals } from "../../../entities/editor/model/documentReveal";
@@ -32,6 +32,7 @@ type CodeEditorProps = {
   onChange: (value: string) => void;
   onDirty?: () => void;
   onSave?: (value: string) => void;
+  saveCommandRef?: Ref<() => void>;
   onScrollerReady?: (scroller: HTMLElement | null) => void;
   onScroll?: (scroller: HTMLElement) => void;
   onTextSelectionContextMenu?: (selection: CodeEditorTextSelectionContextMenu) => void;
@@ -47,6 +48,7 @@ export function CodeEditor({
   onChange,
   onDirty,
   onSave,
+  saveCommandRef,
   onScrollerReady,
   onScroll,
   onTextSelectionContextMenu,
@@ -113,6 +115,7 @@ export function CodeEditor({
     const nextValue = flushPendingChange();
     onSaveRef.current?.(nextValue);
   };
+  useImperativeHandle(saveCommandRef, () => saveCurrentDocument);
 
   useEffect(() => {
     const container = containerRef.current;

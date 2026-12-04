@@ -164,6 +164,19 @@
   font-weight: 600;
 }
 
+.window-close-steps {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+.window-close-steps li { display: flex; align-items: center; gap: 8px; }
+.window-close-steps li span { width: 1em; text-align: center; }
+.window-close-steps [aria-current="step"] { color: var(--color-accent); }
+
 .confirm-modal--window-close .confirm-modal__btn--danger {
   --button-fill: color-mix(in srgb, var(--color-danger) 62%, #381919);
   color: white;

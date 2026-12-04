@@ -20,11 +20,11 @@ def test_network_search_is_a_dynamic_python_tool():
     assert manifest["loading"]["dynamic"] is True
 
 
-def test_network_search_accepts_only_query_and_has_no_hidden_collection_limits():
+def test_network_search_requires_only_query_and_has_no_hidden_collection_limits():
     input_schema = _read_json(".tool/input.schema.json")
     output_schema = _read_json(".tool/output.schema.json")
 
-    assert set(input_schema["properties"]) == {"query"}
+    assert set(input_schema["properties"]) == {"query", "call_summary"}
     assert input_schema["required"] == ["query"]
     assert "maxLength" not in input_schema["properties"]["query"]
     assert "maxItems" not in str(output_schema)

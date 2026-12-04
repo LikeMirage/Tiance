@@ -1,5 +1,5 @@
 import { getProjectFileContent } from "../../../services/project/getProjectFileContent";
-import { prepareEditorWebPage, runEditorPageStep, type OpenEditorWebPage } from "../../../shared/desktop/editorBrowser";
+import { prepareEditorWebPage, readEditorDownloads, runEditorPageStep, type OpenEditorWebPage } from "../../../shared/desktop/editorBrowser";
 import type { ClientToolRegistration } from "./clientToolBridge";
 import { clientToolFailure, clientToolSuccess, isJsonRecord, parseClientToolArguments, readRequiredString } from "./conversationClientToolValues";
 
@@ -54,16 +54,63 @@ export function createEditorPageClientToolRegistration(
       const steps = resolvePageRecipe(JSON.parse(file.content), action, args);
       await prepareEditorWebPage(target);
       const targetId = () => target().id;
+      const downloadBaseline = steps.some(step => step.op === "wait_download") ? await readEditorDownloads() : [];
+      const downloadKeys = new Set(downloadBaseline.map(item => `${item.path}|${item.completedAt}`));
       for (const step of steps) {
+        if (step.op === "read_downloads") {
+          results.push({ ok: true, downloads: await readEditorDownloads(), attribution: "shared_browser_profile" });
+          continue;
+        }
+        if (step.op === "wait_download") {
+          const timeoutMs = typeof step.timeout_ms === "number" && Number.isSafeInteger(step.timeout_ms)
+            ? Math.max(250, Math.min(120000, step.timeout_ms)) : 30000;
+          const pollMs = typeof step.poll_interval_ms === "number" && Number.isSafeInteger(step.poll_interval_ms)
+            ? Math.max(50, Math.min(1000, step.poll_interval_ms)) : 250;
+          const expectedName = typeof step.expected_name === "string" ? step.expected_name.trim().toLowerCase() : "";
+          const deadline = Date.now() + timeoutMs;
+          let downloadResult: unknown = null;
+          while (Date.now() < deadline) {
+            signal.throwIfAborted();
+            const currentDownloads = await readEditorDownloads();
+            const candidates = currentDownloads.filter(item => !downloadKeys.has(`${item.path}|${item.completedAt}`));
+            const matches = expectedName
+              ? candidates.filter(item => item.name.toLowerCase().includes(expectedName))
+              : candidates;
+            if (matches.length) {
+              downloadResult = {
+                ok: true,
+                downloads: matches,
+                attribution: "shared_browser_profile",
+                target_name_matched: Boolean(expectedName),
+              };
+              break;
+            }
+            await new Promise(resolve => setTimeout(resolve, pollMs));
+          }
+          if (!downloadResult) {
+            return { ok: false, error: "点击已完成，但在等待期限内没有观察到新下载记录。请检查下载记录，不要重复点击。",
+              content: { action, tab_id: tabId, results, failed_step: results.length + 1,
+                code: "DOWNLOAD_NOT_OBSERVED", action_dispatched: true } };
+          }
+          results.push(downloadResult);
+          continue;
+        }
         const checking = step.op === "check";
-        const deadline = Date.now() + (checking ? 8000 : 4500);
+        const requestedTimeout = typeof step.timeout_ms === "number" && Number.isSafeInteger(step.timeout_ms)
+          ? Math.max(250, Math.min(120000, step.timeout_ms))
+          : (checking ? 8000 : 6000);
+        const deadline = Date.now() + requestedTimeout;
+        const pollInterval = typeof step.poll_interval_ms === "number" && Number.isSafeInteger(step.poll_interval_ms)
+          ? Math.max(50, Math.min(1000, step.poll_interval_ms))
+          : (checking ? 250 : 150);
         const retryCodes = checking
           ? ["PAGE_NOT_READY", "TAB_COVERED", "PAGE_CHANGED", "PAGE_INTERRUPTED", "CONDITION_PENDING"]
           : ["PAGE_NOT_READY", "TAB_COVERED"];
         let result = await runEditorPageStep(targetId, step);
-        // A condition probe is read-only. A dispatched click or fill must never be replayed.
+        // Only read-only probes are polled. A dispatched action is never replayed.
         while (!result.ok && retryCodes.includes(result.code ?? "") && Date.now() < deadline) {
-          await new Promise(resolve => setTimeout(resolve, checking ? 300 : 150));
+          signal.throwIfAborted();
+          await new Promise(resolve => setTimeout(resolve, pollInterval));
           result = await runEditorPageStep(targetId, step);
         }
         if (result.code === "CONDITION_PENDING") result = { ok: false, code: "WAIT_TIMEOUT", error: "等待超时，尚未观察到指定条件。" };

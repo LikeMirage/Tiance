@@ -18,6 +18,7 @@ import type { ConversationSessionsReloadResult } from "./useConversationSessions
 import { useMobileDesktopBridge } from "../../mobile-access/model/useMobileDesktopBridge";
 
 type UseChatPanelClientToolRegistryInput = {
+  serveMobileDesktopBridge: boolean;
   activateSession: (sessionId: string) => void;
   activeProjectIdRef: MutableRefObject<string | null>;
   clientToolRegistrations: readonly ClientToolRegistration[];
@@ -33,6 +34,7 @@ type UseChatPanelClientToolRegistryInput = {
 };
 
 export function useChatPanelClientToolRegistry({
+  serveMobileDesktopBridge,
   activateSession,
   activeProjectIdRef,
   clientToolRegistrations,
@@ -81,7 +83,7 @@ export function useChatPanelClientToolRegistry({
   ]);
   combinedClientToolExecutorRef.current = clientToolRegistry.execute;
   combinedClientToolCapabilitiesRef.current = clientToolRegistry.capabilities;
-  useMobileDesktopBridge(combinedClientToolExecutorRef, combinedClientToolCapabilitiesRef);
+  useMobileDesktopBridge(combinedClientToolExecutorRef, combinedClientToolCapabilitiesRef, serveMobileDesktopBridge);
 
   return {
     backgroundConversationRuns,

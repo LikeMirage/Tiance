@@ -9,11 +9,13 @@ LOCK_FILE = "tiance-desktop-shell.lock"
 DEFAULT_WINDOW_TITLE = "Tiance"
 FOCUS_RETRY_COUNT = 12
 FOCUS_RETRY_INTERVAL_SECONDS = 0.15
+EXIT_WAIT_SECONDS = 30
 
 
 class SingleInstanceLock:
     def __init__(self, lock_file: Path) -> None:
         self.lock_file = lock_file
+        self.exiting_file = lock_file.with_suffix(".exiting")
         self._handle = lock_file.open("a+b")
 
     def acquire(self) -> bool:
@@ -35,7 +37,17 @@ class SingleInstanceLock:
         self._handle.truncate()
         self._handle.write(str(os.getpid()).encode("ascii"))
         self._handle.flush()
+        try:
+            self.exiting_file.unlink(missing_ok=True)
+        except OSError as exc:
+            mark("single instance lock: could not clear exit marker", error=str(exc))
         return True
+
+    def mark_exiting(self) -> None:
+        try:
+            self.exiting_file.touch()
+        except OSError as exc:
+            mark("single instance lock: could not mark exit", error=str(exc))
 
     def close(self) -> None:
         try:
@@ -55,10 +67,15 @@ class SingleInstanceLock:
 def acquire_single_instance_lock(project_root: Path) -> SingleInstanceLock | None:
     lock_dir = project_root / "Data" / "cache" / "desktop-shell"
     lock_dir.mkdir(parents=True, exist_ok=True)
-    lock = SingleInstanceLock(lock_dir / LOCK_FILE)
-    if lock.acquire():
-        mark("single instance lock: acquired", path=str(lock.lock_file), pid=os.getpid())
-        return lock
+    deadline = time.monotonic() + EXIT_WAIT_SECONDS
+    while True:
+        lock = SingleInstanceLock(lock_dir / LOCK_FILE)
+        if lock.acquire():
+            mark("single instance lock: acquired", path=str(lock.lock_file), pid=os.getpid())
+            return lock
+        if not lock.exiting_file.exists() or time.monotonic() >= deadline:
+            break
+        time.sleep(FOCUS_RETRY_INTERVAL_SECONDS)
 
     mark("single instance lock: already running", path=str(lock.lock_file))
     return None
@@ -69,7 +86,8 @@ def notify_existing_instance(project_root: Path) -> None:
         print("天策已在运行，已切换到已有窗口。", flush=True)
         return
 
-    message = "天策已在运行，请从任务栏切回已有窗口。"
+    exiting = project_root / "Data" / "cache" / "desktop-shell" / Path(LOCK_FILE).with_suffix(".exiting")
+    message = "天策仍在退出，请稍后重新打开。" if exiting.exists() else "天策已在运行，请从任务栏切回已有窗口。"
     print(message, flush=True)
     if os.name != "nt" or os.getenv("TIANCE_SHELL_SUPPRESS_SINGLE_INSTANCE_MESSAGE"):
         return

@@ -44,6 +44,7 @@ type SessionEditingProps = {
 };
 
 type ProjectOverviewSessionTreeProps = SessionEditingProps & {
+  selectActiveSession?: boolean;
   projectId: string;
   activeSessionId: string | null;
   onSelectSession: (sessionId: string) => void;
@@ -76,6 +77,7 @@ function sessionGroupKey(
 }
 
 export function ProjectOverviewSessionTreeList({
+  selectActiveSession = false,
   projectId,
   activeSessionId,
   onCancelSessionRename,
@@ -237,7 +239,10 @@ export function ProjectOverviewSessionTreeList({
       onCancelSessionRename={onCancelSessionRename}
       onCommitSessionRename={onCommitSessionRename}
       onOpenSessionContextMenu={onOpenSessionContextMenu}
-      onSelectSession={onSelectSession}
+      onSelectSession={sessionId => {
+        if (!selectActiveSession && sessionId === activeSessionId) toggleSession(sessionId);
+        else onSelectSession(sessionId);
+      }}
       onToggleGroup={toggleGroup}
       onToggleSession={toggleSession}
       renameError={renameError}
@@ -288,13 +293,6 @@ function ProjectOverviewSessionTreeItem({
   const depthStyle: SessionDepthStyle = {
     "--project-overview-session-indent": `${depth * 12}px`,
   };
-  const handleSessionClick = () => {
-    if (isActive) {
-      onToggleSession(sessionId);
-      return;
-    }
-    void onSelectSession(sessionId);
-  };
 
   return (
     <div className="sliding-row-card" data-expanded={isExpanded}>
@@ -337,7 +335,7 @@ function ProjectOverviewSessionTreeItem({
             type="button"
             aria-current={isActive ? "true" : undefined}
             aria-expanded={isExpanded}
-            onClick={handleSessionClick}
+            onClick={() => onSelectSession(sessionId)}
           >
             <SessionSequence sequenceNumber={node.displaySequence} />
             <StatusDot status={normalizedStatus} sessionId={session.session_id} />

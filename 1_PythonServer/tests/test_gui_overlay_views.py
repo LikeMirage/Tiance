@@ -21,6 +21,7 @@ def fixture_session(tmp_path, monkeypatch, *, overlay="labels+lines", width=288,
     service = module.GuiService.__new__(module.GuiService)
     service._init_activity()
     service.overlay_windows = []
+    service.overlay_timer_hwnd = 0
     service.created_gui_sessions = set()
     service.gui_root = tmp_path
     service.lock_id = "test"
@@ -260,6 +261,19 @@ def test_timer_changes_only_the_right_side_of_the_small_notice(width, height, dp
     assert glow.getchannel("A").getpixel((width // 2, round(30 * dpi / 96))) == 0
 
 
+def test_lock_notice_keeps_one_continuous_surface_for_action_and_location():
+    module = engine()
+    activity = {"action": {"name": "press_key", "phase": "running"},
+                "observation": {"view_id": "2/6", "depth": 2, "grid": {"rows": 4, "columns": 5},
+                                "valid": True, "frame_id": 7}}
+    short = module.render_lock_notice(1440, 900, 96, 9, activity)
+    activity["observation"]["view_id"] = "/".join(["6"] * 100)
+    long = module.render_lock_notice(1440, 900, 96, 100, activity)
+    assert short.size == long.size and short.height <= 74
+    alpha = short.getchannel("A")
+    assert all(alpha.getpixel((short.width // 2, y)) > 220 for y in range(12, short.height - 12))
+
+
 def test_lock_timer_uses_one_monotonic_origin_for_all_monitors_without_renewing_idle(monkeypatch):
     module = engine()
     service = module.GuiService.__new__(module.GuiService)
@@ -372,12 +386,116 @@ def test_activity_mask_and_grid_align_on_negative_and_cross_monitor_coordinates(
     inside_x, outside_x = (300, 100) if monitor_left < 0 else (100, 300)
     assert image.size == (400, 400)
     assert image.getpixel((inside_x, 180))[3] == 0
-    assert image.getpixel((outside_x, 180))[3] == 140
+    # Grid stays transparent over the independent native shade.
+    assert image.getpixel((outside_x, 180))[3] == 0
     assert image.getpixel((inside_x, 199))[3] == 0
     assert image.getpixel((inside_x, 200))[3] == 200
     assert image.getpixel((inside_x, 201))[3] == 0  # One physical pixel; DPI does not move grid lines.
     invalid = module.render_activity_overlay(monitor, 144, {**observation, "valid": False})
     assert invalid.getpixel((inside_x, 200))[3] == invalid.getpixel((outside_x, 180))[3] == 0
+
+    # Exercise the same native GDI drawing that runs inside the shade's WM_PAINT.
+    ct = module.ctypes
+    dc = module.gdi32.CreateCompatibleDC(None)
+    info = module.BITMAPINFO(bmiHeader=module.BITMAPINFOHEADER(
+        biSize=ct.sizeof(module.BITMAPINFOHEADER), biWidth=400, biHeight=-400,
+        biPlanes=1, biBitCount=32))
+    bits = ct.c_void_p()
+    bitmap = module.gdi32.CreateDIBSection(dc, ct.byref(info), 0, ct.byref(bits), None, 0)
+    old = module.gdi32.SelectObject(dc, bitmap)
+    try:
+        for edges in ((-200, 100, 200, 300), None):
+            module.paint_view_shade(dc, module.wintypes.RECT(0, 0, 400, 400), monitor, edges)
+            module.gdi32.GdiFlush()
+            canvas = Image.frombytes("RGB", (400, 400), ct.string_at(bits, 400 * 400 * 4), "raw", "BGRX")
+            assert canvas.getpixel((inside_x, 180)) == (0, 0, 0)
+            assert canvas.getpixel((outside_x, 180)) == ((12, 17, 24) if edges else (0, 0, 0))
+            assert canvas.getpixel((inside_x, 100)) == ((133, 218, 255) if edges else (0, 0, 0))
+    finally:
+        module.gdi32.SelectObject(dc, old)
+        module.gdi32.DeleteObject(bitmap)
+        module.gdi32.DeleteDC(dc)
+
+
+def test_first_window_view_animates_from_visible_desktop_and_retargets_a_new_window(tmp_path, monkeypatch):
+    module, service, session, _, rect = fixture_session(tmp_path, monkeypatch)
+    desktop = {"left": -960, "top": 0, "width": 2880, "height": 1080}
+    service.overlay_shades = {42: desktop}
+    service.overlay_timer_hwnd = 42
+    service.overlay_notices = []
+    service.lock_started_at = None
+    now, grids = [0.0], []
+    monkeypatch.setattr(module, "virtual_rect", lambda: desktop)
+    monkeypatch.setattr(module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(module.user32, "InvalidateRect", lambda *args: 1)
+    monkeypatch.setattr(module.user32, "SetTimer", lambda *args: 1)
+    monkeypatch.setattr(module.user32, "KillTimer", lambda *args: 1)
+    monkeypatch.setattr(service, "_paint_grid", grids.append)
+    service.inspect({"action": "view", "gui_session_id": session["gui_session_id"], "frame_id": 0, "view_id": "root"})
+    service._flush_activity()
+    full, target = module.rect_ltrb(desktop), module.rect_ltrb(rect)
+    assert service.displayed_aperture == full and service.view_transition[:2] == (full, target)
+    assert grids == [None]
+    now[0] += module.VIEW_TRANSITION_SECONDS / 2
+    service._tick_view_transition()
+    halfway = tuple(round((a + b) / 2) for a, b in zip(full, target))
+    assert service.displayed_aperture == halfway
+    view = {**service.painted_activity["observation"], "gui_session_id": "other-window",
+            "source_rect_absolute": {**rect, "left": 300}}
+    service._publish_activity(observation=view)
+    service._flush_activity()
+    assert service.view_transition[:2] == (halfway, module.rect_ltrb(view["source_rect_absolute"]))
+    now[0] += 1
+    service._tick_view_transition()
+    assert service.view_transition is None and grids[-1] == view
+    service._publish_activity(observation=None)
+    service._flush_activity()
+    service._publish_activity(observation={**view, "source_rect_absolute": desktop})
+    service._flush_activity()
+    assert service.displayed_aperture == full and service.view_transition is None
+
+
+def test_view_transition_follows_real_zoom_and_retargets_without_changing_observation(tmp_path, monkeypatch):
+    module, service, session, _, _ = fixture_session(tmp_path, monkeypatch, width=800, height=600, grid_rows=2, grid_cols=2)
+    service.overlay_timer_hwnd = 42
+    service.overlay_notices = []
+    service.lock_started_at = None
+    now, ticks, grids = [0.0], [], []
+    monkeypatch.setattr(module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(module.user32, "SetTimer", lambda *args: ticks.append("start") or 1)
+    monkeypatch.setattr(module.user32, "KillTimer", lambda *args: ticks.append("stop") or 1)
+    monkeypatch.setattr(service, "_paint_grid", lambda observation: grids.append(observation))
+    args = {"gui_session_id": session["gui_session_id"], "frame_id": 0, "view_id": "root"}
+    service.inspect({**args, "action": "view"})
+    service._flush_activity()
+    root = service.displayed_aperture
+    result = service.inspect({**args, "action": "zoom", "cell_ids": [1, 2]})
+    service._flush_activity()
+    assert service.displayed_aperture == root and grids[-1] is None
+    assert service._activity_status()["observation"]["source_rect_absolute"] == result["data"]["source_rect_absolute"]
+    now[0] = module.VIEW_TRANSITION_SECONDS / 2
+    service._tick_view_transition()
+    halfway = service.displayed_aperture
+    assert halfway == (-200, 50, 600, 500)
+    service.inspect({**args, "action": "zoom", "cell_id": 4})
+    service._flush_activity()
+    assert service.view_transition[0] == halfway
+    now[0] += 1
+    service._tick_view_transition()
+    assert service.displayed_aperture == (200, 350, 600, 650)
+    assert grids[-1]["view_id"] == "4" and ticks == ["start", "stop"]
+    service.inspect({**args, "action": "view"})
+    service._flush_activity()
+    now[0] += 1
+    service._tick_view_transition()
+    assert service.displayed_aperture == root and grids[-1]["view_id"] == "root"
+    service.inspect({**args, "action": "view", "view_id": "4"})
+    service._flush_activity()
+    service._invalidate_activity_view(session)
+    service._flush_activity()
+    service._tick_view_transition()
+    assert service.displayed_aperture is None and service.view_transition is None
+    assert ticks == ["start", "stop"] * 3
 
 
 def test_activity_coalesces_events_and_pointer_updates_do_not_repaint_grid(tmp_path, monkeypatch):
@@ -466,6 +584,35 @@ def test_activity_reports_tool_failure_without_displaying_input_text(tmp_path, m
     assert "secret input" not in str(service._activity_status())
     title, _ = module.activity_notice_lines(service._activity_status())
     assert "输入文字" in title and "失败" in title
+
+
+def test_call_summary_belongs_to_current_lock_call_and_never_reaches_mouse_arguments(tmp_path, monkeypatch):
+    module, service, _, _, _ = fixture_session(tmp_path, monkeypatch)
+    service.service_lock = threading.RLock()
+    service.token, service.project_id, service.session_id = "token", "project", "owner"
+    request = {"token": "token", "project_id": "project", "session_id": "owner"}
+    payload = {"action": "execute_preview", "preview_id": "preview-1"}
+    received = []
+    monkeypatch.setattr(service, "mouse", lambda args: received.append(args) or {"ok": True})
+    monkeypatch.setattr(service, "status", lambda: {"ok": True})
+    def notice():
+        return service._activity_status(for_notice=True)
+    service._dispatch({**request, "method": "mouse", "payload": {**payload, "call_summary": "确认导出\n本周报表"}})
+    assert received == [payload] and notice()["call_summary"] == "确认导出 本周报表"
+    assert notice()["action"]["phase"] == "completed" and "call_summary" not in service._activity_status()
+    service._dispatch({**request, "method": "status"})
+    assert notice()["call_summary"] == "确认导出 本周报表"
+    message = {**request, "method": "notice", "payload": {"label": "屏幕标注", "call_summary": "标出导出按钮"}}
+    with pytest.raises(module.GuiError, match="另一个项目或会话"):
+        service._dispatch({**message, "session_id": "other"})
+    assert notice()["call_summary"] == "确认导出 本周报表"
+    service._dispatch(message)
+    assert notice()["call_summary"] == "标出导出按钮"
+    service._dispatch({**request, "method": "mouse", "payload": {**payload, "call_summary": "  "}})
+    assert received[-1] == payload and not notice()["call_summary"]
+    bare = module.render_lock_notice(420, 800, 96, 10, notice())
+    with_title = module.render_lock_notice(420, 800, 96, 10, {**notice(), "call_summary": "核对报表" * 5000})
+    assert with_title.width == bare.width and with_title.height > bare.height
 
 
 def test_activity_batch_steps_and_uia_use_the_same_runtime_state(tmp_path, monkeypatch):

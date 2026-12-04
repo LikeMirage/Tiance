@@ -59,8 +59,8 @@ export function diagnoseGithubConnection() {
   });
 }
 
-export function getExternalAccessStatus() {
-  return fetchJson<ExternalAccessStatus>("/api/network/access");
+export function getExternalAccessStatus(signal?: AbortSignal) {
+  return fetchJson<ExternalAccessStatus>("/api/network/access", { signal });
 }
 
 export function saveExternalAccess(enabled: boolean) {

@@ -8,7 +8,7 @@
 __TIANCE_STARTUP_STYLES__
     </style>
   </head>
-  <body data-titlebar-visible="false">
+  <body>
     <div class="titlebar">
       <div class="titlebar__title pywebview-drag-region">__TIANCE_TITLE__</div>
       <div class="titlebar__controls">
@@ -24,7 +24,9 @@ __TIANCE_STARTUP_STYLES__
           <p class="error" id="hint">未发现前端开发服务，也没有找到可用的本地页面。</p>
           <div class="actions">
             <button type="button" id="open-target">重试</button>
-            <button type="button" id="reload-page">刷新</button>
+            <button type="button" id="reset-settings" hidden>恢复访问设置…</button>
+            <button type="button" id="confirm-reset" hidden>备份并恢复为仅本机访问</button>
+            <button type="button" id="cancel-reset" hidden>取消</button>
           </div>
         </div>
       </div>

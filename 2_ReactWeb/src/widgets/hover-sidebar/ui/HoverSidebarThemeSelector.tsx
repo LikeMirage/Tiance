@@ -7,6 +7,7 @@ import type {
 } from "../../../entities/project/model/project";
 import { useI18n } from "../../../shared/i18n";
 import type { AppThemeControl } from "../../../shared/theme";
+import "./sidebar-theme-selector.css";
 
 const ALL_THEME_CATEGORY_ID = "__all_themes__";
 
@@ -19,6 +20,7 @@ type ThemeOption = {
 type HoverSidebarThemeSelectorProps = {
   categories: ProjectCategory[];
   isSidebarExpanded: boolean;
+  openOnPress?: boolean;
   themeControl: AppThemeControl;
   themeProjects: Project[];
 };
@@ -26,6 +28,7 @@ type HoverSidebarThemeSelectorProps = {
 export function HoverSidebarThemeSelector({
   categories,
   isSidebarExpanded,
+  openOnPress = false,
   themeControl,
   themeProjects,
 }: HoverSidebarThemeSelectorProps) {
@@ -151,28 +154,30 @@ export function HoverSidebarThemeSelector({
   return (
     <div
       ref={selectorRef}
+      data-expanded={isSidebarExpanded}
       className={
         isOpen
           ? "hover-sidebar__theme-selector hover-sidebar__theme-selector--open"
           : "hover-sidebar__theme-selector"
       }
-      onPointerEnter={() => {
+      onPointerEnter={openOnPress ? undefined : () => {
         setIsHovered(true);
       }}
-      onPointerLeave={() => {
+      onPointerLeave={openOnPress ? undefined : () => {
         setIsHovered(false);
         setIsKeyboardOpen(false);
       }}
-      onPointerDownCapture={() => {
+      onPointerDownCapture={openOnPress ? undefined : () => {
         setIsKeyboardOpen(false);
       }}
-      onFocus={(event) => {
+      onFocus={openOnPress ? undefined : (event) => {
         const focusedElement = event.target as HTMLElement;
         if (focusedElement === triggerRef.current && focusedElement.matches(":focus-visible")) {
           setIsKeyboardOpen(true);
         }
       }}
       onBlur={(event) => {
+        if (openOnPress && !event.relatedTarget) return;
         if (
           event.relatedTarget instanceof Node &&
           event.currentTarget.contains(event.relatedTarget)
@@ -266,6 +271,7 @@ export function HoverSidebarThemeSelector({
                           event.preventDefault();
                           event.stopPropagation();
                           themeControl.onSelectTheme(option.value);
+                          if (openOnPress) setIsKeyboardOpen(false);
                         }}
                       >
                         <span className="hover-sidebar__theme-option-label">
@@ -297,6 +303,7 @@ export function HoverSidebarThemeSelector({
           isOpen={isOpen}
           panelId={panelId}
           triggerRef={triggerRef}
+          onToggle={openOnPress ? () => setIsKeyboardOpen(open => !open) : undefined}
           onOpenFromKeyboard={() => {
             setIsKeyboardOpen(true);
             if (searchRef.current) searchRef.current.focus();
@@ -340,6 +347,7 @@ function ThemeSelectorTrigger({
   activeThemeLabel,
   disabled,
   isOpen,
+  onToggle,
   onOpenFromKeyboard,
   panelId,
   triggerRef,
@@ -347,6 +355,7 @@ function ThemeSelectorTrigger({
   activeThemeLabel: string;
   disabled: boolean;
   isOpen: boolean;
+  onToggle?: () => void;
   onOpenFromKeyboard: () => void;
   panelId: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
@@ -361,10 +370,12 @@ function ThemeSelectorTrigger({
       disabled={disabled}
       aria-expanded={isOpen}
       aria-controls={isOpen ? panelId : undefined}
-      onPointerDown={(event) => {
+      onClick={onToggle}
+      onPointerDown={onToggle ? undefined : (event) => {
         if (event.button === 0) event.preventDefault();
       }}
       onKeyDown={(event) => {
+        if (onToggle && (event.key === "Enter" || event.key === " ")) return;
         if (!["ArrowUp", "ArrowDown", "Enter", " "].includes(event.key)) return;
         event.preventDefault();
         onOpenFromKeyboard();

@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "先 get_parameters 取得完整输入定义；需要操作流程、注意事项或调用示例时用 get_examples。可按说明标题或序号选择，首次使用应读取工具摘要指明的说明。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查看文档编辑工具的参数」。",
+      "permission_type": "none"
+    },
     "example_indexes": {
       "permission_type": "tiance_data_read",
       "default": [],

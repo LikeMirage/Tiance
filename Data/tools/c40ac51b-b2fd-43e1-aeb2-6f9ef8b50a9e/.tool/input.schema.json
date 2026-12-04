@@ -6,6 +6,11 @@
     "parameters"
   ],
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查看最新发布包」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "external_data_modify",
       "type": "string",

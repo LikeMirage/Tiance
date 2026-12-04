@@ -128,6 +128,14 @@
 .editor-web__visit small { grid-column: 1 / -1; }
 .editor-web__visit small, .editor-web__visit time { font-size: 11px; color: var(--color-text-muted); }
 
+.editor-web__download-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.editor-web__download-actions { display: flex; padding-inline-end: 4px; }
+.editor-web__download-actions button { width: 26px; height: 26px; padding: 0; }
+
 .editor-web-home {
   box-sizing: border-box;
   width: 100%;

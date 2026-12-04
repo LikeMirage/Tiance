@@ -16,7 +16,12 @@
         "required": [
           "preview_id"
         ],
-        "maxProperties": 2
+        "properties": {
+          "action": {},
+          "preview_id": {},
+          "call_summary": {}
+        },
+        "additionalProperties": false
       },
       "else": {
         "required": [
@@ -92,10 +97,71 @@
           "to"
         ]
       }
+    },
+    {
+      "if": {
+        "required": [
+          "viewport_percent"
+        ]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "properties": {
+              "action": {
+                "const": "scroll"
+              }
+            }
+          },
+          {
+            "properties": {
+              "action": {
+                "const": "preview"
+              },
+              "preview_action": {
+                "const": "scroll"
+              }
+            },
+            "required": [
+              "preview_action"
+            ]
+          }
+        ],
+        "properties": {
+          "direction": {
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "modifiers": {
+            "maxItems": 0
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "notches"
+              ]
+            },
+            {
+              "required": [
+                "interval_ms"
+              ]
+            }
+          ]
+        }
+      }
     }
   ],
-  "description": "先等待 gui_runtime start 成功；除列窗口外，操作使用 gui_inspect 建立的真实会话与最新观察结果。用户中断或解锁后须重新建立会话。完整流程及异常处理见本工具“操作流程与注意事项”。",
+  "description": "先等待 gui_runtime start 成功；除列窗口外，操作使用 gui_inspect 建立的真实会话与最新观察结果。用户中断或解锁后须重新建立会话。完整流程及异常处理见本工具“操作流程与注意事项”。 按截图点按钮前，必须先用 gui_inspect zoom 放大目标所在格，直到可点击区域覆盖所选小格约一半或更多。选按钮内部的格，在最新视图直接填格内比例 x/y（左下为原点），无需估算屏幕像素。常规按钮通常放大一次即可；小图标或相邻按钮再放大一格。预览十字须落在按钮内部，靠边就重新定位。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「点击导出按钮，保存本周报表」。",
+      "permission_type": "none"
+    },
     "screenshot_delay_seconds": {
       "type": "number",
       "minimum": 0,
@@ -153,7 +219,7 @@
     "view_id": {
       "type": "string",
       "minLength": 1,
-      "description": "当前frame_id中已实际返回的View ID；新Frame最初只有root，需先重新zoom才能使用其放大View。",
+      "description": "使用当前截图实际返回的view_id；在放大图上直接用该图的格号和比例操作，无需换算到root。操作后使用回执中的新frame_id和view_id。",
       "permission_type": "none"
     },
     "cell_id": {
@@ -166,14 +232,14 @@
       "type": "number",
       "minimum": 0,
       "maximum": 1,
-      "description": "Cell内从左到右比例。 支持任意小数，不限制两位；最终取整到屏幕像素。",
+      "description": "格内自左向右的比例，0 到 1。",
       "permission_type": "none"
     },
     "y": {
       "type": "number",
       "minimum": 0,
       "maximum": 1,
-      "description": "Cell内从下到上比例。 支持任意小数，不限制两位；最终取整到屏幕像素。",
+      "description": "格内自下向上的比例，0 到 1。",
       "permission_type": "none"
     },
     "to": {
@@ -279,7 +345,7 @@
       "maximum": 100,
       "default": 3,
       "permission_type": "none",
-      "description": "scroll 的滚动刻度数。"
+      "description": "传统滚轮格数。与 viewport_percent 二选一。"
     },
     "interval_ms": {
       "type": "integer",
@@ -287,6 +353,17 @@
       "maximum": 2000,
       "default": 120,
       "description": "双击或滚动事件间隔。",
+      "permission_type": "none"
+    },
+    "viewport_percent": {
+      "type": "integer",
+      "enum": [
+        25,
+        50,
+        75,
+        100
+      ],
+      "description": "按落点所在滚动区域当前可见高度的百分比上下滚动，100 表示一屏。到顶或到底会缩短；控件须支持可测量的滚动。不与 notches、修饰键或滚轮间隔混用。",
       "permission_type": "none"
     }
   },

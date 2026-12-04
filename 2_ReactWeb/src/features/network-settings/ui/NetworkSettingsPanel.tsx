@@ -44,7 +44,7 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
           <button
             className="network-settings__button"
             type="button"
-            disabled={settings.isSaving}
+            disabled={!settings.canEdit || settings.isSaving}
             onClick={settings.reset}
           >
             {t("networkSettings.reset")}
@@ -52,7 +52,7 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
           <button
             className="network-settings__button network-settings__button--primary"
             type="button"
-            disabled={!settings.hasChanges || settings.isSaving}
+            disabled={!settings.canEdit || !settings.hasChanges || settings.isSaving}
             onClick={() => void settings.save()}
           >
             <FloppyDisk size={16} aria-hidden="true" />
@@ -69,6 +69,8 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
         </div>
       ) : null}
 
+      {!settings.canEdit && <p className="network-settings__restart-note">{t("networkSettings.desktopOnly")}</p>}
+      <fieldset className="network-settings__editable" disabled={!settings.canEdit || settings.isSaving}>
       <section className="network-settings__section">
         <div className="network-settings__section-head">
           <h3>{t("networkSettings.connection.title")}</h3>
@@ -79,7 +81,7 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
           <OptionSelect<NetworkSettings["connection_mode"]>
             value={draft.connection_mode}
             ariaLabelledBy={connectionModeLabelId}
-            disabled={settings.isSaving}
+            disabled={!settings.canEdit || settings.isSaving}
             variant="integrated-overlay"
             showSelectedOption
             onChange={(value) => settings.updateSetting("connection_mode", value)}
@@ -97,7 +99,7 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
               <OptionSelect<NetworkSettings["proxy_scheme"]>
                 value={draft.proxy_scheme}
                 ariaLabelledBy={proxySchemeLabelId}
-                disabled={settings.isSaving}
+                disabled={!settings.canEdit || settings.isSaving}
                 variant="integrated-overlay"
                 showSelectedOption
                 onChange={(value) => settings.updateSetting("proxy_scheme", value)}
@@ -190,6 +192,7 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
           {t("networkSettings.localService.restart")}
         </p>
       </section>
+      </fieldset>
 
       <section className="network-settings__section">
         <div className="network-settings__diagnostic">

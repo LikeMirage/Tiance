@@ -159,6 +159,49 @@ test("后台列表和选中结果使用持久网页 ID，并兼容只有文件�
   assert.equal(legacy.content.active_tab_id, legacy.content.tabs[0].id);
 });
 
+test("锁定网页单独关闭返回原因，混合关闭仍关掉指定文件和同址的另一标签", async () => {
+  const harness = createTabsHarness([tab("a.md"), tab("keep.md")]);
+  const run = args => createRegistration(harness.capability).execute(request(args));
+  const url = "https://example.test/";
+  const open = () => harness.capability.openWebTab(url, "project-a").split(":").at(-1);
+  const locked = open(), other = open();
+  harness.snapshot().tabs.at(-2).locked = true;
+  const list = await run({ action: "list_tabs" });
+  assert.equal(list.content.tabs.find(t => t.id === locked).is_locked, true);
+  const single = await run({ action: "close_clean_tabs", web_tab_ids: [locked] });
+  assert.equal(single.ok, false);
+  assert.equal(single.content.error_code, "TAB_LOCKED");
+  assert.deepEqual(single.content.skipped_locked.map(t => t.id), [locked]);
+  const mixed = await run({ action: "close_clean_tabs", paths: ["a.md"], web_tab_ids: [locked, other] });
+  assert.equal(mixed.ok, true);
+  assert.deepEqual(mixed.content.closed.map(t => t.id), ["tab:a.md", other]);
+  assert.deepEqual(mixed.content.skipped_locked.map(t => t.id), [locked]);
+  assert.equal(harness.snapshot().tabs.length, 2);
+});
+
+test("后台关闭结果保留锁定原因，仅释放确实关闭的网页实例", async t => {
+  const key = crypto.randomUUID(), other = crypto.randomUUID();
+  const locked = { kind: "web", id: key, url: "https://example.test/", title: "保留", active: true, locked: true };
+  const dropped = { ...locked, id: other, active: false, locked: false };
+  const state = { action: "close_clean_tabs", open_file_paths: [], open_tabs: [locked], missing_file_paths: [],
+    closed_tabs: [], skipped_locked: [locked], skipped_pinned: [] };
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.match(String(url), /project-b\/workspace-state\/editor-tabs\/v2$/);
+    assert.ok(JSON.parse(init.body).web_tab_ids.includes(key));
+    return Response.json(state);
+  });
+  const capability = createTabsHarness().capability;
+  const released = [];
+  capability.releaseClosedWebTabs = (project, ids) => released.push([project, ids]);
+  const run = ids => createRegistration(capability).execute({ ...request({ action: "close_clean_tabs", web_tab_ids: ids }), project_id: "project-b" });
+  assert.equal((await run([key])).content.error_code, "TAB_LOCKED");
+  state.closed_tabs.push(dropped);
+  const mixed = await run([key, other]);
+  assert.equal(mixed.ok, true);
+  assert.equal(mixed.content.skipped_locked[0].id, key);
+  assert.deepEqual(released, [["project-b", [other]]]);
+});
+
 function createRegistration(capability) {
   return createEditorTabsClientToolRegistration({
     getEditorTabs: () => capability,

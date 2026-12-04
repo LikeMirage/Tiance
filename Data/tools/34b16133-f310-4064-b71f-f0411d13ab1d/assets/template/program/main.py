@@ -3,8 +3,8 @@ from __future__ import annotations
 
 
 def run(payload: dict) -> dict:
-    if payload:
-        return {"ok": False, "error": "空白模板不接收参数，请先实现业务和输入 Schema。"}
+    if payload.keys() - {"call_summary"}:
+        return {"ok": False, "error": "空白模板尚未定义业务参数。"}
     return {
         "ok": False,
         "error": "工具尚未实现。请先阅读 docs/tool-development/README.md 并完成制作。",

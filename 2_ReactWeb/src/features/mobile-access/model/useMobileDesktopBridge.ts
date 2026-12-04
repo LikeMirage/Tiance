@@ -1,4 +1,5 @@
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
+import { createUuid } from "../../../shared/model/createUuid";
 import type { ChatClientCapability, ChatCompletionMessageInput, ChatStreamEvent } from "../../../entities/llm-chat/model/chatCompletion";
 import type { ClientToolExecutor } from "../../client-tools/model/clientToolBridge";
 import { buildConversationRunRequest } from "../../conversation-runtime/model/conversationRunRequest";
@@ -17,9 +18,11 @@ type Preparation = {
 export function useMobileDesktopBridge(
   executor: MutableRefObject<ClientToolExecutor | null>,
   capabilities: MutableRefObject<readonly ChatClientCapability[]>,
+  enabled = true,
 ) {
-  const owner = useRef(crypto.randomUUID());
+  const [owner] = useState(createUuid);
   useEffect(() => {
+    if (!enabled) return;
     const abort = new AbortController();
     let cursor = 0;
     const pending = new Set<string>();
@@ -52,7 +55,7 @@ export function useMobileDesktopBridge(
       try {
         await fetchJson(`/api/mobile/desktop/${job.id}/prepare`, {
           method: "POST", signal: abort.signal,
-          body: JSON.stringify({ owner: owner.current, payload, error }),
+          body: JSON.stringify({ owner, payload, error }),
         });
       } finally {
         pending.delete(job.id); // Transport failures may retry preparation; backend starts once.
@@ -62,7 +65,7 @@ export function useMobileDesktopBridge(
       while (!abort.signal.aborted) {
         try {
           const data = await fetchJson<{ preparations: Preparation[]; events: ChatStreamEvent[]; cursor?: number }>(
-            `/api/mobile/desktop/poll?owner=${encodeURIComponent(owner.current)}&after=${cursor}`, { signal: abort.signal },
+            `/api/mobile/desktop/poll?owner=${encodeURIComponent(owner)}&after=${cursor}`, { signal: abort.signal },
           );
           lastPoll = performance.now();
           for (const job of data.preparations) void prepare(job).catch(() => undefined);
@@ -85,8 +88,8 @@ export function useMobileDesktopBridge(
       unregisterDiagnostics();
       abort.abort();
       void fetchJson("/api/mobile/desktop/release", { method: "POST", keepalive: true,
-        body: JSON.stringify({ owner: owner.current }),
+        body: JSON.stringify({ owner }),
       }).catch(() => undefined);
     };
-  }, [capabilities, executor]);
+  }, [capabilities, executor, owner, enabled]);
 }

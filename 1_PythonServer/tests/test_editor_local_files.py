@@ -157,6 +157,38 @@ def test_local_assets_use_same_media_policy_and_version_validation(client, tmp_p
     assert rejected.status_code == 409
 
 
+@pytest.mark.parametrize("kind", ["local", "project", "tool"])
+def test_single_file_download_preserves_name_and_range(kind, tmp_path, monkeypatch):
+    from urllib.parse import quote
+    from app.api.routes.project import files as project_files
+    from app.api.routes.tools import tool_folder_files
+
+    target = tmp_path / "报告 #1%.txt"
+    target.write_bytes(bytes(range(256)) * 1024)
+    storage = FileWorkspaceStorage()
+    files = SimpleNamespace(get_file_path=lambda *ids, target_path:
+                            storage.resolve_file_path(str(tmp_path), target_path))
+    monkeypatch.setattr(project_files, "get_project_file_service", lambda: files)
+    monkeypatch.setattr(tool_folder_files, "get_tool_folder_file_service", lambda: files)
+    app = FastAPI()
+    register_exception_handlers(app)
+    for router in (routes.router, project_files.router, tool_folder_files.router):
+        app.include_router(router)
+    endpoint = {"local": "/editor/local/files/asset", "project": "/projects/p/files/asset",
+                "tool": "/tools/categories/t/projects/f/files/asset"}[kind]
+    params = {"path": str(target) if kind == "local" else target.name}
+    with TestClient(app) as client:
+        preview = client.get(endpoint, params=params)
+        assert preview.status_code == 400 and "content-disposition" not in preview.headers
+        params["download"] = "1"
+        response = client.get(endpoint, params=params)
+        assert response.status_code == 200 and response.content == target.read_bytes()
+        assert response.headers["content-type"] == "application/octet-stream"
+        assert response.headers["content-disposition"] == "attachment; filename*=utf-8''" + quote(target.name)
+        part = client.get(endpoint, params=params, headers={"Range": "bytes=13-100"})
+        assert part.status_code == 206 and part.content == response.content[13:101]
+
+
 def test_project_reference_cannot_escape_project_root(client, workspace):
     outside = workspace.parent / "outside.md"
     outside.write_text("outside", encoding="utf-8")

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Copy, WarningCircle } from "@phosphor-icons/react";
+import { Copy } from "@phosphor-icons/react";
 
 import {
   getExternalAccessStatus,
@@ -18,52 +18,51 @@ import { AccessSwitchControl as SwitchControl } from "./AccessSwitchControl";
 import "./access-management.css";
 import { TelegramAccessPanel } from "../../mobile-access/ui/TelegramAccessPanel";
 import { PlatformAccessPanel } from "../../mobile-access/ui/PlatformAccessPanel";
+import { TianceWebPanel } from "./TianceWebPanel";
 
 type AccessManagementPanelProps = {
   onReady?: () => void;
 };
 
-type AccessManagementView = "external" | "app" | "wechat" | "feishu" | "telegram";
+type AccessManagementView = "external" | "app" | "web" | "wechat" | "feishu" | "telegram";
 
 const ACCESS_MANAGEMENT_VIEWS: readonly AccessManagementView[] = [
-  "external",
+  "web",
   "app",
   "wechat",
   "feishu",
   "telegram",
+  "external",
 ];
 
 export function AccessManagementPanel({ onReady }: AccessManagementPanelProps) {
   const { t } = useI18n();
-  const [activeView, setActiveView] = useState<AccessManagementView>("external");
+  const [activeView, setActiveView] = useState<AccessManagementView>(ACCESS_MANAGEMENT_VIEWS[0]);
   const [status, setStatus] = useState<ExternalAccessStatus | null>(null);
   const [securityStatus, setSecurityStatus] = useState<GatewaySecurityStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => onReady?.(), [onReady]);
 
   useEffect(() => {
+    if (activeView !== "external") return;
     const controller = new AbortController();
     setIsLoading(true);
-    void Promise.all([getExternalAccessStatus(), getGatewaySecurityStatus()])
-      .then(([accessResult, securityResult]) => {
-        if (!controller.signal.aborted) {
-          setStatus(accessResult);
-          setSecurityStatus(securityResult);
-        }
-      })
-      .catch((loadError) => {
-        if (!controller.signal.aborted) {
-          setError(toErrorMessage(loadError, t("accessManagement.loadFailed")));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoading(false);
+    setError(null);
+    void Promise.allSettled([getExternalAccessStatus(controller.signal), getGatewaySecurityStatus(controller.signal)])
+      .then(([access, security]) => {
+        if (controller.signal.aborted) return;
+        setStatus(access.status === "fulfilled" ? access.value : null);
+        setSecurityStatus(security.status === "fulfilled" ? security.value : null);
+        const failure = [access, security].find(result => result.status === "rejected");
+        if (failure?.status === "rejected") setError(toErrorMessage(failure.reason, t("accessManagement.loadFailed")));
+        setIsLoading(false);
       });
     return () => controller.abort();
-  }, [t]);
+  }, [activeView, attempt, t]);
 
   const updateEnabled = useCallback(async (enabled: boolean) => {
     if (isSaving) return;
@@ -101,6 +100,7 @@ export function AccessManagementPanel({ onReady }: AccessManagementPanelProps) {
             isLoading={isLoading}
             isSaving={isSaving}
             onChange={updateEnabled}
+            onRetry={() => setAttempt(value => value + 1)}
             onSecurityStatusChange={setSecurityStatus}
             securityStatus={securityStatus}
             status={status}
@@ -112,7 +112,8 @@ export function AccessManagementPanel({ onReady }: AccessManagementPanelProps) {
               <p>{t("accessManagement.app.description")}</p>
             </section>
           </div>
-        ) : activeView === "telegram" ? <TelegramAccessPanel /> : <PlatformAccessPanel key={activeView} platform={activeView} />}
+        ) : activeView === "web" ? <TianceWebPanel />
+          : activeView === "telegram" ? <TelegramAccessPanel /> : <PlatformAccessPanel key={activeView} platform={activeView} />}
       </div>
     </div>
   );
@@ -123,6 +124,7 @@ function ExternalAccessView({
   isLoading,
   isSaving,
   onChange,
+  onRetry,
   onSecurityStatusChange,
   securityStatus,
   status,
@@ -131,13 +133,13 @@ function ExternalAccessView({
   isLoading: boolean;
   isSaving: boolean;
   onChange: (enabled: boolean) => void;
+  onRetry: () => void;
   onSecurityStatusChange: (status: GatewaySecurityStatus) => void;
   securityStatus: GatewaySecurityStatus | null;
   status: ExternalAccessStatus | null;
 }) {
   const { t } = useI18n();
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
-  const [localBypassEnabled, setLocalBypassEnabled] = useState(false);
   const [httpsEnabled, setHttpsEnabled] = useState(false);
   const [httpsPort, setHttpsPort] = useState(18443);
   const [certificatePath, setCertificatePath] = useState("");
@@ -151,22 +153,19 @@ function ExternalAccessView({
   }, []);
   useEffect(() => {
     if (!securityStatus) return;
-    setLocalBypassEnabled(securityStatus.local_bypass_enabled);
     setHttpsEnabled(securityStatus.https_enabled);
     setHttpsPort(securityStatus.https_port);
     setCertificatePath(securityStatus.certificate_path);
   }, [securityStatus]);
 
   const saveSecurity = useCallback(async (overrides: Partial<{
-    localBypassEnabled: boolean;
     httpsEnabled: boolean;
     httpsPort: number;
     certificatePath: string;
     certificatePassword: string;
   }> = {}) => {
-    if (!securityStatus) return;
+    if (!securityStatus?.can_manage_security) return;
     const nextSettings = {
-      localBypassEnabled,
       httpsEnabled,
       httpsPort,
       certificatePath,
@@ -176,26 +175,18 @@ function ExternalAccessView({
     setSecuritySaving(true);
     setSecurityError(null);
     try {
-      const result = await saveGatewaySecuritySettings({
-        localBypassEnabled: nextSettings.localBypassEnabled,
+      const updated = await saveGatewaySecuritySettings({
         httpsEnabled: nextSettings.httpsEnabled,
         httpsPort: nextSettings.httpsPort,
         certificatePath: nextSettings.certificatePath,
         certificatePassword: nextSettings.certificatePassword || null,
       });
-      onSecurityStatusChange({
-        ...securityStatus,
-        local_bypass_enabled: nextSettings.localBypassEnabled,
-        https_enabled: nextSettings.httpsEnabled,
-        https_port: nextSettings.httpsPort,
-        certificate_path: nextSettings.certificatePath,
-        restart_required: result.restart_required,
-      });
+      onSecurityStatusChange(updated);
       setCertificatePassword("");
     } catch (saveError) {
       setSecurityError(toErrorMessage(saveError, t("accessManagement.external.securitySaveFailed")));
     } finally { setSecuritySaving(false); }
-  }, [certificatePassword, certificatePath, httpsEnabled, httpsPort, localBypassEnabled, onSecurityStatusChange, securityStatus, t]);
+  }, [certificatePassword, certificatePath, httpsEnabled, httpsPort, onSecurityStatusChange, securityStatus, t]);
 
   const copyAddress = useCallback(async (url: string) => {
     try {
@@ -217,7 +208,7 @@ function ExternalAccessView({
 
   return (
     <div className="access-management__external">
-      {error ? <div className="access-management__error" role="alert">{error}</div> : null}
+      {error ? <div className="access-management__error" role="alert">{error} <button type="button" onClick={onRetry}>{t("common.actions.retry")}</button></div> : null}
       <section className="access-management__section access-management__controls">
         <div className="access-management__control-row access-management__control-row--primary">
           <div className="access-management__control-copy">
@@ -226,7 +217,7 @@ function ExternalAccessView({
           </div>
           <SwitchControl
             checked={status?.configured_enabled ?? false}
-            disabled={isSaving || status === null}
+            disabled={isSaving || status === null || !securityStatus?.can_manage_security}
             label={t("accessManagement.external.enable")}
             onChange={() => onChange(!(status?.configured_enabled ?? false))}
           />
@@ -236,23 +227,10 @@ function ExternalAccessView({
           <div className="access-management__security-controls">
             <div className="access-management__security-switches">
               <div className="access-management__control-row">
-                <span>{t("accessManagement.external.localBypass")}</span>
-                <SwitchControl
-                  checked={localBypassEnabled}
-                  disabled={securitySaving}
-                  label={t("accessManagement.external.localBypass")}
-                  onChange={() => {
-                    const nextEnabled = !localBypassEnabled;
-                    setLocalBypassEnabled(nextEnabled);
-                    void saveSecurity({ localBypassEnabled: nextEnabled });
-                  }}
-                />
-              </div>
-              <div className="access-management__control-row">
                 <span>{t("accessManagement.external.enableHttps")}</span>
                 <SwitchControl
                   checked={httpsEnabled}
-                  disabled={securitySaving}
+                  disabled={securitySaving || !securityStatus.can_manage_security}
                   label={t("accessManagement.external.enableHttps")}
                   onChange={() => {
                     const nextEnabled = !httpsEnabled;
@@ -264,7 +242,7 @@ function ExternalAccessView({
                 />
               </div>
             </div>
-            {httpsEnabled ? (
+            {httpsEnabled && securityStatus.can_manage_security ? (
               <div className="access-management__https-fields">
                 <label>{t("accessManagement.external.httpsPort")}<input type="number" min={1} max={65535} value={httpsPort} disabled={securitySaving} onChange={(event) => setHttpsPort(Number(event.target.value))} onBlur={() => { if (certificatePath.trim() && httpsPort !== securityStatus.https_port) void saveSecurity(); }} /></label>
                 <label>{t("accessManagement.external.certificatePath")}<input value={certificatePath} disabled={securitySaving} onChange={(event) => setCertificatePath(event.target.value)} onBlur={() => { if (certificatePath.trim() && certificatePath !== securityStatus.certificate_path) void saveSecurity(); }} /></label>
@@ -272,14 +250,11 @@ function ExternalAccessView({
               </div>
             ) : null}
             {securityError ? <p className="access-management__error" role="alert">{securityError}</p> : null}
+            {securityStatus.lan_tls_unavailable ? <p className="access-management__error" role="alert">{t("accessManagement.external.tlsUnavailable")}</p> : null}
+            {!securityStatus.can_manage_security ? <p>{t("accessSecurity.desktopOnly")}</p> : null}
             {securityStatus.restart_required ? <p className="access-management__restart">{t("accessManagement.external.restartRequired")}</p> : null}
           </div>
-        ) : (
-          <div className="access-management__notice">
-            <WarningCircle size={18} aria-hidden="true" />
-            <span>{t("accessManagement.external.gatewayUnavailable")}</span>
-          </div>
-        )}
+        ) : null}
       </section>
 
       {status?.restart_required ? (

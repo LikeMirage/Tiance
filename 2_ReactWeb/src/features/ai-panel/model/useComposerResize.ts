@@ -36,6 +36,13 @@ export function useComposerResize({
   const onHeightCommitRef = useRef(onHeightCommit);
 
   useEffect(() => {
+    if (activeResizeRef.current) return;
+    const height = clampComposerHeight(initialHeight, minHeight, maxHeight);
+    heightRef.current = height;
+    setComposerHeight(height);
+  }, [initialHeight, minHeight, maxHeight]);
+
+  useEffect(() => {
     onHeightCommitRef.current = onHeightCommit;
   }, [onHeightCommit]);
 

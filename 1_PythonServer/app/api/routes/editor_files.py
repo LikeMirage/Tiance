@@ -53,10 +53,12 @@ def read_metadata(path: str) -> dict:
 
 
 @router.get("/local/files/asset")
-def read_asset(path: str, preview_version: str | None = None) -> FileResponse:
+def read_asset(path: str, preview_version: str | None = None, download: bool = False) -> FileResponse:
     target = local_path(path)
     validate_asset_version(target, preview_version)
-    return FileResponse(target, media_type=asset_media_type(target), headers={"Cache-Control": "no-store"})
+    media_type = "application/octet-stream" if download else asset_media_type(target)
+    return FileResponse(target, media_type=media_type, filename=target.name if download else None,
+                        headers={"Cache-Control": "no-store"})
 
 
 @router.get("/local/files/preview")

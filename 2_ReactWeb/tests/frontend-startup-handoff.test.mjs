@@ -10,7 +10,7 @@ import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const require = createRequire(import.meta.url);
 
-async function mount(t, { languageReady = true, themeReady = true } = {}) {
+async function mount(t, { languageReady = true, themeReady = true, remote = false } = {}) {
   let dismissed = 0, serial = 0, renderer;
   const frames = new Map();
   const oldWindow = globalThis.window;
@@ -28,11 +28,12 @@ async function mount(t, { languageReady = true, themeReady = true } = {}) {
     './model/useBrowserShellGuards': { useBrowserShellGuards() {} },
     './ui/WorkspaceErrorBoundary': { WorkspaceErrorBoundary: passthrough },
     '../features/desktop-shell/model/useDesktopShell': { DesktopShellProvider: passthrough },
+    '../features/server-directory-picker/ui/BrowserFileExplorer': { BrowserFileExplorer: () => null },
     '../features/software-update/ui/StartupSoftwareUpdatePrompt': { StartupSoftwareUpdatePrompt: () => null },
     '../features/announcements/ui/StartupAnnouncementPrompt': { StartupAnnouncementPrompt: () => null },
     '../features/desktop-shell/model/desktopShellStore': { revealDesktopShellWindow: async () => true },
     // Catalogs never settle: usable frame must still replace the launch cover.
-    '../pages/workspace/ui/WorkspacePage': { WorkspacePage: () => React.createElement('div', null, 'catalog loading') },
+    '../pages/workspace/ui/WorkspaceEntry': { useCompactWorkspace: () => false, WorkspaceEntry: () => React.createElement('div', null, 'catalog loading') },
     '../widgets/app-frame/ui/AppFrame': { AppFrame: passthrough },
     '../shared/model/startup-timing/startupTiming': {
       markFrontendStartup() {}, dismissFrontendBootPlaceholder() { dismissed += 1; },
@@ -45,8 +46,10 @@ async function mount(t, { languageReady = true, themeReady = true } = {}) {
   vm.runInThisContext(`(function(require,module,exports){${source}\n})`)(
     name => name in mocks ? mocks[name] : require(name), module, module.exports,
   );
+  const pending = remote ? new Promise(() => {}) : undefined;
   const render = () => React.createElement(React.StrictMode, null,
-    React.createElement(module.exports.App, { initialTheme: {}, initialWorkspaceLayoutPreferences: null }));
+    React.createElement(module.exports.App, { initialTheme: remote ? null : {}, initialWorkspaceLayoutPreferences: null,
+      pendingTheme: pending, pendingLayout: pending }));
   await act(async () => { renderer = create(render()); });
   t.after(async () => {
     if (renderer) await act(async () => renderer.unmount());
@@ -77,6 +80,18 @@ test('a painted workspace is usable even while catalog requests remain pending',
 
 test('cover stays until localized frame and startup theme are ready', async t => {
   const h = await mount(t, { languageReady: false, themeReady: false });
+  await h.paint(); await h.paint();
+  assert.equal(h.dismissed, 0);
+  await h.ready(true, false);
+  await h.paint(); await h.paint();
+  assert.equal(h.dismissed, 0);
+  await h.ready(true, true);
+  await h.paint(); await h.paint();
+  assert.equal(h.dismissed, 1);
+});
+
+test('remote workspace waits for the theme and can reveal while layout is in flight', async t => {
+  const h = await mount(t, { remote: true, themeReady: false, languageReady: false });
   await h.paint(); await h.paint();
   assert.equal(h.dismissed, 0);
   await h.ready(true, false);

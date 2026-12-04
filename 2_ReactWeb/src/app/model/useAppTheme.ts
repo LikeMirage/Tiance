@@ -19,11 +19,13 @@ import {
 type UseAppThemeOptions = {
   initialTheme: ThemeDefinition | null;
   loadOnMount: boolean;
+  pendingTheme?: Promise<ThemeDefinition | null>;
 };
 
 export function useAppTheme({
   initialTheme,
   loadOnMount,
+  pendingTheme,
 }: UseAppThemeOptions): AppThemeControl {
   const shouldLoadInitialTheme = loadOnMount && initialTheme === null;
   const [theme, setTheme] = useState<ThemeDefinition | null>(initialTheme);
@@ -42,9 +44,10 @@ export function useAppTheme({
     let isStale = false;
 
     setIsLoading(true);
-    void loadInitialTheme()
+    const requestId = ++refreshRequestIdRef.current;
+    void (pendingTheme ?? loadInitialTheme())
       .then((loadedTheme) => {
-        if (isStale) return;
+        if (isStale || !loadedTheme || requestId !== refreshRequestIdRef.current) return;
         applyLoadedTheme(loadedTheme);
       })
       .catch((error) => {
@@ -52,7 +55,7 @@ export function useAppTheme({
       })
       .finally(() => {
         if (!isStale) {
-          setIsLoading(false);
+          if (requestId === refreshRequestIdRef.current) setIsLoading(false);
           setIsBootstrapping(false);
         }
       });
@@ -60,7 +63,7 @@ export function useAppTheme({
     return () => {
       isStale = true;
     };
-  }, [shouldLoadInitialTheme]);
+  }, [shouldLoadInitialTheme, pendingTheme]);
 
   const loadThemeList = useCallback(() => {
     void listThemes()

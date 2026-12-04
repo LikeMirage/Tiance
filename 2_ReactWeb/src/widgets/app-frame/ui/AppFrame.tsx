@@ -8,15 +8,15 @@ import { AppStatusBar } from "./AppStatusBar";
 import { SystemMetricsStatus } from "./SystemMetricsStatus";
 import { WindowResizeHandles } from "../../window-resize-handles/ui/WindowResizeHandles";
 
-export function AppFrame({ children }: PropsWithChildren) {
+export function AppFrame({ children, compact = false }: PropsWithChildren<{ compact?: boolean }>) {
   return (
     <AppStatusBarProvider>
-      <AppFrameLayout>{children}</AppFrameLayout>
+      <AppFrameLayout compact={compact}>{children}</AppFrameLayout>
     </AppStatusBarProvider>
   );
 }
 
-function AppFrameLayout({ children }: PropsWithChildren) {
+function AppFrameLayout({ children, compact }: PropsWithChildren<{ compact: boolean }>) {
   const { statusBar } = useAppStatusBar();
 
   return (
@@ -24,7 +24,7 @@ function AppFrameLayout({ children }: PropsWithChildren) {
       <div className="app-frame__content">
         {children}
       </div>
-      <AppStatusBar
+      {!compact && <AppStatusBar
         content={statusBar}
         systemRight={(
           <>
@@ -32,8 +32,8 @@ function AppFrameLayout({ children }: PropsWithChildren) {
             <SystemMetricsStatus />
           </>
         )}
-      />
-      <WindowResizeHandles />
+      />}
+      {!compact && <WindowResizeHandles />}
     </main>
   );
 }

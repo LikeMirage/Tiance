@@ -804,8 +804,13 @@ def test_editor_tabs_contract_rejects_parameters_for_another_action() -> None:
     )
 
     assert validate_tool_arguments({"action": "list_tabs"}, input_schema) == []
+    assert validate_tool_arguments({"action": "close_clean_tabs", "paths": ["a.md"], "web_tab_ids": ["web-id"]}, input_schema) == []
+    assert validate_tool_arguments({"action": "close_others_clean", "tab_id": "web-id"}, input_schema) == []
     for invalid in (
         {"action": "open_url"}, {"action": "focus_web"},
+        {"action": "close_clean_tabs", "web_tab_ids": []},
+        {"action": "list_tabs", "web_tab_ids": ["web-id"]},
+        {"action": "close_others_clean", "path": "a", "tab_id": "web-id"},
         {"action": "list_tabs", "url": "https://example.test"},
         {"action": "open_url", "url": "https://example.test", "tab_id": "x"},
         {"action": "focus_web", "tab_id": "x", "path": "a.txt"},
@@ -854,7 +859,7 @@ def test_editor_tabs_reveal_contract_and_examples() -> None:
     assert scope_guide.content in injected
     assert "DOCX" in injected and "UNSUPPORTED_TARGET" in injected
     assert _read_json(tool_dir / "tool.json")["runtime"]["client_capability"] == {
-        "name": "editor.tabs", "min_version": 4,
+        "name": "editor.tabs", "min_version": 5,
     }
     target = {"type": "text", "text": "  preserve spaces  "}
     for invalid in [

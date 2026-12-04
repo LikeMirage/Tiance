@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import uuid
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.error import URLError
@@ -39,7 +40,9 @@ from app.runtime_diagnostics import RuntimeDiagnostics
 from app.web_addresses import http_origin
 
 if TYPE_CHECKING:
+    from app.desktop_shutdown import DesktopShutdown
     from app.backend_process import BackendProcessManager
+    from app.gateway_process import GatewayProcessManager
 
 
 URL_AVAILABILITY_DEFAULT_TIMEOUT_MS = 1000
@@ -102,10 +105,14 @@ class ShellCapabilities:
 
 
 class ShellApi:
-    def __init__(self, settings: ShellSettings, backend_manager: "BackendProcessManager", security: ProcessSecurity | None = None) -> None:
+    def __init__(self, settings: ShellSettings, backend_manager: "BackendProcessManager",
+                 security: ProcessSecurity | None = None, gateway_manager: "GatewayProcessManager | None" = None,
+                 shutdown: "DesktopShutdown | None" = None) -> None:
         self._settings = settings
         self._process_security = security
         self._backend_manager = backend_manager
+        self._gateway_manager = gateway_manager
+        self._shutdown = shutdown
         self._window: Any | None = None
         self._host_document_number = 0
         self._microphone_permission: MicrophonePermission | None = None
@@ -117,10 +124,11 @@ class ShellApi:
         self._windows_native_events_installed = False
         self._allow_window_close = False
         self._close_coordinator = WindowCloseCoordinator(
-            dispatch=self._dispatch_frontend_close_request,
+            dispatch=self._dispatch_window_close_request,
             prepare=lambda: self._backend_manager.prepare_exit(),
             destroy=self._destroy_after_exit_preparation,
             prompt=self._show_native_exit_prompt,
+            committed=lambda: self._shutdown is not None and self._shutdown.stage is not None,
         )
         self._windows_tray = WindowsTrayIcon(
             icon_path=getattr(settings, "app_icon_path", None),
@@ -189,6 +197,13 @@ class ShellApi:
                             tab_id, step, (self._settings.app_url, self._settings.dev_url,
                                            self._settings.api_url, self._settings.backend_url))
 
+    def editor_web_step_v5(self, tab_id: str, step: dict) -> dict:
+        window = self._require_allowed_window()
+        return operate_page(self._editor_browser, lambda fn: _run_on_native_window_thread(window, fn),
+                            tab_id, step, (self._settings.app_url, self._settings.dev_url,
+                                           self._settings.api_url, self._settings.backend_url),
+                            capability_version=5)
+
     def editor_web_prepare(self, tab_id: str, url: str, workspace_root: str) -> None:
         window = self._require_allowed_window()
         _run_on_native_window_thread(window, lambda: self._editor_browser.prepare(tab_id, url, workspace_root))
@@ -225,6 +240,27 @@ class ShellApi:
         if self._process_security is None:
             raise PermissionError("Desktop authentication is not available for this document")
         return install_desktop_cookie(window, self._settings, self._process_security)
+
+    def _is_startup_document(self, window: Any) -> bool:
+        return self._host_document_number == 1 and _get_current_window_url(window) in ("", "about:blank")
+
+    def _startup_gateway(self):
+        if self._gateway_manager is None or not self._is_startup_document(self._require_window()):
+            raise PermissionError("此操作仅限本机启动页。")
+        return self._gateway_manager
+
+    def gateway_startup_status(self) -> dict:
+        return self._startup_gateway().startup_status
+
+    def retry_gateway_startup(self) -> None:
+        self._startup_gateway().retry()
+
+    def reset_invalid_gateway_settings(self) -> dict:
+        manager = self._startup_gateway()
+        try:
+            return manager.reset_invalid_settings()
+        except (OSError, ValueError, RuntimeError, HTTPException) as exc:
+            return {"state": "error", "message": f"恢复未完成：{exc}"}
 
     def check_url_available(self, url: str, timeout_ms: int) -> bool:
         self._require_allowed_window()
@@ -344,6 +380,14 @@ class ShellApi:
     def minimize_window(self) -> None:
         self._require_allowed_window().minimize()
 
+    def toggle_window_always_on_top(self) -> None:
+        window = self._require_allowed_window()
+
+        def toggle() -> None:
+            window.on_top = not window.on_top
+
+        _run_on_native_window_thread(window, toggle)
+
     def hide_window_to_tray(self) -> bool:
         window = self._require_allowed_window()
         if not self._windows_tray.installed:
@@ -388,7 +432,20 @@ class ShellApi:
         self._require_allowed_window()
         return self._close_coordinator.complete(request_id)
 
+    def get_window_close_stage(self, request_id: str) -> str | None:
+        self._require_allowed_window()
+        phase = self._close_coordinator.phase(request_id)
+        if phase is None:
+            return None
+        if self._shutdown is not None and self._shutdown.stage is not None:
+            return self._shutdown.stage
+        return "workspace" if phase == "frontend" else getattr(self._backend_manager, "exit_stage", "tasks")
+
     def _destroy_after_exit_preparation(self) -> None:
+        if self._shutdown is not None:
+            self._shutdown.stop()
+            self._destroy_window()
+            return
         try:
             self._destroy_window()
         except Exception:
@@ -440,6 +497,8 @@ class ShellApi:
         return {"ok": True, "errorCode": "", "error": ""}
 
     def close_after_backend_loss(self, reason: str) -> None:
+        if self._shutdown is not None and self._shutdown.stage is not None:
+            return
         self._diagnostics.log.write("backend_lost", reason=reason)
         mark("backend unavailable: closing shell", reason=reason)
         try:
@@ -709,6 +768,7 @@ class ShellApi:
         return {
             "frameless": state.frameless,
             "maximized": state.maximized,
+            "alwaysOnTop": bool(getattr(self._window, "on_top", False)),
             "minWidth": state.min_width,
             "minHeight": state.min_height,
         }
@@ -783,8 +843,12 @@ class ShellApi:
     def _schedule_frontend_close_request(self) -> None:
         self._close_coordinator.request("close")
 
-    def _dispatch_frontend_close_request(self, request_id: str, intent: str) -> None:
+    def _dispatch_window_close_request(self, request_id: str, intent: str) -> None:
         window = self._require_window()
+        if self._is_startup_document(window):
+            # No editor is open yet. Settle through the shell without waiting for a renderer reply.
+            self._close_coordinator.complete(request_id)
+            return
         if intent == "exit":
             self._show_window_from_windows_tray()
         detail = json.dumps({"requestId": request_id, "intent": intent})

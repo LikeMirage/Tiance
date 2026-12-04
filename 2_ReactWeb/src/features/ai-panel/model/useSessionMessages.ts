@@ -8,11 +8,10 @@ import { mapConversationMessages } from "./chatMessage";
 import { buildSessionKey } from "./sessionKey";
 import { mergeLiveChatNotifications, reuseChatMessageRevisions } from "./chatNotifications";
 import { completeHistoryTail, HistorySnapshotChangedError } from "./chatHistorySnapshot";
+import { readAndroidHistory, saveAndroidHistory, usesAndroidHistory, type HistoryPage } from "./androidHistoryCache";
 
 import { getConversationMessageState, type ConversationMessageState } from "../../../services/project/watchConversationChanges";
 import type { ConversationMessageListResponse } from "../../../entities/llm-chat/model/conversation";
-
-type HistoryPage = { before: string | null; after: string | null; revision: number; reset: number; reconcile: boolean };
 
 type ReloadSessionMessagesOptions = {
   older?: boolean;
@@ -176,16 +175,33 @@ export function useSessionMessages({
     setMessageLoadErrors((prev) => { const next = { ...prev }; delete next[key]; return next; });
 
     const read = async (request: ReloadSessionMessagesOptions) => {
-      const previousPage = historyPagesRef.current.get(key);
+      let previousPage = historyPagesRef.current.get(key);
+      const nativeCache = usesAndroidHistory();
+      const disk = nativeCache && !previousPage && !request.older && !request.authoritative
+        ? await readAndroidHistory(key) : undefined;
       const current = sessionMessageSnapshotsRef.current[key] ?? [];
       const preservingLive = shouldPreserveLiveMessages(request, current);
       if (request.older && !previousPage?.before) return;
       // A socket-ready event can arrive during initial hydration. Use its revision
       // to confirm that same page without requesting the same state again.
-      const state = previousPage && !request.older
-        ? request.observedState ?? await getConversationMessageState(pid, sessionId, controller.signal) : null;
+      const state = disk ? await getConversationMessageState(pid, sessionId, controller.signal)
+        : previousPage && !request.older ? request.observedState ?? await getConversationMessageState(pid, sessionId, controller.signal) : null;
+      if (controller.signal.aborted) return;
+      const checkpoint = disk && state && state.reset_revision === disk.page.reset && state.revision >= disk.page.revision
+        ? disk : undefined;
+      if (checkpoint) {
+        previousPage = checkpoint.page;
+        if (state!.revision === previousPage.revision && !preservingLive) {
+          durableMessagesRef.current[key] = checkpoint.messages;
+          sessionMessageSnapshotsRef.current[key] = checkpoint.messages;
+          historyPagesRef.current.set(key, previousPage);
+          setHistoryPages(prev => ({ ...prev, [key]: checkpoint.page }));
+          publishSessionMessages(pid, sessionId);
+          return;
+        }
+      }
       const reset = state !== null && state.reset_revision !== previousPage?.reset;
-      if (state && state.revision === previousPage?.revision && !reset && !request.authoritative &&
+      if (!checkpoint && state && state.revision === previousPage?.revision && !reset && !request.authoritative &&
           !(previousPage.reconcile && !preservingLive)) return;
       let incremental = Boolean(previousPage?.after && !reset && !request.older && !request.authoritative &&
         !(previousPage?.reconcile && !preservingLive));
@@ -241,7 +257,7 @@ export function useSessionMessages({
         if (controller.signal.aborted) return;
         const nextMessages = mapConversationMessages(response.items, response.run_outcomes, response.run_attempt_failures);
         const latest = sessionMessageSnapshotsRef.current[key] ?? [];
-        const durable = durableMessagesRef.current[key] ?? [];
+        const durable = durableMessagesRef.current[key] ?? checkpoint?.messages ?? [];
         const keepLive = shouldPreserveLiveMessages(request, latest);
         // A cursor read can start while streaming and finish after completion.
         // Re-evaluate the checkpoint before publishing: keep the visible reply
@@ -276,6 +292,7 @@ export function useSessionMessages({
         if (incremental && response.has_more) page.revision = previousPage?.revision ?? -1;
         page.reconcile ||= Boolean(keepLive);
         historyPagesRef.current.set(key, page);
+        if (nativeCache && (!incremental || !response.has_more)) void saveAndroidHistory(key, page, saved);
         setHistoryPages((prev) => ({ ...prev, [key]: page }));
         publishSessionMessages(pid, sessionId);
         const nextCursor = response.next_after_message_id ?? response.items.at(-1)?.message_id ?? cursor;

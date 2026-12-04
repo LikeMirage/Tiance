@@ -1,6 +1,7 @@
 import { fetchJson } from "../http/httpClient";
 import type { FileWorkspaceNode } from "../../entities/file-workspace/model/fileWorkspace";
 import type { FileWorkspaceApi } from "../../entities/file-workspace/model/fileWorkspaceApi";
+import { projectAssetUrl } from "../editor/fileAssetUrls";
 import { copyProjectFile } from "./copyProjectFile";
 import { createProjectFile } from "./createProjectFile";
 import { deleteProjectFile } from "./deleteProjectFile";
@@ -13,6 +14,7 @@ import { saveProjectFileContent } from "./saveProjectFileContent";
 
 export function createProjectFileWorkspaceApi(projectId: string): FileWorkspaceApi {
   return {
+    assetUrl: (path) => projectAssetUrl(projectId, path),
     copyEntry: (payload) => copyProjectFile(projectId, payload),
     createEntry: (payload) => createProjectFile(projectId, payload),
     deleteEntry: (path) => deleteProjectFile(projectId, path),

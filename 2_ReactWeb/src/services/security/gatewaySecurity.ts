@@ -8,6 +8,8 @@ export type GatewaySecurityStatus = {
   local_bypass_enabled: boolean;
   local_bypass_active: boolean;
   authenticated: boolean;
+  can_manage_security: boolean;
+  lan_tls_unavailable: boolean;
   session_kind: GatewaySessionKind;
   https_enabled: boolean;
   https_port: number;
@@ -15,8 +17,8 @@ export type GatewaySecurityStatus = {
   restart_required: boolean;
 };
 
-export function getGatewaySecurityStatus() {
-  return fetchJson<GatewaySecurityStatus>("/gateway/security/status");
+export function getGatewaySecurityStatus(signal?: AbortSignal) {
+  return fetchJson<GatewaySecurityStatus>("/gateway/security/status", { signal });
 }
 
 export function loginGateway(password: string) {
@@ -50,21 +52,20 @@ export async function removeGatewayPassword(currentPassword: string) {
   return result;
 }
 
-export async function saveGatewaySecuritySettings(settings: {
-  localBypassEnabled: boolean;
+export async function saveGatewaySecuritySettings(settings: { localBypassEnabled: boolean } | {
   httpsEnabled: boolean;
   httpsPort: number;
   certificatePath: string;
   certificatePassword: string | null;
 }) {
-  const result = await fetchJson<{ restart_required: boolean }>("/gateway/security/settings", {
+  await fetchJson<{ restart_required: boolean }>("/gateway/security/settings", {
     body: JSON.stringify(settings),
     method: "PUT",
   });
   const status = await getGatewaySecurityStatus();
   await configureGatewaySession(status.session_kind);
   if (!status.authenticated) notifyGatewayAuthenticationRequired();
-  return result;
+  return status;
 }
 
 export async function revokeGatewaySessions() {

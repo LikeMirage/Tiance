@@ -24,8 +24,8 @@
   width: 14px;
   height: 14px;
   background-color: var(--color-accent);
-  -webkit-mask: url("/tiance-mark.svg") center / contain no-repeat;
-  mask: url("/tiance-mark.svg") center / contain no-repeat;
+  -webkit-mask: url("../../../shared/assets/tiance-mark.svg") center / contain no-repeat;
+  mask: url("../../../shared/assets/tiance-mark.svg") center / contain no-repeat;
   pointer-events: none;
 }
 
@@ -81,6 +81,14 @@
 .window-titlebar__button--close:hover:enabled {
   background: var(--color-danger);
   color: var(--color-text-inverse);
+}
+
+.window-titlebar__button--pin[aria-pressed="true"] {
+  color: var(--color-accent);
+}
+
+.window-titlebar__button--pin[aria-pressed="true"] path:first-child {
+  fill: currentColor;
 }
 
 .window-titlebar__icon {

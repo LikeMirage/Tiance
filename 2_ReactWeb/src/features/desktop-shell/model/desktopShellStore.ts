@@ -90,6 +90,17 @@ export async function minimizeDesktopShell() {
   await api.minimize_window();
 }
 
+export async function toggleDesktopShellAlwaysOnTop() {
+  const api = getDesktopShellApi();
+  if (!api?.toggle_window_always_on_top) return;
+
+  const session = desktopShellBridgeSession;
+  await api.toggle_window_always_on_top();
+  if (session === desktopShellBridgeSession && getDesktopShellApi() === api) {
+    await refreshDesktopShellWindowState(api);
+  }
+}
+
 export async function hideDesktopShellToTray() {
   const api = getDesktopShellApi();
   if (!api?.hide_window_to_tray) {
@@ -127,7 +138,7 @@ export async function toggleMaximizeDesktopShell() {
 export async function closeDesktopShell(requestId: string) {
   const api = getDesktopShellApi();
   if (!api) {
-    return;
+    return false;
   }
 
   await persistDesktopShellWindowSizePreferences();
@@ -354,6 +365,7 @@ function stopDesktopShellRetryLoop() {
 function setDesktopShellState(nextState: DesktopShellState) {
   if (
     desktopShellState.available === nextState.available &&
+    desktopShellState.alwaysOnTop === nextState.alwaysOnTop &&
     desktopShellState.frameless === nextState.frameless &&
     desktopShellState.maximized === nextState.maximized &&
     desktopShellState.minWidth === nextState.minWidth &&
@@ -375,6 +387,7 @@ function applyWindowState(nextState: WindowStateSnapshot) {
   stopDesktopShellRetryLoop();
   setDesktopShellState({
     available: true,
+    alwaysOnTop: nextState.alwaysOnTop === true,
     frameless: nextState.frameless,
     maximized: nextState.maximized,
     minWidth: nextState.minWidth,

@@ -403,6 +403,34 @@ def test_workspace_editor_tabs_close_others_keeps_requested_tab(tmp_path):
     assert result["active_file_path"] == "b.txt"
 
 
+def test_background_mixed_close_preserves_locks_after_restart_and_file_only_updates(tmp_path):
+    from app.schemas.project import ProjectWorkspaceStatePatchRequest
+
+    repo = FakeProjectRepository(str(tmp_path))
+    service = ProjectWorkspaceService(repo)
+    web = {"kind": "web", "url": "https://example.test/", "title": "same", "active": False}
+    keep = {**web, "id": "b8c6c613-d796-4a30-bc21-ba86b24c4d70", "locked": True}
+    other = {**web, "id": "cedf7b0a-b615-4b37-8409-e300dadaf23c"}
+    home = {**web, "id": "00000000-0000-0000-0000-000000000000", "url": "", "active": True}
+    file = {"kind": "file", "path": "keep.md", "locked": True}
+    close = {"kind": "file", "path": "close.md"}
+    entries = [file, close, keep, other, home]
+    request = ProjectWorkspaceStatePatchRequest(open_tabs=entries)
+    service.patch_state(PROJECT_ID, open_tabs=request.model_dump(mode="json")["open_tabs"])
+    service.patch_state(PROJECT_ID, should_update_open_file_paths=True, open_file_paths=["close.md", "keep.md"])
+    service = ProjectWorkspaceService(repo)
+    result = service.apply_editor_tabs_action(PROJECT_ID, action="close_clean_tabs", paths=["close.md"],
+                                              web_tab_ids=[keep["id"], other["id"]])
+    assert result["closed_tabs"] == [close, other]
+    assert result["skipped_locked"] == [keep]
+    assert result["open_tabs"] == [file, keep, home]
+    result = service.apply_editor_tabs_action(PROJECT_ID, action="close_others_clean", tab_id=keep["id"])
+    assert result["closed_tabs"] == []
+    assert result["skipped_locked"] == [file]
+    assert result["skipped_pinned"] == [home]
+    assert next(tab for tab in result["open_tabs"] if tab.get("active"))["id"] == keep["id"]
+
+
 def test_workspace_editor_tabs_focus_rejects_unopened_file(tmp_path):
     repository = FakeProjectRepository(str(tmp_path))
     service = ProjectWorkspaceService(repository)

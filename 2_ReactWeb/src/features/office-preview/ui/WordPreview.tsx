@@ -1,5 +1,6 @@
 import { EdgeScrollArea } from "@/shared/ui/edge-scrollbar";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createUuid } from "../../../shared/model/createUuid";
 import { useDocumentReadingValue } from "../../../entities/editor/model/documentReadingState";
 import { readWordChunk, type FilePreviewInspection } from "../../file-preview/model/filePreview";
 import { LoadingStrip } from "../../../shared/ui/loading-strip";
@@ -146,7 +147,7 @@ function WordChunkView({ chunk, src, version, estimate, onHeight, onReady, onUnm
       await scheduleWordRender(signal, async () => {
         const { renderAsync } = await import("docx-preview");
         signal.throwIfAborted();
-        const prefix = `office-word-${chunk}-${crypto.randomUUID()}`;
+        const prefix = `office-word-${chunk}-${createUuid()}`;
         const staging = document.createElement("div");
         const bytes = Uint8Array.from(atob(data.package_base64), value => value.charCodeAt(0));
         const parsed = await renderAsync(bytes, staging, undefined, {

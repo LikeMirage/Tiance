@@ -15,6 +15,7 @@ async function createStartup({ health = [true], app = [true], dev = false, devUr
   const timers = [];
   const listeners = new Map();
   let backendCalls = 0;
+  let gatewayStatusCalls = 0;
   let desktopAuthCalls = 0;
   const elements = new Map();
   const state = {
@@ -56,16 +57,20 @@ async function createStartup({ health = [true], app = [true], dev = false, devUr
       pywebview: { api: {
         reveal_window: async () => {},
         ensure_backend_running: async () => { backendCalls += 1; return { ok: backendOk }; },
+        gateway_startup_status: async () => {
+          gatewayStatusCalls += 1;
+          return { state: next(health) ? "ready" : "starting" };
+        },
         prepare_gateway_access: async () => { desktopAuthCalls += 1; return Array.isArray(desktopAuth) ? next(desktopAuth) : desktopAuth; },
         check_url_available: async (url) => {
           probes.push(url);
-          if (url === state.gatewayHealthUrl) return next(health);
           if (url === state.appUrl) return next(app);
           return dev;
         },
       } },
       location: { href: "http://127.0.0.1/startup", replace: (url) => navigations.push(url) },
       setTimeout: (callback) => { timers.push(callback); return timers.length; },
+      clearTimeout: () => {},
     },
   };
   runInNewContext(source, context);
@@ -73,6 +78,7 @@ async function createStartup({ health = [true], app = [true], dev = false, devUr
   return {
     statuses, probes, navigations, timers,
     get backendCalls() { return backendCalls; },
+    get gatewayStatusCalls() { return gatewayStatusCalls; },
     get desktopAuthCalls() { return desktopAuthCalls; },
     async tick() { assert.ok(timers.length); await timers.shift()(); },
     async retry() {
@@ -96,7 +102,7 @@ test("local page waits do not replay completed startup stages or announce entry 
   await startup.tick();
   assert.equal(startup.backendCalls, 1);
   assert.equal(startup.desktopAuthCalls, 1);
-  assert.equal(startup.probes.filter((url) => url.endsWith("/gateway/health")).length, 1);
+  assert.equal(startup.gatewayStatusCalls, 1);
   assert.equal(startup.probes.filter((url) => url.endsWith("/@vite/client")).length, 1);
   assert.equal(startup.statuses.filter((text) => text === "正在进入本地页面").length, 1);
   assert.equal(startup.navigations.length, 1);
@@ -107,7 +113,8 @@ test("local page waits do not replay completed startup stages or announce entry 
 test("gateway waits keep one startup operation and only proceed after readiness", async () => {
   const startup = await createStartup({ health: [false, true] });
   await startup.tick();
-  assert.equal(startup.probes.length, 1);
+  assert.equal(startup.gatewayStatusCalls, 1);
+  assert.equal(startup.probes.length, 0);
   assert.equal(startup.desktopAuthCalls, 0);
   await startup.tick();
   assert.equal(startup.backendCalls, 1);
@@ -122,7 +129,8 @@ test("desktop identity failure prevents opening either frontend", async () => {
   await startup.tick();
   assert.equal(startup.statuses.at(-1), "启动失败");
   assert.equal(startup.navigations.length, 0);
-  assert.equal(startup.probes.length, 3);
+  assert.equal(startup.gatewayStatusCalls, 3);
+  assert.equal(startup.probes.length, 0);
   assert.equal(startup.desktopAuthCalls, 3);
   assert.equal(startup.timers.length, 0);
 });

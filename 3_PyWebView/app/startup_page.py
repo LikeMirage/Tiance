@@ -12,7 +12,6 @@ STARTUP_CHECK_FAST_RETRY_ATTEMPTS = 25
 STARTUP_CHECK_RETRY_DELAY_MS = 900
 STARTUP_CHECK_MAX_ATTEMPTS = 50
 STARTUP_CHECK_DEFAULT_TIMEOUT_MS = 260
-STARTUP_CHECK_API_TIMEOUT_MS = 300
 STARTUP_CHECK_APP_TIMEOUT_MS = 700
 STARTUP_CHECK_DEV_TIMEOUT_MS = 180
 
@@ -27,7 +26,6 @@ def render_startup_page(settings: ShellSettings) -> str:
     startup_theme = load_startup_theme()
     startup_state = {
         "apiUrl": settings.api_url,
-        "gatewayHealthUrl": f"{settings.api_url}/gateway/health",
         "devUrl": settings.dev_url,
         "appUrl": settings.app_url,
         "distExists": _frontend_dist_exists(settings),
@@ -48,7 +46,6 @@ def render_startup_page(settings: ShellSettings) -> str:
         "retryDelayMs": STARTUP_CHECK_RETRY_DELAY_MS,
         "maxAttempts": STARTUP_CHECK_MAX_ATTEMPTS,
         "defaultTimeoutMs": STARTUP_CHECK_DEFAULT_TIMEOUT_MS,
-        "apiTimeoutMs": STARTUP_CHECK_API_TIMEOUT_MS,
         "appTimeoutMs": STARTUP_CHECK_APP_TIMEOUT_MS,
         "devTimeoutMs": STARTUP_CHECK_DEV_TIMEOUT_MS,
     }

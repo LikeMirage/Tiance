@@ -1,9 +1,52 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { gzipSync } from "node:zlib";
+import { readFile, writeFile, rename, readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { join, relative, sep } from "node:path";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+
+function compressedFrontendAssets(): Plugin {
+  return {
+    name: "tiance-compressed-assets",
+    apply: "build",
+    enforce: "post",
+    async writeBundle(output, bundle) {
+      if (!output.dir) return;
+      const publicDir = fileURLToPath(new URL("./public/", import.meta.url));
+      const names = new Set(Object.keys(bundle));
+      for (const entry of await readdir(publicDir, { recursive: true, withFileTypes: true })) {
+        if (entry.isFile()) names.add(relative(publicDir, join(entry.parentPath, entry.name)).split(sep).join("/"));
+      }
+      names.delete("index.html");
+      const files: Record<string, string> = {};
+      for (const name of [...names].sort()) {
+        files[name] = createHash("sha256").update(await readFile(join(output.dir, name))).digest("hex");
+      }
+      for (const file of Object.values(bundle)) {
+        if (!/\.(?:js|css)$/.test(file.fileName)) continue;
+        // Vite finalizes dynamic-import preload lists at the end of generateBundle.
+        const path = join(output.dir, file.fileName);
+        const source = await readFile(path);
+        if (source.length < 4096) continue;
+        const temporary = path + "." + process.pid + ".gz.tmp";
+        await writeFile(temporary, gzipSync(source));
+        await rename(temporary, path + ".gz");
+      }
+      // dist retains old lazy chunks. Publish only files owned by this build.
+      const manifest = JSON.stringify(files);
+      const digest = createHash("sha256").update(manifest).digest("hex");
+      const indexPath = join(output.dir, "index.html");
+      const html = (await readFile(indexPath, "utf8")).replace("<head>", `<head><meta name="tiance-assets" content="${digest}">`);
+      await writeFile(join(output.dir, "frontend-manifest.json"), manifest);
+      await writeFile(indexPath + ".tmp", html);
+      await rename(indexPath + ".tmp", indexPath);
+    },
+  };
+}
 
 export default defineConfig(({ command }) => ({
   base: command === "build" ? "./" : "/",
@@ -19,7 +62,7 @@ export default defineConfig(({ command }) => ({
         esbuild: { jsx: "automatic" },
         optimizeDeps: { noDiscovery: true },
       }
-    : { cacheDir: "node_modules/.vite-client", plugins: [react()] }),
+    : { cacheDir: "node_modules/.vite-client", plugins: [react(), compressedFrontendAssets()] }),
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

@@ -62,7 +62,28 @@ class EmbeddedRuntimeContractTests(unittest.TestCase):
 
 
 class ShellConfigPortSelectionTests(unittest.TestCase):
+    def test_lan_switch_controls_whether_host_override_is_used(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(shell_config, "PROJECT_ROOT", Path(directory)),
+            patch.dict(os.environ, {"TIANCE_API_HOST": "0.0.0.0"}, clear=True),
+        ):
+            for enabled, expected in [(False, "127.0.0.1"), (True, "0.0.0.0")]:
+                preferences = shell_config.NetworkStartupPreferences("fixed", 19009, enabled)
+                with self.subTest(enabled=enabled), patch.object(shell_config, "load_network_startup_preferences", return_value=preferences):
+                    self.assertEqual(shell_config.load_settings().gateway_listen_host, expected)
+
+    def test_packaged_shell_has_no_implicit_development_origin(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.object(shell_config, "PROJECT_ROOT", Path(directory)), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(shell_config.load_settings().dev_url, "")
+
     def test_development_frontend_defaults_to_vite_and_honors_overrides(self) -> None:
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(directory)
+        (root / ".git").mkdir()
+        (root / "2_ReactWeb").mkdir()
+        (root / "2_ReactWeb/vite.config.ts").touch()
+        self.enterContext(patch.object(shell_config, "PROJECT_ROOT", root))
         for configured, expected in [(None, "http://127.0.0.1:18100"), ("", ""), (" http://localhost:18101 ", "http://localhost:18101")]:
             environment = {} if configured is None else {"TIANCE_FRONTEND_DEV_URL": configured}
             with self.subTest(configured=configured), patch.dict(os.environ, environment, clear=True), patch.object(shell_config, "is_port_open", return_value=False):
@@ -409,7 +430,7 @@ class StartupPreferencesContractTests(unittest.TestCase):
                             {
                                 "backend_port_mode": "fixed",
                                 "fixed_backend_port": 19021,
-                                "external_access_enabled": True,
+                                "gateway_v2_external_access_enabled": True,
                             }
                         ),
                     ),
@@ -539,7 +560,7 @@ class StartupPageTests(unittest.TestCase):
             self.assertIn('"textMuted"', page)
             mark = (shell_config.SHELL_ROOT / "assets/startup/tiance-startup-wordmark.svg").read_text(encoding="utf-8").strip()
             self.assertIn(f'<div class="wordmark">{mark}</div>', page)
-            self.assertEqual(mark, (shell_config.PROJECT_ROOT / "2_ReactWeb/public/tiance-startup-wordmark.svg").read_text(encoding="utf-8").strip())
+            self.assertEqual(mark, (shell_config.PROJECT_ROOT / "2_ReactWeb/src/shared/assets/tiance-startup-wordmark.svg").read_text(encoding="utf-8").strip())
             self.assertNotIn("data:font/", page)
             self.assertNotIn("startup-background.png", page)
             self.assertNotIn("data:image/", page)
@@ -641,7 +662,7 @@ def _shell_settings(frontend_dist: Path) -> ShellSettings:
         backend_host="127.0.0.1",
         backend_port=18200,
         backend_url="http://127.0.0.1:18200",
-        gateway_executable_path=str(frontend_dist / "TianceRemoteGateway.exe"),
+        gateway_entrypoint=str(frontend_dist / "main.py"),
         external_access_enabled=False,
         gateway_https_enabled=False,
         gateway_https_port=18443,

@@ -15,10 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def configure_gateway_logging(environment: dict[str, str]) -> None:
-    # ASP.NET configuration reads these keys without changing the gateway binary.
-    # Explicit diagnostic overrides still use the same bounded file retention.
-    for category in ("Microsoft.AspNetCore", "Yarp.ReverseProxy"):
-        environment.setdefault(f"Logging__LogLevel__{category}", "Warning")
+    environment.setdefault("TIANCE_GATEWAY_LOG_LEVEL", "warning")
 
 
 class RollingGatewayLog:

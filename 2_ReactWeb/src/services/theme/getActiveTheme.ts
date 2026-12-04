@@ -11,11 +11,11 @@ export function listThemes(init?: RequestInit): Promise<ThemeListResponse> {
   return fetchJson<ThemeListResponse>("/api/themes", init);
 }
 
-export function getActiveThemeWithTimeout(): Promise<ThemeDefinition> {
+export function getActiveThemeWithTimeout(timeoutMs = ACTIVE_THEME_REQUEST_TIMEOUT_MS): Promise<ThemeDefinition> {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => {
     controller.abort();
-  }, ACTIVE_THEME_REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
 
   return getActiveTheme({ signal: controller.signal }).finally(() => {
     window.clearTimeout(timeoutId);

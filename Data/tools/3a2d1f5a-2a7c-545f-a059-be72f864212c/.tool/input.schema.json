@@ -3,6 +3,11 @@
   "description": "统一 Excel 工作簿工具。action=inspect 读取摘要；action=export_markdown 将已有 Excel 提取为规范化 content.md、format.md 和规则报告；action=create 新建工作簿；action=edit 编辑已有 .xlsx；action=validate 只预检不写目标文件。",
   "additionalProperties": false,
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「汇总各部门本月工单数」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "filesystem_write",
       "type": "string",

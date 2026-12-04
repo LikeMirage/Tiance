@@ -22,6 +22,7 @@ import {
   startDesktopShellNativeDrag,
   startDesktopShellNativeResize,
   subscribeDesktopShell,
+  toggleDesktopShellAlwaysOnTop,
   toggleMaximizeDesktopShell,
 } from "./desktopShellStore";
 import { requestDesktopWindowClose } from "./desktopCloseRequest";
@@ -124,6 +125,7 @@ export function DesktopShellProvider({ children }: PropsWithChildren) {
     () => ({
       state,
       minimize,
+      toggleAlwaysOnTop: toggleDesktopShellAlwaysOnTop,
       toggleMaximize,
       close,
       getBounds,

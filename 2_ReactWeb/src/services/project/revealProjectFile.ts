@@ -8,5 +8,6 @@ export function revealProjectFile(projectId: string, payload: ProjectFileRevealR
       method: "POST",
       body: JSON.stringify(payload),
     },
+    { kind: "project", project_id: projectId, path: payload.path },
   );
 }

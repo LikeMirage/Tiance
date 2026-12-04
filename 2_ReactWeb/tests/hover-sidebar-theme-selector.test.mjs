@@ -18,7 +18,7 @@ const labels = { "sidebar.theme.select": "选择主题", "sidebar.theme.search":
 const module = { exports: {} };
 vm.runInThisContext("(function(require,module,exports){" + code + "\n})", { filename: file })(
   name => name === "../../../shared/i18n" ? { useI18n: () => ({ t: key => labels[key] ?? key }) }
-    : name === "@phosphor-icons/react" ? Object.fromEntries(["CaretUp", "Check", "MagnifyingGlass", "Palette"]
+    : name.endsWith(".css") ? {} : name === "@phosphor-icons/react" ? Object.fromEntries(["CaretUp", "Check", "MagnifyingGlass", "Palette"]
       .map(name => [name, props => React.createElement("svg", props)])) : require(name), module, module.exports);
 const { HoverSidebarThemeSelector } = module.exports;
 
@@ -102,6 +102,20 @@ test("悬停打开，移出关闭；点击按钮和搜索框不会固定弹窗",
   await view.leave();
   assert.equal(view.open(), false);
   assert.equal(view.calls.opened, 2);
+});
+
+test("触屏点按展开、再次点按收起，选择后调用同一主题设置并收起", async t => {
+  const view = await mount(t);
+  await view.update({ openOnPress: true });
+  assert.equal(view.selector().props.onPointerEnter, undefined);
+  await act(async () => view.trigger().props.onClick());
+  assert.equal(view.open(), true);
+  await act(async () => view.trigger().props.onClick());
+  assert.equal(view.open(), false);
+  await act(async () => view.trigger().props.onClick());
+  await act(async () => view.options()[1].props.onClick({ preventDefault() {}, stopPropagation() {} }));
+  assert.deepEqual(view.calls.selected, ["light"]);
+  assert.equal(view.open(), false);
 });
 
 test("键盘可打开并聚焦搜索，Esc 关闭并返回按钮且不重新打开", async t => {

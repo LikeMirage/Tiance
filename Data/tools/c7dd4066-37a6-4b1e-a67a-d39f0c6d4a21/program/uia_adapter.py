@@ -120,7 +120,7 @@ class UiaAdapter:
         threading.Thread(target=receive, args=(self.process.stdout, self.responses), daemon=True).start()
 
     def _query(self, request, timeout):
-        mutating = request["operation"] in MUTATIONS
+        mutating = request["operation"] in MUTATIONS or request["operation"] == "scroll_viewport"
         sent = False
         answered = False
         deadline = time.monotonic() + timeout
@@ -170,6 +170,13 @@ class UiaAdapter:
             exc.details.setdefault("execution_status", "unknown" if mutating and sent else "not_started")
             raise exc
 
+    def scroll_viewport(self, window, x, y, direction, percent, *, require_foreground):
+        response = self._query({"operation": "scroll_viewport", "hwnd": window["hwnd"],
+                                "process_id": window["process_id"], "x": x, "y": y,
+                                "direction": direction, "viewport_percent": percent,
+                                "require_foreground": require_foreground}, 10)
+        return response["scroll"]
+
     def _folder(self, session):
         return self.host._session_dir(session["gui_session_id"]) / "uia"
 
@@ -214,8 +221,15 @@ class UiaAdapter:
                        if query in str(item.get("name", "")).casefold() or query in str(item.get("automation_id", "")).casefold()]
             page = matches[offset:offset + limit]
             next_offset = offset + len(page)
-            return {"ok": True, "summary": f"返回{len(page)}个控件，共{len(matches)}个匹配项。",
+            focused = next((item for item in snapshot["elements"] if item.get("focused")), None)
+            focus = ({"name": focused.get("name", ""), "type": focused.get("control_type", ""),
+                      "automation_id": focused.get("automation_id", "")} if focused else None)
+            focus_summary = "此快照未识别到具体焦点控件。"
+            if focus:
+                focus_summary = f"快照焦点：{focus['name'] or focus['automation_id'] or '未命名'}（{focus['type']}）。"
+            return {"ok": True, "summary": f"返回{len(page)}个控件，共{len(matches)}个匹配项。{focus_summary}",
                     "data": {"snapshot_id": snapshot_id, "window": snapshot["window"], "elements": page,
+                             "focused_control": focus,
                              "total": len(matches), "complete": next_offset >= len(matches),
                              "next_offset": next_offset if next_offset < len(matches) else None}, "warnings": []}
         if action not in MUTATIONS | {"read"}:

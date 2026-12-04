@@ -23,9 +23,9 @@ def normalize_request(payload: dict) -> tuple[str, dict]:
     action = payload.get("action", "search")
     if not isinstance(action, str) or action not in _FIELDS:
         raise ToolError("INVALID_ARGUMENT", "action 只支持 search、fetch、configure、config_info。")
-    if set(payload) - _FIELDS[action] - {"action"}:
+    if set(payload) - _FIELDS[action] - {"action", "call_summary"}:
         raise ToolError("INVALID_ARGUMENT", "当前 action 含不支持的参数。")
-    body = {k: v for k, v in payload.items() if k != "action"}
+    body = {k: v for k, v in payload.items() if k in _FIELDS[action]}
     if action == "search":
         for field in ("query", "ori_question"):
             value = body.get(field)

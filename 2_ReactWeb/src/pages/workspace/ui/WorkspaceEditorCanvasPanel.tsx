@@ -1,4 +1,5 @@
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { registerExplorerFileOpener } from "../../../services/desktop/browserFileExplorer";
 
 import type { Project, ProjectCategory } from "../../../entities/project/model/project";
 import type { ProjectFileReferenceRequest } from "../../../entities/project/model/projectFileDragData";
@@ -187,6 +188,9 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
     onLayoutPreferenceChange,
     projectId,
   });
+  useEffect(() => {
+    if (isActive) return registerExplorerFileOpener(handleOpenDownloadedFile);
+  }, [isActive, handleOpenDownloadedFile]);
   const handleOpenConversationDataFile = useCallback(async (
     sessionId: string,
     fileName: Parameters<typeof openConversationDataFile>[1],
@@ -494,6 +498,7 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
   ) : categoryOverviewContent;
   const assistantPanel = useMemo(() => (
     <ChatPanel
+      serveMobileDesktopBridge
       projectFilesVisible={expandedProjectId === projectId}
       projectReferenceCatalog={projectReferenceCatalog}
       activeConversationDataFile={activeConversationDataFile}
@@ -593,9 +598,10 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
       emptyMessage={null}
       onAiPanelWidthCommit={handleAiPanelWidthCommit}
       onConversationDataPageChange={handleConversationDataPageChange}
-      onCloseAllTabs={() => documentTabs.closeAllTabs({ preservePinned: true, webOnly: shouldShowCategoryOverview && projectId !== null })}
+      onCloseAllTabs={() => documentTabs.closeAllTabs({ webOnly: shouldShowCategoryOverview && projectId !== null })}
       onCloseOtherTabs={id => documentTabs.closeOtherTabs(id, shouldShowCategoryOverview && projectId !== null)}
       onCloseTab={documentTabs.closeTab}
+      onToggleTabLock={documentTabs.toggleTabLock}
       onCreatePdfPageImageReference={handleCreatePdfPageImageReference}
       onCreatePresentationSlideImageReference={handleCreatePresentationSlideImageReference}
       onCreateSpreadsheetRangeImageReference={handleCreateSpreadsheetRangeImageReference}

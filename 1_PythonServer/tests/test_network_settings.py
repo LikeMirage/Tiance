@@ -97,6 +97,8 @@ def test_external_access_setting_uses_existing_network_settings_record(tmp_path,
     assert status.effective_enabled is False
     assert status.restart_required is True
     assert status.port == 19011
+    # Saving a stale network form preserves the separately managed LAN switch.
+    assert service.save_settings(DEFAULT_NETWORK_SETTINGS).external_access_enabled is True
 
 
 def test_external_access_status_reports_effective_listener(tmp_path, monkeypatch):

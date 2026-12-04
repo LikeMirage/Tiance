@@ -34,7 +34,7 @@ class NetworkSettingsRepository:
             ).fetchone()
         return None if row is None else _row_to_settings(row)
 
-    def save_settings(self, settings: NetworkSettings) -> NetworkSettings:
+    def save_settings(self, settings: NetworkSettings, *, access_only: bool = False) -> NetworkSettings:
         now = datetime.now(UTC).isoformat()
         payload = {
             "connection_mode": settings.connection_mode.value,
@@ -46,10 +46,14 @@ class NetworkSettingsRepository:
             "stream_timeout_seconds": settings.stream_timeout_seconds,
             "backend_port_mode": settings.backend_port_mode.value,
             "fixed_backend_port": settings.fixed_backend_port,
-            "external_access_enabled": settings.external_access_enabled,
         }
+        access = {"gateway_v2_external_access_enabled": settings.external_access_enabled}
+        # Only the dedicated access switch may write this field. Merge in SQLite
+        # so a network form opened earlier cannot overwrite a newer LAN decision.
+        patch = access if access_only else payload
+        initial = payload | (access if access_only else {})
         with database_transaction(self._database_path) as connection:
-            connection.execute(
+            row = connection.execute(
                 """
                 INSERT INTO network_settings (
                     settings_id,
@@ -60,30 +64,23 @@ class NetworkSettingsRepository:
                 ) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(settings_id) DO UPDATE SET
                     version = excluded.version,
-                    settings_json = excluded.settings_json,
+                    settings_json = json_patch(network_settings.settings_json, ?),
                     updated_at = excluded.updated_at
+                RETURNING settings_json, updated_at
                 """,
                 (
                     _SETTINGS_ID,
                     _SETTINGS_VERSION,
-                    json.dumps(payload, ensure_ascii=False, sort_keys=True),
+                    json.dumps(initial, ensure_ascii=False),
                     now,
                     now,
+                    json.dumps(patch, ensure_ascii=False),
                 ),
-            )
-        return NetworkSettings(
-            connection_mode=settings.connection_mode,
-            proxy_scheme=settings.proxy_scheme,
-            proxy_host=settings.proxy_host,
-            proxy_port=settings.proxy_port,
-            connect_timeout_seconds=settings.connect_timeout_seconds,
-            read_timeout_seconds=settings.read_timeout_seconds,
-            stream_timeout_seconds=settings.stream_timeout_seconds,
-            backend_port_mode=settings.backend_port_mode,
-            fixed_backend_port=settings.fixed_backend_port,
-            external_access_enabled=settings.external_access_enabled,
-            updated_at=now,
-        )
+            ).fetchone()
+            saved = _row_to_settings(row)
+            if saved is None:
+                raise ValueError("Invalid saved network settings")
+        return saved
 
 
 def _row_to_settings(row: sqlite3.Row) -> NetworkSettings | None:
@@ -99,7 +96,7 @@ def _row_to_settings(row: sqlite3.Row) -> NetworkSettings | None:
             stream_timeout_seconds=float(payload["stream_timeout_seconds"]),
             backend_port_mode=BackendPortMode(str(payload["backend_port_mode"])),
             fixed_backend_port=int(payload["fixed_backend_port"]),
-            external_access_enabled=payload.get("external_access_enabled") is True,
+            external_access_enabled=payload.get("gateway_v2_external_access_enabled") is True,
             updated_at=str(row["updated_at"]),
         )
     except (KeyError, TypeError, ValueError, json.JSONDecodeError):

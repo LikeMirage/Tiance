@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "只管理 run_python_script 登记的天策内置 Python 后台进程。list 支持显式分页并标记确认失联的 orphaned 记录；get 只查看状态；read_logs 一次返回最新状态和日志末尾；stop 通过专属控制通道请求停止；cleanup 清理单条已结束或确认失联记录；prune 批量清理超过保护时间的安全候选。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查看转写脚本的运行进度」。",
+      "permission_type": "none"
+    },
     "operation": {
       "permission_type": "process_control",
       "description": "进程管理操作。",

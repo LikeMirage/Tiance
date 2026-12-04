@@ -48,6 +48,7 @@ def test_exit_waits_for_cancel_cleanup_then_final_audits_and_blocks_new_work(mon
         exit = module.DesktopExitCoordinator()
         assert exit.begin() > 0
         await cancelled.wait()
+        assert exit.stage == "conversations"
         assert exit.begin() > 0  # polling cannot cancel cleanup a second time
         with pytest.raises(AppError, match='退出'):
             await manager.start(request, Stream())
@@ -59,6 +60,7 @@ def test_exit_waits_for_cancel_cleanup_then_final_audits_and_blocks_new_work(mon
         release_message.set()
         for _ in range(8): await asyncio.sleep(0)
         assert 'message-saved' in events and 'audit-saved' not in events
+        assert exit.stage == "audit"
         assert exit.begin() > 0
         release_audit.set()
         await exit.close()

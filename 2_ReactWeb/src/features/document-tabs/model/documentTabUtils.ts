@@ -44,6 +44,11 @@ export function isPinnedDocumentTab(tab: DocumentTab | null | undefined): boolea
     || getProjectDashboardName(tab) !== null;
 }
 
+export function tabCloseBlockReason(tab: DocumentTab): "locked" | "pinned" | null {
+  if (isPinnedDocumentTab(tab)) return "pinned";
+  return tab.locked ? "locked" : null;
+}
+
 export function isProjectMemoryDashboardTab(tab: DocumentTab | null | undefined): boolean {
   return tab?.id.startsWith("memory-dashboard:project:") ?? false;
 }

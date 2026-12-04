@@ -1,5 +1,6 @@
 import { ArrowClockwise, ArrowLeft, ArrowRight, GlobeSimple } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { createUuid } from "../../../shared/model/createUuid";
 import type { DocumentTab } from "../../../entities/editor/model/editorDocument";
 import { editorBrowser, normalizeWebAddress, watchEditorWebState } from "../../../shared/desktop/editorBrowser";
 import type { EditorWebState } from "../../../shared/types/desktopShell";
@@ -107,7 +108,7 @@ export function EditorWebPage({ tab, visible, workspaceRoot, onChange, onOpenWeb
       const key = edges ? [...edges, w, h, window.devicePixelRatio].join(",") : covered ? "covered" : "hidden";
       if (key === lastBounds) return;
       lastBounds = key;
-      previewRequest = covered ? crypto.randomUUID() : "";
+      previewRequest = covered ? createUuid() : "";
       if (!inPane) clearPreview();
       sendingBounds = true;
       const layout = covered ? editorBrowser.cover(id, previewRequest) : editorBrowser.layout(id, initialUrl, edges, workspaceRoot);

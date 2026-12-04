@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "需要确保后续动作发生在等待之后时，本轮只调用此工具，等待返回后再发起后续调用。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「等待后台任务生成结果」。",
+      "permission_type": "none"
+    },
     "duration_seconds": {
       "permission_type": "none",
       "description": "阻塞等待的秒数，允许小数，范围 0.1–3600 秒。",

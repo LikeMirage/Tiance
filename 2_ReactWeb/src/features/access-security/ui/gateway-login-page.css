@@ -1,9 +1,12 @@
 .gateway-login {
-  min-height: 100vh;
+  height: 100dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding-block: 24px;
   display: grid;
   place-items: center;
-  background: var(--app-bg, #1e1e1e);
-  color: var(--text-primary, #f5f5f5);
+  background: var(--color-surface-base);
+  color: var(--color-text-primary);
 }
 
 .gateway-login__form {
@@ -24,27 +27,40 @@
   font-size: 26px;
 }
 
+.gateway-login__form .gateway-login__brand {
+  width: min(76%, 252px);
+  margin: 0 0 24px;
+  --tiance-wordmark-ink: var(--color-text-primary);
+  --tiance-wordmark-accent: var(--tiance-boot-accent, var(--color-accent));
+}
+
+.gateway-login__brand svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .gateway-login__form label {
   font-size: 13px;
-  color: var(--text-secondary, #a7a7a7);
+  color: var(--color-text-secondary);
 }
 
 .gateway-login__form input {
   height: 42px;
   padding: 0 12px;
-  border: 1px solid var(--border-color, #444);
-  border-radius: 4px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
   color: inherit;
-  background: transparent;
+  background: var(--color-surface-input);
   outline: none;
 }
 
-.gateway-login__form input:focus { border-color: var(--accent-color, #d89b50); }
+.gateway-login__form input:focus { border-color: var(--tiance-boot-accent, var(--color-accent)); }
 .gateway-login__form button {
   height: 40px;
   border: 0;
-  border-radius: 4px;
-  background: var(--accent-color, #d89b50);
+  border-radius: 6px;
+  background: var(--tiance-boot-accent, var(--color-accent));
   color: #111;
   font-weight: 600;
   cursor: pointer;

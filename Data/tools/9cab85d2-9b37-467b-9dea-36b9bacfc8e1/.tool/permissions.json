@@ -7,8 +7,8 @@
     },
     "filesystem_read": {
       "workspace_inside": "allow",
-      "workspace_outside": "allow",
-      "unresolved": "allow"
+      "workspace_outside": "ask",
+      "unresolved": "ask"
     },
     "filesystem_write": {
       "workspace_inside": "allow",

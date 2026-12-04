@@ -1,4 +1,5 @@
 import type { DocumentTab, WorkspaceTabEntry } from "../../../entities/editor/model/editorDocument";
+import { readWorkspaceViewCache } from "../../../shared/model/workspaceViewCache";
 
 type WebEntry = Extract<WorkspaceTabEntry, { kind: "web" }>;
 
@@ -31,6 +32,7 @@ export function createWebTab(projectId: string | null, group: string, entry: Web
     title: webTabTitle(entry.url, entry.title),
     favicon: address && entry.favicon && entry.favicon.length <= 8192 && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(entry.favicon)
       ? entry.favicon : undefined,
+    ...(entry.locked && { locked: true }),
     displayPath: entry.url, projectId,
     languageId: "plaintext", content: "", savedContent: "", textContentAccessedAt: null,
     textContentLoaded: false, isDirty: false, isMissing: false, saveState: "idle", saveError: null,
@@ -46,12 +48,13 @@ export function snapshotWorkspaceTabs(
   for (const tab of tabs) {
     if (tab.projectId !== projectId) continue;
     if (isWebHomeTab(tab) && tab.id !== activeId) continue;
+    const lock = tab.locked ? { locked: true } : {};
     if (tab.kind === "web") {
-      entries.push({ kind: "web", id: webKey(tab), url: tab.displayPath, title: tab.title,
+      entries.push({ kind: "web", id: webKey(tab), url: tab.displayPath, title: tab.title, ...lock,
         ...(tab.favicon && { favicon: tab.favicon }), active: tab.id === activeId });
     } else {
       const path = filePath(tab);
-      if (path) entries.push({ kind: "file", path });
+      if (path) entries.push({ kind: "file", path, ...lock });
     }
   }
   return entries;
@@ -82,7 +85,10 @@ export function restoreWorkspaceTabEntries(
     } else {
       tab = byPath.get(entry.path);
     }
-    if (tab && !seen.has(tab.id)) { tabs.push(tab); seen.add(tab.id); }
+    if (tab && !seen.has(tab.id)) {
+      tabs.push(Boolean(tab.locked) === Boolean(entry.locked) ? tab : { ...tab, locked: Boolean(entry.locked) });
+      seen.add(tab.id);
+    }
   }
   for (const tab of [...files, ...liveWebTabs]) {
     if (!seen.has(tab.id)) tabs.push(tab);
@@ -92,7 +98,7 @@ export function restoreWorkspaceTabEntries(
 
 export function readOverviewTabs(group: string): WebEntry[] {
   try {
-    const entries = JSON.parse(window.localStorage.getItem(`tiance.overview-tabs.${group}`) || "[]");
+    const entries = JSON.parse(readWorkspaceViewCache(`tiance.overview-tabs.${group}`) || "[]");
     return Array.isArray(entries) ? entries.filter(e => e?.kind === "web" && typeof e.id === "string"
       && typeof e.url === "string" && typeof e.title === "string") : [];
   } catch { return []; }

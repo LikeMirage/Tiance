@@ -8,18 +8,65 @@ import { renderToStaticMarkup } from "react-dom/server";
 const vite = await createServer({ appType: "custom", logLevel: "silent",
   root: fileURLToPath(new URL("../", import.meta.url)), server: { middlewareMode: true } });
 const { buildChatDisplayMessages, createChatDisplayProjector } = await vite.ssrLoadModule("/src/features/ai-panel/model/chatDisplayMessages.ts");
-const { mapConversationMessages } = await vite.ssrLoadModule("/src/features/ai-panel/model/chatMessage.ts");
+const { mapConversationMessages, readToolProcessItemFromMessage, upsertPreparingToolProcessDeltaInTimeline } = await vite.ssrLoadModule("/src/features/ai-panel/model/chatMessage.ts");
+const { toolCallSummary } = await vite.ssrLoadModule("/src/features/ai-panel/model/toolCallSummary.ts");
+const { ToolProcessBlock } = await vite.ssrLoadModule("/src/features/ai-panel/ui/ChatToolProcessBlock.tsx");
 const { resolveProcessElapsedSeconds } = await vite.ssrLoadModule("/src/features/ai-panel/model/chatAssistantProcessTime.ts");
 const { ChatMessageItem } = await vite.ssrLoadModule("/src/features/ai-panel/ui/ChatMessageItem.tsx");
 await vite.ssrLoadModule("/src/features/markdown-preview/ui/MarkdownPreview.tsx");
 const { formatChatMessageTimestamp } = await vite.ssrLoadModule("/src/features/ai-panel/model/chatMessageTimestamp.ts");
-const { ChatProcessFoldProvider, buildChatProcessFoldIdentities, createChatProcessFoldStore } = await vite.ssrLoadModule("/src/features/ai-panel/model/chatProcessFoldState.tsx");
+const { ChatProcessFoldProvider, ChatProcessFoldScope, buildChatProcessFoldIdentities, createChatProcessFoldStore } = await vite.ssrLoadModule("/src/features/ai-panel/model/chatProcessFoldState.tsx");
 after(() => vite.close());
 
 const message = (id, role, extra = {}) => ({ id, role, content: "", thinkingContent: "", status: "done",
   usage: null, isThinkingExpanded: false, thinkingStartedAt: null, thinkingFinishedAt: null,
   processItems: [], toolCalls: [], createdAt: 1000, updatedAt: 2000, ...extra });
 const thinking = (id, extra = {}) => ({ id, type: "thinking", content: "分析", status: "done", startedAt: 1000, finishedAt: 2000, ...extra });
+
+test("工具标题在说明字符串结束时切换，长脚本和并行调用独立", () => {
+  let timeline = [];
+  function append(id, name, fragment) {
+    timeline = upsertPreparingToolProcessDeltaInTimeline(timeline, { call_id: id, name, arguments: fragment });
+    return timeline.find(entry => entry.tool.callId === id).tool;
+  }
+  function render() {
+    return renderToStaticMarkup(createElement(ChatProcessFoldProvider, { sessionKey: "s" },
+      createElement(ChatProcessFoldScope, { turnId: "turn" },
+        createElement(ToolProcessBlock, { entries: timeline, clockTick: 0, isExpanded: true }))));
+  }
+  const name = "run_python_script";
+  append("direct", name, '{"call_summary":"核对\\');
+  assert.match(render(), />run_python_script<\/span>/);
+  append("wrapped", "execute_dynamic_tool", '{"arguments":{"call_summary":"统计');
+  assert.equal(toolCallSummary(append("direct", name, '"报价\\"表"')), '核对"报价"表');
+  assert.equal(toolCallSummary(append("wrapped", "execute_dynamic_tool", '工单"')), "统计工单");
+  assert.match(render(), />统计工单<\/span>/);
+  assert.match(render(), />核对&quot;报价&quot;表<\/span>/);
+  const final = append("direct", name, ',"script_text":"' + "x".repeat(100000) + '"}');
+  assert.equal(toolCallSummary(final), '核对"报价"表');
+  const late = '{"script_text":' + JSON.stringify('{"call_summary":"示例"}'.repeat(500)) + ',"call_summary":"\\u6838对"';
+  for (let i = 0; i < late.length; i += 73) {
+    const card = append("late", name, late.slice(i, i + 73));
+    assert.equal(toolCallSummary(card), i + 73 >= late.length ? "核对" : "");
+  }
+});
+
+test("历史卡片仅读取本次或目标工具的说明，空值和旧记录保留工具名", () => {
+  function restored(args) {
+    return readToolProcessItemFromMessage(message("t", "tool", {
+      content: JSON.stringify({ tool: "read_file", arguments: args, ok: true }),
+    }));
+  }
+  const fake = { call_summary: "文件内容中的字段" };
+  for (const args of [{}, { call_summary: "  " }, { content: JSON.stringify(fake) },
+    { config: fake }, { rows: [fake] }, { arguments: { body: fake } }]) {
+    const card = restored(args);
+    assert.equal(toolCallSummary(card), "");
+    assert.equal(card.name, "read_file");
+  }
+  const title = "完整标题".repeat(1000);
+  assert.equal(toolCallSummary(restored({ tool_name: "read_file", arguments: { call_summary: title } })), title);
+});
 
 const renderAssistant = (assistant, isSessionStreaming = false) => renderToStaticMarkup(
   createElement(ChatProcessFoldProvider, { sessionKey: "assistant-actions" }, createElement(ChatMessageItem, {

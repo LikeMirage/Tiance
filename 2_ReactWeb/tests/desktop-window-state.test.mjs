@@ -54,6 +54,7 @@ async function mount(t) {
   const bounds = { x: 50, y: 30, width: 1100, height: 800 };
   const api = {
     get_window_state: async () => ({ ...state }),
+    toggle_window_always_on_top: async () => { state.alwaysOnTop = !state.alwaysOnTop; },
     get_window_bounds: async () => ({ ...bounds }),
     get_shell_capabilities: async () => ({ nativeWindowDragSupported: true,
       nativeWindowResizeMode: "none", nativeWindowResizeSupported: false, platform: "win32" }),
@@ -85,6 +86,7 @@ async function mount(t) {
   });
   return {
     api, state, window, unmount,
+    pin: () => renderer.root.findByProps({ className: "window-titlebar__button window-titlebar__button--pin" }),
     control: () => renderer.root.findByProps({ className: "window-titlebar__button window-titlebar__button--maximize" }),
     handles: () => renderer.root.findAll(node => node.type === "div"
       && node.props.className?.startsWith("window-resize-handle ")).map(node => node.props.className),
@@ -103,6 +105,20 @@ function assertRestored(context) {
     assert.ok(context.handles().includes(`window-resize-handle window-resize-handle--${edge}`));
   }
 }
+
+test("置顶和取消置顶同步按钮；拖动还原后仍保持置顶", async t => {
+  const context = await mount(t);
+  assert.equal(context.pin().props["aria-pressed"], false);
+  await act(async () => { context.pin().props.onClick(); await turn(); });
+  assert.equal(context.pin().props["aria-pressed"], true);
+  assert.equal(context.pin().props.title, "common.windowControls.unpin");
+  await act(async () => { context.drag(); await turn(); });
+  assertRestored(context);
+  assert.equal(context.pin().props["aria-pressed"], true);
+  await act(async () => { context.pin().props.onClick(); await turn(); });
+  assert.equal(context.pin().props["aria-pressed"], false);
+  assert.equal(context.pin().props.title, "common.windowControls.pin");
+});
 
 test("原生拖动还原同步按钮和八个缩放边缘，不依赖失焦再聚焦", async t => {
   const context = await mount(t);

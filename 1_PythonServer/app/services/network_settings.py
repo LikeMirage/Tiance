@@ -33,8 +33,7 @@ class NetworkSettingsService:
         return saved
 
     def save_external_access(self, enabled: bool) -> ExternalAccessStatus:
-        current = self.get_settings()
-        self.save_settings(replace(current, external_access_enabled=enabled))
+        self._repository.save_settings(replace(DEFAULT_NETWORK_SETTINGS, external_access_enabled=enabled), access_only=True)
         return self.get_external_access_status()
 
     def get_external_access_status(self) -> ExternalAccessStatus:

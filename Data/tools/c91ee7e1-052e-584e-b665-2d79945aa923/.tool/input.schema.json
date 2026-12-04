@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "解析一个工作区内的文档。默认输出到工作区根目录下与源文件同名的文件夹；文件夹已存在时默认失败，overwrite=true 时会先备份旧文件夹再重新生成。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「提取扫描件中的表格」。",
+      "permission_type": "none"
+    },
     "file_path": {
       "permission_type": "filesystem_read",
       "description": "要解析的源文件路径。相对路径按工作区根目录解析；默认要求源文件在工作区内。",

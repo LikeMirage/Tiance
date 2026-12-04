@@ -100,7 +100,8 @@
         "properties": {
           "action": {},
           "gui_session_id": {},
-          "activation_timeout_ms": {}
+          "activation_timeout_ms": {},
+          "call_summary": {}
         },
         "additionalProperties": false
       }
@@ -127,7 +128,8 @@
           "gui_session_id": {},
           "frame_id": {},
           "view_id": {},
-          "overlay": {}
+          "overlay": {},
+          "call_summary": {}
         },
         "additionalProperties": false
       }
@@ -222,8 +224,13 @@
       }
     }
   ],
-  "description": "先等待 gui_runtime start 锁定成功；list_windows 列出窗口，start 建立截图会话，后续动作使用实际返回的会话与最新 Frame/View。用户中断或解锁后须重新建立会话。完整流程及异常处理见“操作流程与注意事项”。",
+  "description": "先等待 gui_runtime start 锁定成功；list_windows 列出窗口，start 建立截图会话，后续动作使用实际返回的会话与最新 Frame/View。用户中断或解锁后须重新建立会话。完整流程及异常处理见“操作流程与注意事项”。 按截图点按钮前，必须先用 gui_inspect zoom 放大目标所在格，直到可点击区域覆盖所选小格约一半或更多。选按钮内部的格，在最新视图直接填格内比例 x/y（左下为原点），无需估算屏幕像素。常规按钮通常放大一次即可；小图标或相邻按钮再放大一格。预览十字须落在按钮内部，靠边就重新定位。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「放大右上角，确认导出按钮的位置」。",
+      "permission_type": "none"
+    },
     "activation_timeout_ms": {
       "type": "integer",
       "minimum": 100,
@@ -304,7 +311,7 @@
     "view_id": {
       "type": "string",
       "minLength": 1,
-      "description": "当前frame_id中已实际返回的View ID。新Frame最初只有root；旧Frame的放大View不会继承，须先从新Frame的root重新zoom。",
+      "description": "当前frame_id中已实际返回的View ID。可直接在放大图的网格内操作。使用所返回的新frame_id和view_id；用view选root可查看整窗。",
       "permission_type": "none"
     },
     "cell_id": {

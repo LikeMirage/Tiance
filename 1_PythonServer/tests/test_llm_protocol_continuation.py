@@ -206,6 +206,26 @@ def test_anthropic_stream_requires_message_stop_and_preserves_signed_blocks():
     assert malformed_tool[-1].error_code == "upstream_stream_protocol_error"
 
 
+def test_anthropic_stream_forwards_tool_argument_fragments_before_completion():
+    fragments = ['{"call_summary":"读取报价表"', ',"file_path":"quote.csv"}']
+    payloads = [
+        {"type": "content_block_start", "index": 1, "content_block": {
+            "type": "tool_use", "id": "call-1", "name": "read_file", "input": {},
+        }},
+        *[{"type": "content_block_delta", "index": 1, "delta": {
+            "type": "input_json_delta", "partial_json": fragment,
+        }} for fragment in fragments],
+        {"type": "content_block_stop", "index": 1},
+        {"type": "message_stop"},
+    ]
+    events = asyncio.run(_collect_anthropic(payloads, _request("anthropic", "claude-test")))
+    calls = [event for event in events if event.tool_call]
+    assert [event.kind for event in calls] == [ChatStreamEventKind.TOOL_CALL_DELTA] * 3 + [ChatStreamEventKind.TOOL_CALL]
+    assert [event.tool_call.arguments for event in calls[:-1]] == ["", *fragments]
+    assert {(event.tool_call.call_id, event.tool_call.name) for event in calls} == {("call-1", "read_file")}
+    assert json.loads(calls[-1].tool_call.arguments) == json.loads("".join(fragments))
+
+
 def test_anthropic_complete_preserves_signed_content_and_rejects_empty_shape():
     request = _request("anthropic", "claude-test")
     provider = _provider(ProviderProtocolFamily.ANTHROPIC_MESSAGES, request.provider_id)

@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "使用内置 ripgrep 搜索工作区文件内容。默认遵守 ignore 文件，跳过隐藏文件、二进制文件、.git、node_modules、缓存和构建目录。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查找读取报价表的位置」。",
+      "permission_type": "none"
+    },
     "query": {
       "permission_type": "none",
       "description": "要搜索的文本或正则表达式。",

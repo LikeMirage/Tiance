@@ -39,6 +39,7 @@ export type FileWorkspaceTreeProps = {
   onDeleteNode: (nodeId: string) => Promise<void> | void;
   onNodeRenamed?: (previousNode: FileWorkspaceBrowserNode, renamedNode: FileWorkspaceBrowserNode) => void;
   onOpenFile?: (node: FileWorkspaceBrowserNode) => void;
+  onShowNodeActions?: (node: FileWorkspaceBrowserNode) => void;
   onCopyNodesToSystemClipboard?: (nodes: FileWorkspaceBrowserNode[]) => Promise<string[] | null>;
   onPasteFromSystemClipboard?: (
     clipboard: FileWorkspaceClipboardState,
@@ -63,6 +64,7 @@ export function FileWorkspaceTree({
   onDeleteNode,
   onNodeRenamed,
   onOpenFile,
+  onShowNodeActions,
   onCopyNodesToSystemClipboard,
   onPasteFromSystemClipboard,
   onReferenceNode,
@@ -104,6 +106,7 @@ export function FileWorkspaceTree({
     }
     event.preventDefault();
     browser.selectRoot();
+    if (onShowNodeActions) return;
     setContextMenu({ mode: "root", x: event.clientX, y: event.clientY });
   };
 
@@ -354,6 +357,7 @@ export function FileWorkspaceTree({
               onCreateFolder={onCreateFolder}
               onNodeRenamed={onNodeRenamed}
               onOpenFile={onOpenFile}
+              onShowNodeActions={onShowNodeActions}
               onCopyNodesToSystemClipboard={onCopyNodesToSystemClipboard}
               onPasteFromSystemClipboard={onPasteFromSystemClipboard}
               onReferenceNode={onReferenceNode}

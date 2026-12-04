@@ -14,7 +14,7 @@
     "output": "stdout_json"
   },
   "loading": {
-    "dynamic": false
+    "dynamic": true
   },
   "name": "deepseek_official_web_search",
   "registration_name": "DeepSeek 官方网络搜索",

@@ -102,15 +102,18 @@ export function useDocumentTabFileSync({
     tabId: EditorTabId,
     runtime: DocumentFileSourceRuntime,
     filePath: string,
+    inFlight: "keep" | "replace" = "replace",
   ) => {
     const normalizedFilePath = normalizeWorkspacePath(filePath);
     if (!normalizedFilePath) return;
     const currentTab = tabsRef.current.find((tab) => tab.id === tabId);
     if (currentTab && currentTab.kind !== "text") return;
 
+    const currentRead = readControllersRef.current.get(tabId);
+    if (inFlight === "keep" && currentRead && fileLoadRequestIdsRef.current.has(tabId)) return;
     const requestId = (fileLoadRequestIdsRef.current.get(tabId) ?? 0) + 1;
     fileLoadRequestIdsRef.current.set(tabId, requestId);
-    readControllersRef.current.get(tabId)?.abort();
+    currentRead?.abort();
     const controller = new AbortController();
     readControllersRef.current.set(tabId, controller);
     if (!currentTab?.textContentLoaded) {

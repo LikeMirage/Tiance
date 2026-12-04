@@ -21,7 +21,7 @@ import type { useDocumentTabs } from "../../../features/document-tabs/model/useD
 import { uploadConversationImageAttachment } from "../../../services/project/uploadConversationImageAttachment";
 
 type UseWorkspaceEditorReferencesOptions = {
-  documentTabs: ReturnType<typeof useDocumentTabs>;
+  documentTabs?: Pick<ReturnType<typeof useDocumentTabs>, "activeTab">;
   projectId: string | null;
   sessionId: string | null;
 };
@@ -119,7 +119,7 @@ export function useWorkspaceEditorReferences({
   }, []);
 
   const isCurrentDocumentSource = useCallback((startedProjectId: string, sourceFilePath: string) => {
-    const activeTab = documentTabsRef.current.activeTab;
+    const activeTab = documentTabsRef.current?.activeTab;
     if (projectIdRef.current !== startedProjectId || activeTab?.projectId !== startedProjectId) {
       return false;
     }

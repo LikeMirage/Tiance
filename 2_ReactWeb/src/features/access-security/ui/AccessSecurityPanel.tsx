@@ -3,11 +3,14 @@ import { useEffect, useState } from "react";
 import {
   getGatewaySecurityStatus,
   removeGatewayPassword,
+  saveGatewaySecuritySettings,
   revokeGatewaySessions,
   updateGatewayPassword,
   type GatewaySecurityStatus,
 } from "../../../services/security/gatewaySecurity";
 import { useI18n } from "../../../shared/i18n";
+import { ConfirmModal } from "../../../shared/ui/confirm-modal/ConfirmModal";
+import { AccessSwitchControl } from "../../access-management/ui/AccessSwitchControl";
 import "./access-security-panel.css";
 
 export function AccessSecurityPanel({ onReady }: { onReady?: () => void }) {
@@ -19,6 +22,7 @@ export function AccessSecurityPanel({ onReady }: { onReady?: () => void }) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState<"password" | "sessions" | null>(null);
 
   useEffect(() => onReady?.(), [onReady]);
   useEffect(() => { void refresh(); }, []);
@@ -72,6 +76,17 @@ export function AccessSecurityPanel({ onReady }: { onReady?: () => void }) {
     finally { setBusy(false); }
   }
 
+  async function toggleLocalBypass() {
+    if (!status?.can_manage_security || busy) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      setStatus(await saveGatewaySecuritySettings({ localBypassEnabled: !status.local_bypass_enabled }));
+    } catch (saveError) { setError(toMessage(saveError, t("accessSecurity.operationFailed"))); }
+    finally { setBusy(false); }
+  }
+
   return (
     <div className="access-security">
       <div className="access-security__content">
@@ -90,7 +105,8 @@ export function AccessSecurityPanel({ onReady }: { onReady?: () => void }) {
         {error ? <p className="access-security__feedback access-security__error" role="alert">{error}</p> : null}
         {message ? <p className="access-security__feedback access-security__message" role="status">{message}</p> : null}
 
-        <section className="access-security__section">
+        {status && !status.can_manage_security ? <p>{t("accessSecurity.desktopOnly")}</p> : null}
+        {status?.can_manage_security && <section className="access-security__section">
           <div className="access-security__section-head">
             <h3>{status?.password_configured ? t("accessSecurity.updatePassword") : t("accessSecurity.setPassword")}</h3>
             <p>{t("accessSecurity.passwordDescription")}</p>
@@ -115,20 +131,42 @@ export function AccessSecurityPanel({ onReady }: { onReady?: () => void }) {
             <p className="access-security__hint">{t("accessSecurity.passwordRule")}</p>
             <div className="access-security__actions">
               <button className="access-security__primary" type="submit" disabled={busy || newPassword.length < 8}>{t("accessSecurity.savePassword")}</button>
-              {status?.password_configured ? <button type="button" className="access-security__danger" disabled={busy || !currentPassword} onClick={() => void removePassword()}>{t("accessSecurity.removePassword")}</button> : null}
+              {status?.password_configured ? <button type="button" className="access-security__danger" disabled={busy || !currentPassword} onClick={() => setConfirmation("password")}>{t("accessSecurity.removePassword")}</button> : null}
             </div>
           </form>
-        </section>
+        </section>}
 
-        {status?.password_configured ? (
+        {status && <section className="access-security__section access-security__sessions">
+          <div className="access-security__section-head">
+            <h3>{t("accessSecurity.localBypass")}</h3>
+          </div>
+          <AccessSwitchControl
+            checked={status.local_bypass_enabled}
+            disabled={busy || !status.can_manage_security}
+            label={t("accessSecurity.localBypass")}
+            onChange={() => void toggleLocalBypass()}
+          />
+        </section>}
+
+        {status?.can_manage_security && status.password_configured ? (
           <section className="access-security__section access-security__sessions">
             <div className="access-security__section-head">
               <h3>{t("accessSecurity.sessions")}</h3>
               <p>{t("accessSecurity.sessionsDescription")}</p>
             </div>
-            <button type="button" disabled={busy} onClick={() => void revokeSessions()}>{t("accessSecurity.revokeSessions")}</button>
+            <button type="button" disabled={busy} onClick={() => setConfirmation("sessions")}>{t("accessSecurity.revokeSessions")}</button>
           </section>
         ) : null}
+        {confirmation && <ConfirmModal danger
+          title={t(confirmation === "password" ? "accessSecurity.removePassword" : "accessSecurity.revokeSessions")}
+          message={t(confirmation === "password" ? "accessSecurity.removeConfirm" : "accessSecurity.sessionsDescription")}
+          confirmLabel={t(confirmation === "password" ? "accessSecurity.removePassword" : "accessSecurity.revokeSessions")}
+          cancelLabel={t("common.actions.cancel")} onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            if (confirmation === "password") void removePassword();
+            else void revokeSessions();
+          }} />}
       </div>
     </div>
   );

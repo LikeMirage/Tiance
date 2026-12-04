@@ -27,7 +27,7 @@ import type {
 } from "../../../widgets/hover-sidebar/model/sidebarSections";
 import { WindowTitlebar } from "../../../widgets/window-titlebar/ui/WindowTitlebar";
 import { useProviderModelDiscovery } from "../../../features/provider-model-discovery/model/useProviderModelDiscovery";
-import { useProjectCatalog } from "../../../features/project-catalog/model/useProjectCatalog";
+import type { UseProjectCatalogResult } from "../../../features/project-catalog/model/useProjectCatalog";
 import type {
   ProjectFileDragData,
   ProjectFileReferenceRequest,
@@ -37,6 +37,7 @@ import type {
   WorkspaceLayoutPreferenceUpdate,
 } from "../../../entities/workspace/model/workspaceLayoutPreferences";
 import {
+  applyWorkspaceLayoutUpdate,
   normalizeWorkspaceLayoutPreferences,
   normalizeWorkspaceLayoutPreferenceUpdate,
 } from "../../../entities/workspace/model/workspaceLayoutPreferences";
@@ -73,12 +74,16 @@ import { WorkspaceUnsavedChangesModal } from "./WorkspaceUnsavedChangesModal";
 import { WorkspaceWindowCloseModal } from "./WorkspaceWindowCloseModal";
 
 type WorkspacePageProps = {
+  projectCatalog: UseProjectCatalogResult;
   initialLayoutPreferences: WorkspaceLayoutPreferences | null;
+  pendingLayout?: Promise<WorkspaceLayoutPreferences | null>;
   themeControl: AppThemeControl;
 };
 
 export function WorkspacePage({
+  projectCatalog,
   initialLayoutPreferences,
+  pendingLayout,
   themeControl,
 }: WorkspacePageProps) {
   const { t } = useI18n();
@@ -94,6 +99,18 @@ export function WorkspacePage({
   const [layoutPreferences, setLayoutPreferences] = useState(() =>
     normalizeWorkspaceLayoutPreferences(initialLayoutPreferences),
   );
+  const editsDuringLayoutLoad = useRef<WorkspaceLayoutPreferenceUpdate[] | null>(pendingLayout ? [] : null);
+  useEffect(() => {
+    if (!pendingLayout) return;
+    let active = true;
+    void pendingLayout.then(saved => {
+      if (!active) return;
+      const edits = editsDuringLayoutLoad.current ?? [];
+      editsDuringLayoutLoad.current = null;
+      if (saved) setLayoutPreferences(edits.reduce(applyWorkspaceLayoutUpdate, saved));
+    });
+    return () => { active = false; };
+  }, [pendingLayout]);
   const functionalModelSectionSelection = useFunctionalModelSectionSelection(true);
   const [activeSettingsSectionId, setActiveSettingsSectionId] =
     useState<WorkspaceSettingsSectionId>("software-update");
@@ -105,7 +122,6 @@ export function WorkspacePage({
     useState<ProjectFileReferenceRequest | null>(null);
   const initialCatalogsReadyLoggedRef = useRef(false);
   const initialWorkspaceSettledLoggedRef = useRef(false);
-  const projectCatalog = useProjectCatalog();
   const projectReferenceCatalog = useMemo(() => ({
     categories: projectCatalog.categories,
     projects: projectCatalog.items,
@@ -200,48 +216,8 @@ export function WorkspacePage({
       return;
     }
 
-    setLayoutPreferences((current) => {
-      const projectOverviewMaximizedProjectIds = {
-        ...current.projectOverviewMaximizedProjectIds,
-      };
-      const projectOverviewViews = {
-        ...current.projectOverviewViews,
-      };
-      const toolOverviewViews = {
-        ...current.toolOverviewViews,
-      };
-      const collectionOverviewViews = {
-        ...current.collectionOverviewViews,
-      };
-      if (normalizedUpdate.projectOverviewMaximized) {
-        const { categoryId, projectId } = normalizedUpdate.projectOverviewMaximized;
-        if (projectId) {
-          projectOverviewMaximizedProjectIds[categoryId] = projectId;
-        } else {
-          delete projectOverviewMaximizedProjectIds[categoryId];
-        }
-      }
-      if (normalizedUpdate.projectOverviewView) {
-        projectOverviewViews[normalizedUpdate.projectOverviewView.categoryId] =
-          normalizedUpdate.projectOverviewView.view;
-      }
-      if (normalizedUpdate.toolOverviewView) {
-        toolOverviewViews[normalizedUpdate.toolOverviewView.categoryId] =
-          normalizedUpdate.toolOverviewView.view;
-      }
-      if (normalizedUpdate.collectionOverviewView) {
-        collectionOverviewViews[normalizedUpdate.collectionOverviewView.categoryId] =
-          normalizedUpdate.collectionOverviewView.view;
-      }
-      return normalizeWorkspaceLayoutPreferences({
-        ...current,
-        ...normalizedUpdate,
-        projectOverviewMaximizedProjectIds,
-        projectOverviewViews,
-        toolOverviewViews,
-        collectionOverviewViews,
-      });
-    });
+    editsDuringLayoutLoad.current?.push(normalizedUpdate);
+    setLayoutPreferences((current) => applyWorkspaceLayoutUpdate(current, normalizedUpdate));
     layoutPreferenceSaveQueueRef.current = layoutPreferenceSaveQueueRef.current
       .catch(() => undefined)
       .then(async () => {
@@ -423,7 +399,6 @@ export function WorkspacePage({
           }
         } catch (error) {
           setWindowCloseError(error instanceof Error ? error.message : String(error));
-        } finally {
           setIsExiting(false);
           setIsWindowCloseActionPending(false);
         }
@@ -1158,6 +1133,7 @@ export function WorkspacePage({
       </section>
       <WorkspaceUnsavedChangesModal modal={isExiting ? null : unsavedChangesModal} />
       <WorkspaceWindowCloseModal
+        requestId={desktopCloseRequestRef.current?.requestId}
         error={windowCloseError}
         isExiting={isExiting}
         isBusy={isWindowCloseActionPending}

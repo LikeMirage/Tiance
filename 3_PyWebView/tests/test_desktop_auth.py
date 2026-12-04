@@ -34,7 +34,7 @@ def test_shell_rejects_stale_gateway_binary(monkeypatch):
     manager._process = Mock(poll=Mock(return_value=None))
     response = BytesIO(b'{"ok":true}')
     response.status = 200
-    monkeypatch.setattr("app.gateway_process.urlopen", lambda *args, **kwargs: response)
+    monkeypatch.setattr(manager._http, "open", lambda *args, **kwargs: response)
     with pytest.raises(RuntimeError, match="版本不一致"):
         manager._wait_until_ready()
 

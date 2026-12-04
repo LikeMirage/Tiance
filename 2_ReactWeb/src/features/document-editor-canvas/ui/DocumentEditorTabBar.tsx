@@ -1,6 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
-import { ChatsCircle, GlobeSimple, Notebook, Plus, SquaresFour, UserCircleGear, X } from "@phosphor-icons/react";
+import { ChatsCircle, GlobeSimple, LockSimple, Notebook, Plus, SquaresFour, UserCircleGear, X } from "@phosphor-icons/react";
 import { isProjectMemoryDashboardTab } from "../../document-tabs/model/documentTabUtils";
 
 import type { DocumentTab } from "../../../entities/editor/model/editorDocument";
@@ -108,7 +108,11 @@ export function DocumentEditorTabBar({
               : <WebTabIcon icon={tab.favicon} />)}
             <DocumentTabTitle tab={tab} />
             {tab.isDirty && <span>●</span>}
-            {isFixedDocumentTab(tab) ? null : (
+            {isFixedDocumentTab(tab) ? null : tab.locked ? (
+              <span className="doc-editor__tab-lock" title="标签页已锁定，右键可解锁" aria-label="已锁定">
+                <LockSimple size={12} />
+              </span>
+            ) : (
               <button
                 className="doc-editor__tab-close"
                 type="button"

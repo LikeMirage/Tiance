@@ -2,9 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「打开周报预览」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "ui_control",
-      "description": "按展示目的选择动作：open_file 打开整个文件（可预览 Word/Excel/PPT 等）；focus_file 切换到已打开标签；reveal_file 打开或复用标签并定位内容，只支持 PDF 页码和纯文本源码选区。DOCX、XLS/XLSX、PPTX、CSV/TSV、图片等预览不支持 reveal_file；需要展示它们时用 open_file，不带 target，且不能声称已选中指定内容。reveal_file 要求目标项目已在编辑器前台。 list_tabs 同时列出文件与网页。open_url 打开或选中相同网址的网页标签；focus_web 按列表返回的网页 ID 切换。后台项目只更新目标项目的标签状态，切回后显示。",
+      "description": "按展示目的选择动作：open_file 打开整个文件（可预览 Word/Excel/PPT 等）；focus_file 切换到已打开标签；reveal_file 打开或复用标签并定位内容，只支持 PDF 页码和纯文本源码选区。DOCX、XLS/XLSX、PPTX、CSV/TSV、图片等预览不支持 reveal_file；需要展示它们时用 open_file，不带 target，且不能声称已选中指定内容。reveal_file 要求目标项目已在编辑器前台。 list_tabs 同时列出文件与网页。open_url 打开或选中相同网址的网页标签；focus_web 按列表返回的网页 ID 切换。后台项目只更新目标项目的标签状态，切回后显示。 关闭时保留锁定标签，结果中 skipped_locked 逐项列出。",
       "enum": [
         "list_tabs",
         "open_file",
@@ -25,7 +30,7 @@
     },
     "paths": {
       "permission_type": "ui_control",
-      "description": "当前项目内的相对文件路径列表。close_clean_tabs 可选；不传时处理当前项目全部已打开标签。",
+      "description": "close_clean_tabs 要关闭的文件路径。paths 与 web_tab_ids 均省略时才处理所有标签。",
       "items": {
         "minLength": 1,
         "type": "string"
@@ -183,7 +188,18 @@
       "type": "string",
       "minLength": 1,
       "permission_type": "ui_control",
-      "description": "focus_web 使用 list_tabs 或 open_url 返回的网页标签 id。"
+      "description": "focus_web 选中的网页，或 close_others_clean 要保留的网页。使用 list_tabs 返回的网页标签 ID。"
+    },
+    "web_tab_ids": {
+      "permission_type": "ui_control",
+      "description": "close_clean_tabs 要关闭的网页标签 ID，取自 list_tabs。可与 paths 一起使用。",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "type": "array"
     }
   },
   "allOf": [
@@ -221,8 +237,7 @@
           "action": {
             "enum": [
               "open_file",
-              "focus_file",
-              "close_others_clean"
+              "focus_file"
             ]
           }
         },
@@ -256,6 +271,13 @@
         "not": {
           "required": [
             "path"
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "web_tab_ids"
           ]
         }
       }
@@ -356,6 +378,46 @@
               ]
             }
           ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "close_others_clean"
+          }
+        }
+      },
+      "then": {
+        "oneOf": [
+          {
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "required": [
+              "tab_id"
+            ]
+          }
+        ],
+        "not": {
+          "required": [
+            "paths"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "focus_web",
+              "close_others_clean"
+            ]
+          }
         }
       },
       "else": {

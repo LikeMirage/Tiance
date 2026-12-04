@@ -12,6 +12,7 @@ import type {
 } from "../../entities/file-workspace/model/fileWorkspace";
 import { getToolFolderWorkspaceKey } from "../../entities/tool/model/toolFolderFileMutation";
 import { isAbortError } from "../http/httpErrors";
+import { toolFolderAssetUrl } from "../editor/fileAssetUrls";
 import { fetchJson, fetchNoContent } from "../http/httpClient";
 import { revealInFileExplorer } from "../desktop/fileExplorer";
 
@@ -22,6 +23,7 @@ export function createToolFolderFileWorkspaceApi(
   folderId: string,
 ): FileWorkspaceApi {
   return {
+    assetUrl: (path) => toolFolderAssetUrl(toolsetId, folderId, path),
     copyEntry: (payload) => copyToolFolderFile(toolsetId, folderId, payload),
     createEntry: (payload) => createToolFolderFile(toolsetId, folderId, payload),
     deleteEntry: (path) => deleteToolFolderFile(toolsetId, folderId, path),
@@ -139,6 +141,7 @@ export function revealToolFolderFile(
       method: "POST",
       body: JSON.stringify(payload),
     },
+    { kind: "tool", category_id: toolsetId, project_id: folderId, path: payload.path },
   );
 }
 

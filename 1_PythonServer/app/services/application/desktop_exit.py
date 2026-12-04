@@ -13,6 +13,7 @@ from app.services.project.conversation_audit import get_conversation_audit_servi
 class DesktopExitCoordinator:
     def __init__(self) -> None:
         self._task: asyncio.Task[None] | None = None
+        self.stage = "tasks"
 
     def begin(self) -> int:
         pending = shutdown_tasks.begin_close()
@@ -27,8 +28,10 @@ class DesktopExitCoordinator:
         # No new producers can start after begin(). Cancel each owner once; its
         # cancellation handlers may still register the final audit writes.
         errors = []
-        for owner in (get_conversation_run_manager(), get_conversation_background_task_registry(),
-                      shutdown_tasks, get_conversation_audit_service()):
+        for stage, owner in (("conversations", get_conversation_run_manager()),
+                             ("background", get_conversation_background_task_registry()),
+                             ("commits", shutdown_tasks), ("audit", get_conversation_audit_service())):
+            self.stage = stage
             try:
                 await owner.close()
             except Exception as error:
@@ -49,10 +52,12 @@ class DesktopExitCoordinator:
             except Exception:
                 pass
         self._task = None
+        self.stage = "tasks"
         shutdown_tasks.resume()
 
     def start_lifecycle(self) -> None:
         self._task = None
+        self.stage = "tasks"
         shutdown_tasks.resume()
 
 

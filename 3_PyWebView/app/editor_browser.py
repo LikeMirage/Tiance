@@ -6,6 +6,7 @@ import json
 import logging
 import ntpath
 import os
+
 from contextlib import ExitStack
 from math import isfinite
 from pathlib import Path, PureWindowsPath
@@ -27,6 +28,8 @@ class EditorBrowser:
         self.profile = str(Path(storage).with_name(Path(storage).name + "-editor-pages"))
         self.pages = {}
         self.download_paths: set[Path] = set()
+        self.download_sequence = 0
+        self.download_events = []
         self.watching_host = False
         self.appearance = ("original",)
 
@@ -378,6 +381,8 @@ class EditorPage:
         self.publish()
 
     def _download_starting(self, _sender, event):
+        # The editor toolbar owns the download UI, including outside a workspace.
+        event.Handled = True
         operation = event.DownloadOperation
         self.download_error = ""
         if str(operation.Uri).partition("#")[0] in self.navigation_urls:

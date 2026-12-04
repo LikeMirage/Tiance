@@ -7,11 +7,17 @@
     "tab_id"
   ],
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「读取产品页的规格表」。",
+      "permission_type": "none"
+    },
     "action": {
       "type": "string",
-      "description": "概览只读短摘要；有目标用 observe 或 find_text。click_and_wait 点击一次后等待，与 wait_for 使用同样的条件。",
+      "description": "浏览器能力动作。overview 返回跨框架摘要；frames 枚举框架；observe/find_text 默认搜索可用框架；读写具体框架时使用返回的 frame_id。",
       "permission_type": "external_data_read",
       "enum": [
+        "frames",
         "observe",
         "read",
         "find_text",
@@ -22,30 +28,51 @@
         "click_and_wait",
         "fill",
         "fill_and_click",
-        "scroll"
+        "scroll",
+        "hover",
+        "press",
+        "set_checked",
+        "upload",
+        "download",
+        "downloads"
       ]
     },
     "tab_id": {
       "type": "string",
-      "description": "调用方项目中目标网页的标签 ID，取自 editor_tabs_manager。用户可以在其他标签或项目中工作。",
+      "description": "调用方项目中的网页标签 ID，取自 editor_tabs_manager。",
       "permission_type": "ui_control",
       "minLength": 1
     },
     "ref": {
       "type": "string",
-      "description": "observe 返回的目标引用；翻页可复用，引用失效后重新查找。",
+      "description": "observe 返回的控件引用。引用包含框架身份；导航或业务对象变化后必须重新观察。",
       "permission_type": "external_data_modify",
       "minLength": 1
     },
     "button_ref": {
       "type": "string",
-      "description": "fill_and_click 使用的提交按钮引用。",
+      "description": "fill_and_click 使用的按钮引用。",
       "permission_type": "external_data_modify",
       "minLength": 1
     },
+    "frame_id": {
+      "type": "string",
+      "description": "frames/overview/observe 返回的 CDP 框架 ID。省略时按动作默认范围搜索。",
+      "permission_type": "external_data_read",
+      "minLength": 1
+    },
+    "frame_scope": {
+      "type": "string",
+      "description": "top 只读主框架；all 搜索主框架和嵌套框架。",
+      "permission_type": "external_data_read",
+      "enum": [
+        "top",
+        "all"
+      ]
+    },
     "text": {
       "type": "string",
-      "description": "填写的文本；下拉框使用选项 value。",
+      "description": "填写到普通输入框、textarea、下拉框或 contenteditable 区域的文本；下拉框使用选项 value，富文本区域按纯文本替换。",
       "permission_type": "ui_control",
       "maxLength": 16000
     },
@@ -58,7 +85,7 @@
     },
     "offset": {
       "type": "integer",
-      "description": "正文或控件翻页起点。使用上次相应结果的 next_offset。",
+      "description": "正文、控件或选项分页起点。跨框架分页使用 next_offset_by_frame。",
       "permission_type": "ui_control",
       "minimum": 0
     },
@@ -70,7 +97,7 @@
     },
     "query": {
       "type": "string",
-      "description": "控件名、表格行名或正文关键词。url_changed 使用此前结果的 url_key 或完整短网址。",
+      "description": "控件名、表格行名或正文关键词。",
       "permission_type": "external_data_read",
       "minLength": 1,
       "maxLength": 512
@@ -87,12 +114,13 @@
         "select",
         "checkbox",
         "radio",
+        "file",
         "scroll_region"
       ]
     },
     "scope": {
       "type": "string",
-      "description": "main 优先活动模态框和唯一正文地标。overview 还能预览多个正文区域，其余情况读整页。page 含导航。read/find_text/overview 默认 main，observe/wait_for 默认 page。",
+      "description": "main 优先活动模态框和唯一正文地标；page 包含导航。",
       "permission_type": "external_data_read",
       "enum": [
         "main",
@@ -108,40 +136,205 @@
     },
     "condition": {
       "type": "string",
-      "description": "控件出现或消失按可见性判断，变灰的控件仍存在。url_changed 使用此前的 url_key 或完整短网址。",
+      "description": "等待条件。支持文本、控件、网址、输入值、属性、表格行数和 DOM 稳定。",
       "permission_type": "external_data_read",
       "enum": [
         "text_present",
         "control_present",
         "control_absent",
         "url_contains",
-        "url_changed"
+        "url_changed",
+        "value_equals",
+        "value_changed",
+        "attribute_equals",
+        "row_count_changed",
+        "dom_stable"
       ]
+    },
+    "expected_value": {
+      "type": "string",
+      "description": "value_equals 或 attribute_equals 的目标值。",
+      "permission_type": "external_data_read",
+      "maxLength": 2000
+    },
+    "baseline_value": {
+      "type": "string",
+      "description": "value_changed 的基准值。",
+      "permission_type": "external_data_read",
+      "maxLength": 2000
+    },
+    "attribute": {
+      "type": "string",
+      "description": "attribute_equals 检查的属性名。",
+      "permission_type": "external_data_read",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "baseline_count": {
+      "type": "integer",
+      "description": "row_count_changed 的基准行数。",
+      "permission_type": "external_data_read",
+      "minimum": 0
+    },
+    "stable_ms": {
+      "type": "integer",
+      "description": "dom_stable 要求 DOM 连续稳定的毫秒数，默认 500。",
+      "permission_type": "external_data_read",
+      "minimum": 100,
+      "maximum": 10000
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "description": "等待或动作的超时，毫秒。",
+      "permission_type": "none",
+      "minimum": 250,
+      "maximum": 120000
+    },
+    "poll_interval_ms": {
+      "type": "integer",
+      "description": "等待条件的轮询间隔，毫秒。",
+      "permission_type": "none",
+      "minimum": 50,
+      "maximum": 1000
+    },
+    "key": {
+      "type": "string",
+      "description": "press 支持 Enter、Tab、Escape/Esc、F1-F24、方向键、Home/End、PageUp/PageDown、Backspace、Delete、Space 或单个字符。",
+      "permission_type": "ui_control",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "modifiers": {
+      "type": "array",
+      "description": "press 的组合键修饰符。",
+      "items": {
+        "type": "string",
+        "enum": [
+          "alt",
+          "ctrl",
+          "meta",
+          "shift"
+        ]
+      },
+      "uniqueItems": true,
+      "maxItems": 4,
+      "permission_type": "ui_control"
+    },
+    "checked": {
+      "type": "boolean",
+      "description": "set_checked 设置复选框或单选框的目标状态。",
+      "permission_type": "ui_control"
+    },
+    "file_paths": {
+      "type": "array",
+      "description": "upload 的本机文件绝对路径。只接受现有文件；每次最多 20 个文件，单个文件最大 500 MB。",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "minItems": 1,
+      "maxItems": 20,
+      "permission_type": "filesystem_read"
     },
     "region_ref": {
       "type": "string",
       "minLength": 1,
       "description": "内部滚动区引用。省略时滚动整页。",
       "permission_type": "ui_control"
+    },
+    "expected_name": {
+      "type": "string",
+      "description": "可选下载文件名筛选条件；省略时返回浏览器下载记录中新增的所有候选项。",
+      "permission_type": "external_data_read",
+      "maxLength": 240
+    },
+    "check_ref": {
+      "type": "string",
+      "description": "click_and_wait 等待值/属性/行数变化时使用的目标控件引用；可以与点击目标不同。",
+      "permission_type": "external_data_read",
+      "minLength": 1
+    },
+    "hover_ref": {
+      "type": "string",
+      "description": "hover 使用的目标控件引用；只触发悬停，不提交业务数据。",
+      "permission_type": "ui_control",
+      "minLength": 1
     }
   },
   "allOf": [
     {
-      "if": { "properties": { "action": { "const": "overview" } } },
+      "if": {
+        "properties": {
+          "action": {
+            "const": "overview"
+          }
+        }
+      },
       "then": {
-        "not": { "anyOf": [
-          { "required": ["offset"] }, { "required": ["limit"] },
-          { "required": ["query"] }, { "required": ["kind"] }
-        ] }
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "offset"
+              ]
+            },
+            {
+              "required": [
+                "limit"
+              ]
+            },
+            {
+              "required": [
+                "query"
+              ]
+            },
+            {
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        }
       }
     },
     {
-      "if": { "properties": { "action": { "enum": ["observe", "choices"] } } },
-      "then": { "properties": { "limit": { "maximum": 40 } } }
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "observe",
+              "choices"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "limit": {
+            "maximum": 40
+          }
+        }
+      }
     },
     {
-      "if": { "properties": { "action": { "const": "find_text" } } },
-      "then": { "properties": { "limit": { "maximum": 8 } } }
+      "if": {
+        "properties": {
+          "action": {
+            "const": "find_text"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "limit": {
+            "maximum": 8
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
     },
     {
       "if": {
@@ -200,7 +393,13 @@
         "required": [
           "pixels"
         ],
-        "properties": { "pixels": { "not": { "const": 0 } } }
+        "properties": {
+          "pixels": {
+            "not": {
+              "const": 0
+            }
+          }
+        }
       }
     },
     {
@@ -228,8 +427,7 @@
       "then": {
         "required": [
           "ref",
-          "condition",
-          "query"
+          "condition"
         ]
       }
     },
@@ -243,8 +441,7 @@
       },
       "then": {
         "required": [
-          "condition",
-          "query"
+          "condition"
         ]
       }
     },
@@ -252,13 +449,190 @@
       "if": {
         "properties": {
           "action": {
-            "const": "find_text"
+            "const": "hover"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "hover_ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "press"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref",
+          "key"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "set_checked"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref",
+          "checked"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "upload"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref",
+          "file_paths"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "condition": {
+            "enum": [
+              "text_present",
+              "control_present",
+              "control_absent",
+              "url_contains",
+              "url_changed"
+            ]
           }
         }
       },
       "then": {
         "required": [
           "query"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "condition": {
+            "enum": [
+              "value_equals",
+              "value_changed",
+              "attribute_equals",
+              "row_count_changed"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "condition": {
+            "const": "value_equals"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "expected_value"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "condition": {
+            "const": "value_changed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "baseline_value"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "condition": {
+            "const": "attribute_equals"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "attribute",
+          "expected_value"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "condition": {
+            "const": "row_count_changed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "baseline_count"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "download"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "click_and_wait"
+          },
+          "condition": {
+            "enum": [
+              "value_equals",
+              "value_changed",
+              "attribute_equals",
+              "row_count_changed"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "check_ref"
         ]
       }
     }

@@ -217,12 +217,25 @@ WorkspaceDashboardName = Literal[
 ]
 
 
-class WorkspaceFileTab(BaseModel):
+class WorkspaceTab(BaseModel):
+    locked: bool = False
+
+    @model_serializer(mode="wrap")
+    def serialize_tab(self, handler):
+        entry = handler(self)
+        if not self.locked:
+            entry.pop("locked", None)
+        if entry.get("favicon") is None:
+            entry.pop("favicon", None)
+        return entry
+
+
+class WorkspaceFileTab(WorkspaceTab):
     kind: Literal["file"]
     path: str
 
 
-class WorkspaceWebTab(BaseModel):
+class WorkspaceWebTab(WorkspaceTab):
     kind: Literal["web"]
     id: UUID
     url: str
@@ -230,13 +243,6 @@ class WorkspaceWebTab(BaseModel):
     favicon: str | None = Field(default=None, max_length=8192,
                                 pattern=r"^data:image/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$")
     active: bool = False
-
-    @model_serializer(mode="wrap")
-    def serialize_tab(self, handler):
-        entry = handler(self)
-        if self.favicon is None:
-            entry.pop("favicon", None)
-        return entry
 
     @field_validator("url")
     @classmethod
@@ -300,12 +306,16 @@ class ProjectWorkspaceTabsActionRequest(BaseModel):
     paths: list[str] | None = None
     url: str | None = None
     tab_id: UUID | None = None
+    web_tab_ids: list[UUID] | None = Field(default=None, min_length=1)
 
 
 class ProjectWorkspaceTabsActionResponse(ProjectWorkspaceStateResponse):
     """工作区标签操作结果。"""
 
     action: str
+    closed_tabs: list[WorkspaceFileTab | WorkspaceWebTab] = Field(default_factory=list)
+    skipped_locked: list[WorkspaceFileTab | WorkspaceWebTab] = Field(default_factory=list)
+    skipped_pinned: list[WorkspaceFileTab | WorkspaceWebTab] = Field(default_factory=list)
     closed_file_paths: list[str] = Field(default_factory=list)
     missing_file_paths: list[str] = Field(default_factory=list)
 

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { registerExplorerFileOpener } from "../../../services/desktop/browserFileExplorer";
 
 import type { ToolFolder, Toolset } from "../../../entities/tool/model/toolset";
 import type {
@@ -215,6 +216,9 @@ export const WorkspaceToolCanvasPanel = memo(function WorkspaceToolCanvasPanel({
     onLayoutPreferenceChange,
     projectId,
   });
+  useEffect(() => {
+    if (isActive) return registerExplorerFileOpener(handleOpenDownloadedFile);
+  }, [isActive, handleOpenDownloadedFile]);
   const handleOpenConversationDataFile = useCallback((
     sessionId: string,
     fileName: Parameters<typeof openConversationDataFile>[1],
@@ -301,6 +305,7 @@ export const WorkspaceToolCanvasPanel = memo(function WorkspaceToolCanvasPanel({
 
   const assistantPanel = useMemo(() => (
     <ChatPanel
+      serveMobileDesktopBridge
       projectFilesVisible={expandedToolFolder?.project_id === projectId}
       projectReferenceCatalog={projectReferenceCatalog}
       activeConversationDataFile={activeConversationDataFile}
@@ -577,8 +582,9 @@ export const WorkspaceToolCanvasPanel = memo(function WorkspaceToolCanvasPanel({
       tabs={expandedToolFolder ? visibleProjectTabs : visibleProjectTabs.filter(isOverviewEditorTab)}
       toolEntryCandidates={toolEntryFilePaths}
       onCloseTab={documentTabs.closeTab}
+      onToggleTabLock={documentTabs.toggleTabLock}
       onCloseOtherTabs={id => documentTabs.closeOtherTabs(id, !expandedToolFolder && projectId !== null)}
-      onCloseAllTabs={() => documentTabs.closeAllTabs({ preservePinned: true, webOnly: !expandedToolFolder && projectId !== null })}
+      onCloseAllTabs={() => documentTabs.closeAllTabs({ webOnly: !expandedToolFolder && projectId !== null })}
       onMarkDirty={documentTabs.markTabDirty}
       onMarkMissing={documentTabs.markTabMissing}
       onOverwriteExternalChange={documentTabs.overwriteExternalChange}

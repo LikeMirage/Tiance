@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tiance-desktop-shell"
-version = "0.3.53"
+version = "0.3.54"
 description = "Standalone pywebview desktop shell for Tiance."
 requires-python = ">=3.11"
 dependencies = [
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "gateway"]
 
 [tool.setuptools.package-data]
 app = ["native/Tiance.WebViewCheck.exe"]

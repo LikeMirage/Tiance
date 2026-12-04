@@ -30,6 +30,13 @@ export function useSidePanelLayout({
   const onWidthCommitRef = useRef(onWidthCommit);
 
   useEffect(() => {
+    if (resizeStateRef.current) return;
+    const width = clampSidePanelWidth(initialWidth, window.innerWidth);
+    widthRef.current = width;
+    setSidePanelWidth(width);
+  }, [initialWidth]);
+
+  useEffect(() => {
     onWidthCommitRef.current = onWidthCommit;
   }, [onWidthCommit]);
 

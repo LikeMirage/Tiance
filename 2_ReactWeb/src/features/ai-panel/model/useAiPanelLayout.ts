@@ -23,6 +23,7 @@ export function useAiPanelLayout({
 }: UseAiPanelLayoutOptions = {}) {
   const [width, setWidth] = useState(() => clampAiPanelWidth(initialWidth, window.innerWidth));
   const [isResizing, setIsResizing] = useState(false);
+  const dragging = useRef(false);
   const startXRef = useRef(0);
   const startWidthRef = useRef(DEFAULT_WIDTH);
   const widthRef = useRef(width);
@@ -36,6 +37,7 @@ export function useAiPanelLayout({
   }, [onWidthCommit]);
 
   useEffect(() => {
+    if (dragging.current) return;
     preferredWidthRef.current = initialWidth;
     const nextWidth = clampAiPanelWidth(initialWidth, window.innerWidth, containerWidthRef.current);
     widthRef.current = nextWidth;
@@ -70,6 +72,7 @@ export function useAiPanelLayout({
   const handleResizeStart = useCallback((e: React.PointerEvent) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    dragging.current = true;
     setIsResizing(true);
     document.body.classList.add(RESIZING_BODY_CLASS);
     startXRef.current = e.clientX;
@@ -88,6 +91,7 @@ export function useAiPanelLayout({
     };
 
     const stopResize = () => {
+      dragging.current = false;
       document.body.classList.remove(RESIZING_BODY_CLASS);
       setIsResizing(false);
       onWidthCommitRef.current?.(widthRef.current);

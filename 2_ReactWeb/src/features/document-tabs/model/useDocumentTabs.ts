@@ -1,4 +1,6 @@
 import { documentDisplayPath } from "../../../entities/editor/model/documentFilePath";
+import { createUuid } from "../../../shared/model/createUuid";
+import { writeWorkspaceViewCache } from "../../../shared/model/workspaceViewCache";
 import { editorBrowser, watchBackgroundWebLocations } from "../../../shared/desktop/editorBrowser";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -23,6 +25,7 @@ import {
   getTabFilePath,
   getTabSourceKey,
   isPinnedDocumentTab,
+  tabCloseBlockReason,
   isProjectConversationOverviewTab,
   isToolDashboardTabForSource,
   isWorkspacePathAffected,
@@ -148,7 +151,7 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     if (projectId !== null || tabs !== tabsRef.current) return;
     try {
       const entries = snapshotWorkspaceTabs(tabs, activeTabId, null, () => null);
-      window.localStorage.setItem(`tiance.overview-tabs.${group}`, JSON.stringify(entries));
+      writeWorkspaceViewCache(`tiance.overview-tabs.${group}`, JSON.stringify(entries));
     } catch { /* Storage may be unavailable in a private browser. */ }
   }, [projectId, tabs, activeTabId, group]);
 
@@ -272,7 +275,7 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
       tabsRef.current = nextTabs;
       setTabs(nextTabs);
       if (existing.kind === "text" && existing.saveState !== "saving") {
-        void refreshTabContent(tabId, runtime, filePath);
+        void refreshTabContent(tabId, runtime, filePath, "keep");
       }
       return;
     }
@@ -337,10 +340,18 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     setActiveTabId(tabId);
   }, [openWorkspaceFile]);
 
+  const toggleTabLock = useCallback((tabId: EditorTabId) => {
+    const tab = tabsRef.current.find(item => item.id === tabId);
+    if (!tab || isPinnedDocumentTab(tab)) return;
+    const next = tabsRef.current.map(item => item === tab ? { ...item, locked: !tab.locked } : item);
+    tabsRef.current = next;
+    setTabs(next);
+  }, []);
+
   const closeTab = useCallback((tabId: EditorTabId) => {
     const currentTabs = tabsRef.current;
     const idx = currentTabs.findIndex((tab) => tab.id === tabId);
-    if (idx < 0 || isPinnedDocumentTab(currentTabs[idx])) return;
+    if (idx < 0 || tabCloseBlockReason(currentTabs[idx])) return;
     const nextTabs = currentTabs.filter((tab) => tab.id !== tabId);
     fileLoadRequestIdsRef.current.delete(tabId);
     tabsRef.current = nextTabs;
@@ -352,44 +363,43 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     }
   }, []);
 
-  const closeOtherTabs = useCallback((tabId: EditorTabId, webOnly = false) => {
-    setTabs((prev) => {
-      const keep = prev.find((tab) => tab.id === tabId);
-      if (!keep) return prev;
-      for (const tab of prev) {
-        if (tab.id !== tabId && !isPinnedDocumentTab(tab) && (!webOnly || tab.kind === "web")) {
-          fileLoadRequestIdsRef.current.delete(tab.id);
-        }
+  const releaseClosedWebTabs = useCallback((owner: string, keys: string[]) => {
+    const workspace = parkedTabs.current.get(owner);
+    const ids = new Set(keys.map(key => `web:${group}:${owner}:${key}`));
+    if (workspace) {
+      workspace.tabs = workspace.tabs.filter(tab => !ids.has(tab.id));
+      if (workspace.activeId && ids.has(workspace.activeId)) workspace.activeId = null;
+    }
+    for (const id of ids) {
+      if (owner === currentProject.current) {
+        const live = tabsRef.current.find(tab => tab.id === id);
+        if (live && tabCloseBlockReason(live)) continue;
+        closeTab(id);
       }
-      setActiveTabId(tabId);
-      return prev.filter((tab) => tab.id === tabId || isPinnedDocumentTab(tab) || (webOnly && tab.kind !== "web"));
+      closedWebTabIds.current.add(id);
+      if (webTabIds.current.delete(id)) void editorBrowser.close(id);
+    }
+  }, [closeTab, group]);
+
+  const closeTabs = useCallback((keepId?: EditorTabId, webOnly = false) => {
+    const current = tabsRef.current;
+    if (keepId && !current.some(tab => tab.id === keepId)) return;
+    if (!keepId && !webOnly) restoreRequestIdRef.current += 1;
+    const remaining = current.filter(tab => {
+      if (tab.id === keepId || tabCloseBlockReason(tab) || (webOnly && tab.kind !== "web")) return true;
+      fileLoadRequestIdsRef.current.delete(tab.id);
+      return false;
     });
+    const active = keepId ?? (remaining.some(tab => tab.id === activeTabIdRef.current)
+      ? activeTabIdRef.current : remaining[0]?.id ?? null);
+    tabsRef.current = remaining;
+    activeTabIdRef.current = active;
+    setTabs(remaining);
+    setActiveTabId(active);
   }, []);
 
-  const closeAllTabs = useCallback((options?: { preservePinned?: boolean; webOnly?: boolean }) => {
-    if (!options?.webOnly) restoreRequestIdRef.current += 1;
-    if (!options?.preservePinned && !options?.webOnly) {
-      fileLoadRequestIdsRef.current.clear();
-      setTabs([createHomeTab(currentProject.current, group)]);
-      setActiveTabId(null);
-      return;
-    }
-
-    setTabs((prev) => {
-      const remaining = prev.filter(tab => isPinnedDocumentTab(tab) || (options.webOnly && tab.kind !== "web"));
-      const remainingIds = new Set(remaining.map((tab) => tab.id));
-      for (const tab of prev) {
-        if (!remainingIds.has(tab.id)) {
-          fileLoadRequestIdsRef.current.delete(tab.id);
-        }
-      }
-      const nextActive = activeTabIdRef.current && remainingIds.has(activeTabIdRef.current)
-        ? activeTabIdRef.current
-        : remaining[0]?.id ?? null;
-      setActiveTabId(nextActive);
-      return remaining;
-    });
-  }, [group]);
+  const closeOtherTabs = useCallback((id: EditorTabId, webOnly = false) => closeTabs(id, webOnly), [closeTabs]);
+  const closeAllTabs = useCallback((options?: { webOnly?: boolean }) => closeTabs(undefined, options?.webOnly), [closeTabs]);
 
   const loadToolDashboardTabContent = useCallback(async (
     runtime: DocumentFileSourceRuntime,
@@ -484,7 +494,7 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
   const { revealProjectFile, revealReference } = useDocumentReveal({ getSnapshot, openNode, selectTab, tabs, activeTabId, setTabs });
 
   const openWebTab = useCallback((url: string, projectId: string | null) => {
-    const tab = createWebTab(projectId, group, { kind: "web", id: crypto.randomUUID(), url, title: "", active: true });
+    const tab = createWebTab(projectId, group, { kind: "web", id: createUuid(), url, title: "", active: true });
     const id = tab.id;
     tabsRef.current = [...tabsRef.current, tab];
     activeTabIdRef.current = id;
@@ -582,7 +592,7 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     const existing = tabsRef.current.find((tab) => tab.id === newTab.id);
     if (existing) {
       setTabs((current) => current.map((tab) => (
-        tab.id === newTab.id ? newTab : tab
+        tab.id === newTab.id ? { ...newTab, locked: tab.locked } : tab
       )));
       setActiveTabId(existing.id);
       return;
@@ -667,7 +677,7 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     newTab.referenceResolution = options?.resolution;
     const existing = tabsRef.current.find((tab) => tab.id === newTab.id);
     if (existing) {
-      setTabs((current) => current.map(tab => tab.id === newTab.id ? newTab : tab));
+      setTabs((current) => current.map(tab => tab.id === newTab.id ? { ...newTab, locked: tab.locked } : tab));
       setActiveTabId(existing.id);
       return;
     }
@@ -1060,7 +1070,7 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     const runtime = resolveFileSourceRuntime(activeTab.fileSource);
     const filePath = normalizeWorkspacePath(getTabFilePath(activeTab) ?? "");
     if (!runtime || !filePath) return;
-    void refreshTabContent(activeTab.id, runtime, filePath);
+    void refreshTabContent(activeTab.id, runtime, filePath, "keep");
   }, [
     activeTab?.filePath,
     activeTab?.fileSource,
@@ -1084,6 +1094,8 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     closeAllTabs,
     closeOtherTabs,
     closeTab,
+    toggleTabLock,
+    releaseClosedWebTabs,
     discardTabChanges,
     ensureProjectConversationOverview,
     ensureProjectMemoryDashboard,
@@ -1125,6 +1137,8 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
     closeAllTabs,
     closeOtherTabs,
     closeTab,
+    toggleTabLock,
+    releaseClosedWebTabs,
     discardTabChanges,
     ensureProjectConversationOverview,
     ensureProjectMemoryDashboard,

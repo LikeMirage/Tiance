@@ -1,5 +1,5 @@
 // Count user turns, not the assistant/tool records within each task.
-export const CONVERSATION_TURN_PAGE_SIZE = 80;
+export const CONVERSATION_TURN_PAGE_SIZE = 30;
 
 import type { ConversationMessageListResponse } from "../../entities/llm-chat/model/conversation";
 import { fetchJson } from "../http/httpClient";

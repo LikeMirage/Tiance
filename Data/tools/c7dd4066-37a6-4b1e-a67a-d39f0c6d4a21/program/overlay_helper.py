@@ -236,6 +236,9 @@ user32.BeginPaint.restype = wintypes.HDC
 user32.EndPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
 user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.FillRect.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.HBRUSH]
+user32.FrameRect.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.HBRUSH]
+user32.InvalidateRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT), wintypes.BOOL]
+gdi32.SetDCBrushColor.argtypes = [wintypes.HDC, wintypes.COLORREF]
 user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 gdi32.CreateSolidBrush.argtypes = [wintypes.COLORREF]
@@ -261,6 +264,8 @@ WM_TIMER = 0x0113
 WM_APP_STOP = 0x8001
 WM_APP_ACTIVITY = 0x8002
 LOCK_NOTICE_TIMER_ID = 1
+VIEW_TRANSITION_TIMER_ID = 2
+VIEW_TRANSITION_SECONDS = 0.20
 HTTRANSPARENT = -1
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
@@ -274,6 +279,7 @@ WS_EX_NOACTIVATE = 0x08000000
 GWL_EXSTYLE = -20
 GWL_STYLE = -16
 LWA_COLORKEY = 0x00000001
+LWA_ALPHA = 0x00000002
 ULW_ALPHA = 0x00000002
 AC_SRC_ALPHA = 0x01
 SW_SHOWNOACTIVATE = 4
@@ -852,18 +858,15 @@ def render_lock_overlay(width: int, height: int, dpi: int, elapsed_seconds: floa
 
 
 def render_activity_overlay(monitor: dict[str, int], dpi: int, observation: dict[str, Any] | None) -> Image.Image:
-    """Map the last returned view back to physical pixels, never to its enlarged PNG."""
+    """Draw the settled grid and glow. The native shade beneath tracks the moving aperture."""
     width, height = monitor["width"], monitor["height"]
     image = Image.new("RGBA", (width, height))
     if observation and observation.get("valid"):
         rect = observation["source_rect_absolute"]
         left, top = rect["left"] - monitor["left"], rect["top"] - monitor["top"]
         right, bottom = left + rect["width"], top + rect["height"]
-        # Nonblack RGB is intentional: the capture-excluded host uses black as color key.
-        image.paste((12, 17, 24, 140), (0, 0, width, height))
         clip = (max(0, left), max(0, top), min(width, right), min(height, bottom))
         if clip[0] < clip[2] and clip[1] < clip[3]:
-            image.paste((0, 0, 0, 0), clip)
             draw = ImageDraw.Draw(image)
             font = ImageFont.truetype(str(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "msyh.ttc"), max(9, round(12 * dpi / 96)))
             for cell in observation["cells"]:
@@ -889,6 +892,38 @@ def render_activity_overlay(monitor: dict[str, int], dpi: int, observation: dict
     return image
 
 
+def paint_view_shade(dc, dirty, monitor, aperture):
+    """The window color key makes black transparent; other colors have constant alpha."""
+    clear = gdi32.GetStockObject(4)  # BLACK_BRUSH
+    if aperture is None:
+        user32.FillRect(dc, ctypes.byref(dirty), clear)
+        return
+    brush = gdi32.GetStockObject(18)  # DC_BRUSH; no allocation per frame
+    gdi32.SetDCBrushColor(dc, 0x18110C)
+    user32.FillRect(dc, ctypes.byref(dirty), brush)
+    left, top, right, bottom = aperture
+    hole = wintypes.RECT(left - monitor["left"], top - monitor["top"],
+                         right - monitor["left"], bottom - monitor["top"])
+    user32.FillRect(dc, ctypes.byref(hole), clear)
+    gdi32.SetDCBrushColor(dc, 0xFFDA85)
+    user32.FrameRect(dc, ctypes.byref(hole), brush)
+
+
+def mouse_review_view(arguments: dict) -> str:
+    origin = arguments.get("view_id", "root")
+    destination = arguments.get("to", {}).get("view_id", "root")
+    return "root" if "to" in arguments and destination != origin else origin
+
+
+def draw_point_marker(draw, x, y, radius, color):
+    gap = max(3, radius // 3)
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        line = (x + dx * gap, y + dy * gap, x + dx * radius, y + dy * radius)
+        draw.line(line, fill="white", width=4)
+        draw.line(line, fill=color, width=2)
+    return gap
+
+
 def render_activity_pointer(dpi: int, pointer: dict[str, Any]) -> tuple[Image.Image, int]:
     scale = dpi / 96
     pad = max(10, round(14 * scale))
@@ -897,6 +932,9 @@ def render_activity_pointer(dpi: int, pointer: dict[str, Any]) -> tuple[Image.Im
     preview = pointer.get("phase") == "preview"
     color = (255, 190, 90, 255) if preview else (255, 65, 150, 255)
     radius = max(5, round((11 if pointer.get("phase") == "pressed" else 7) * scale))
+    if preview:
+        draw_point_marker(draw, pad, pad, radius, color)
+        return image, pad
     draw.ellipse((pad - radius, pad - radius, pad + radius, pad + radius), outline=color, width=max(1, round(2 * scale)))
     points = [(pad + round(x * scale), pad + round(y * scale)) for x, y in
               [(0, 0), (0, 25), (6, 19), (11, 30), (16, 28), (11, 17), (20, 17)]]
@@ -914,8 +952,9 @@ def activity_notice_lines(activity: dict[str, Any]) -> tuple[str, str]:
              "click": "点击", "drag": "拖动", "scroll": "滚动", "mouse_down": "按下鼠标",
              "mouse_up": "松开鼠标", "type_text": "输入文字", "press_key": "按键", "hotkey": "组合键",
              "batch": "批量操作", "inspect": "读取控件", "read": "读取控件", "invoke": "调用控件",
-             "set_value": "填写控件"}
-    name = names.get(action.get("name"), "控件操作" if action.get("tool") == "uia" else "等待下一步")
+             "set_value": "填写控件", "lock": "锁定界面", "status": "查看锁定状态",
+             "unlock": "解除锁定"}
+    name = action.get("label") or names.get(action.get("name"), "控件操作" if action.get("tool") == "uia" else "等待下一步")
     phase = {"running": "进行中", "completed": "已完成", "failed": "失败"}.get(action.get("phase"), "")
     step = f" · {action['step']}/{action['total']}" if action.get("step") else ""
     title = f"{name} · {phase}{step}" if phase else name
@@ -926,7 +965,21 @@ def activity_notice_lines(activity: dict[str, Any]) -> tuple[str, str]:
     if not observation.get("valid"):
         location = "画面已变化，等待重新观察"
     path = "全图" + (" › " + observation["view_id"].replace("/", " › ") if observation["view_id"] != "root" else "")
-    return f"{title}   |   {location}", path
+    return title, f"{location}  {path}"
+
+
+def fit_notice_line(text: str, font, width: int, suffix: str = "…") -> str:
+    # Measure only prefixes that could fit. A long optional title must not slow down painting.
+    low, high = 0, min(len(text), width)
+    if high == len(text) and font.getlength(text) <= width:
+        return text
+    while low < high:
+        mid = (low + high + 1) // 2
+        if font.getlength(text[:mid] + suffix) <= width:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low] + suffix
 
 
 def render_lock_notice(width: int, height: int, dpi: int, elapsed_seconds: float,
@@ -936,59 +989,52 @@ def render_lock_notice(width: int, height: int, dpi: int, elapsed_seconds: float
         raise GuiError("OVERLAY_GEOMETRY_INVALID", "无法取得界面提示层的尺寸或缩放比例。")
     scale = dpi / 96
 
-    # Render just the notice at 2x for smooth type/rounded edges, not the whole monitor.
+    # A stable-width header keeps the exit key and elapsed time in place as the view changes.
     density = 2
     font_path = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "msyh.ttc"
     title_font = ImageFont.truetype(str(font_path), 14 * density)
-    detail_font = ImageFont.truetype(str(font_path), 13 * density)
-    title, detail = "天策正在操作", "鼠标与键盘已锁定"
+    detail_font = ImageFont.truetype(str(font_path), 12 * density)
     duration = format_lock_duration(elapsed_seconds)
-    title_width = math.ceil(title_font.getlength(title))
-    detail_width = math.ceil(detail_font.getlength(detail))
-    duration_width = math.ceil(detail_font.getlength(duration))
-    card_width = title_width + detail_width + duration_width + 205 * density
-    card_height, margin = 42 * density, 12 * density
+    has_activity = bool(activity and (activity.get("action") or activity.get("observation")))
+    summary = (activity or {}).get("call_summary") or ""
+    margin = 6 * density
+    card_width = max(365, min(478, int(width / scale) - 12)) * density
+    summary_height = 22 if summary else 0
+    card_height = ((57 if has_activity else 34) + summary_height) * density
     card = Image.new("RGBA", (card_width + margin * 2, card_height + margin * 2))
-    bounds = (margin, margin, margin + card_width, margin + card_height)
-    shadow = ImageDraw.Draw(card)
-    shadow.rounded_rectangle(bounds, radius=21 * density, fill=(0, 0, 0, 90))
-    card = card.filter(ImageFilter.GaussianBlur(6 * density))
+    bounds = (margin, margin, margin + card_width - 1, margin + card_height - 1)
     ink = ImageDraw.Draw(card)
-    ink.rounded_rectangle(bounds, radius=21 * density, fill=(17, 25, 36, 235),
-                          outline=(157, 208, 242, 85), width=density)
-    center_y = margin + card_height // 2
-    x = margin + 19 * density
-    ink.ellipse((x - 3 * density, center_y - 3 * density,
-                 x + 3 * density, center_y + 3 * density), fill=(134, 216, 244, 255))
+    ink.rounded_rectangle(bounds, radius=8 * density, fill=(17, 25, 36, 240))
+
+    x, y = margin + 14 * density, margin + 17 * density
+    right = margin + card_width - 14 * density
+    accent = (134, 216, 244, 255)
+    muted = (184, 199, 215, 255)
+    ink.ellipse((x, y - 3 * density, x + 6 * density, y + 3 * density), fill=accent)
     x += 13 * density
-    ink.text((x, center_y), title, font=title_font, anchor="lm", fill=(239, 246, 252, 255))
-    x += title_width + 15 * density
-    ink.line((x, center_y - 7 * density, x, center_y + 7 * density), fill=(128, 151, 175, 90), width=density)
-    x += 15 * density
-    ink.text((x, center_y), detail, font=detail_font, anchor="lm", fill=(184, 199, 215, 255))
-    x += detail_width + 16 * density
-    ink.rounded_rectangle((x, center_y - 11 * density, x + 34 * density, center_y + 11 * density),
-                          radius=5 * density, fill=(51, 65, 81, 220), outline=(163, 185, 205, 90), width=density)
-    ink.text((x + 17 * density, center_y), "Esc", font=detail_font, anchor="mm", fill=(230, 239, 247, 255))
-    ink.text((x + 42 * density, center_y), "退出", font=detail_font, anchor="lm", fill=(209, 221, 232, 255))
-    x += 42 * density + math.ceil(detail_font.getlength("退出")) + 16 * density
-    ink.line((x, center_y - 7 * density, x, center_y + 7 * density), fill=(128, 151, 175, 90), width=density)
-    x += 15 * density
-    ink.text((x, center_y), duration, font=detail_font, anchor="lm", fill=(134, 216, 244, 255))
-    if activity:
-        lines = activity_notice_lines(activity)
-        panel_width = max(card.width, min(860 * density, max(math.ceil(detail_font.getlength(line)) for line in lines) + 40 * density))
-        expanded = Image.new("RGBA", (panel_width, card.height + 60 * density))
-        expanded.alpha_composite(card, ((panel_width - card.width) // 2, 0))
-        ink = ImageDraw.Draw(expanded)
-        y = card.height - 6 * density
-        ink.rounded_rectangle((margin, y, panel_width - margin, expanded.height - margin), radius=10 * density, fill=(17, 25, 36, 235))
-        for index, line in enumerate(lines):
-            budget = panel_width - 48 * density
-            while line and detail_font.getlength(line) > budget:
-                line = line[:-2] + "…"
-            ink.text((24 * density, y + (7 + 22 * index) * density), line, font=detail_font, fill=(209, 231, 249, 255))
-        card = expanded
+    ink.text((x, y), "天策正在操作", font=title_font, anchor="lm", fill=(239, 246, 252, 255))
+    x += math.ceil(title_font.getlength("天策正在操作")) + 10 * density
+    duration_space = max(math.ceil(detail_font.getlength("99h59m59s")), math.ceil(detail_font.getlength(duration)))
+    exit_right = right - duration_space - 12 * density
+    key_left = exit_right - math.ceil(detail_font.getlength("退出")) - 36 * density
+    ink.text((x, y), "键鼠已锁定", font=detail_font, anchor="lm", fill=muted)
+    ink.rounded_rectangle((key_left, y - 9 * density, key_left + 29 * density, y + 9 * density),
+                          radius=3 * density, fill=(53, 67, 83, 255))
+    ink.text((key_left + 14.5 * density, y), "Esc", font=detail_font, anchor="mm", fill="white")
+    ink.text((exit_right, y), "退出", font=detail_font, anchor="rm", fill=muted)
+    ink.text((right, y), duration, font=detail_font, anchor="rm", fill=accent)
+    if summary:
+        left = margin + 14 * density
+        ink.text((left, margin + 40 * density), fit_notice_line(summary, title_font, right - left),
+                 font=title_font, anchor="lm", fill=(239, 246, 252, 255))
+    if has_activity:
+        action, location = activity_notice_lines(activity)
+        line = f"{action}    ·    {location}"
+        left = margin + 14 * density
+        # Keep the latest cell at the end of long nested paths.
+        suffix = "…" + location.rsplit(" › ", 1)[-1][-12:] if " › " in location else "…"
+        line = fit_notice_line(line, detail_font, right - left, suffix)
+        ink.text((left, margin + (41 + summary_height) * density), line, font=detail_font, anchor="lm", fill=muted)
     notice_scale = min(scale, width / (card.width / density), height / (card.height / density))
     card = card.resize((max(1, round(card.width * notice_scale / density)),
                         max(1, round(card.height * notice_scale / density))), Image.Resampling.LANCZOS)
@@ -1187,6 +1233,8 @@ class GuiService:
     def _write_active_state(self, status: str, *, error: str | None = None) -> None:
         payload = {
             "schema_version": 1,
+            "viewport_scroll": True,
+            "supports_activity_notice": True,
             "status": status,
             "lock_id": self.lock_id,
             "pid": os.getpid(),
@@ -1238,15 +1286,20 @@ class GuiService:
         self.activity = {"revision": 0, "observation": None, "pointer": None, "action": None}
         self.activity_pending = False
         self.painted_activity: dict[str, Any] = {}
+        self.overlay_shades: dict[int, dict[str, int]] = {}
+        self.displayed_aperture: tuple[int, int, int, int] | None = None
+        self.view_transition: tuple[tuple[int, ...], tuple[int, ...], float] | None = None
         self.overlay_canvases: list[tuple[int, dict[str, int]]] = []
         self.overlay_pointers: list[tuple[int, dict[str, int]]] = []
 
-    def _publish_activity(self, **changes: Any) -> None:
+    def _publish_activity(self, *, if_tool: str | None = None, **changes: Any) -> None:
         # RPC threads publish immutable snapshots. Only the window thread touches HWNDs.
         # Lightweight service fixtures without a window controller need no notification.
         if not hasattr(self, "activity_lock") or self.cancel_event.is_set():
             return
         with self.activity_lock:
+            if if_tool and (self.activity["action"] or {}).get("tool") != if_tool:
+                return  # A newer GUI call now owns the notice.
             self.activity = {**self.activity, **deepcopy(changes), "revision": self.activity["revision"] + 1}
             hwnd = self.overlay_windows[0] if self.overlay_windows else 0
             if hwnd and not self.activity_pending:
@@ -1255,13 +1308,16 @@ class GuiService:
                     self.activity_pending = False
                     self.request_stop("overlay_activity_failed")
 
-    def _activity_status(self) -> dict[str, Any]:
+    def _activity_status(self, *, for_notice: bool = False) -> dict[str, Any]:
         if not hasattr(self, "activity_lock"):
             return {}
         with self.activity_lock:
             state = self.activity
             observation = state["observation"]
-            return deepcopy({**state, "observation": {k: v for k, v in observation.items() if k != "cells"} if observation else None})
+            snapshot = {**state, "observation": {k: v for k, v in observation.items() if k != "cells"} if observation else None}
+            if not for_notice:
+                snapshot.pop("call_summary", None)
+            return deepcopy(snapshot)
 
     def _show_activity_view(self, session: dict[str, Any], frame: dict[str, Any], view: dict[str, Any],
                             *, offset: tuple[int, int] = (0, 0)) -> None:
@@ -1310,9 +1366,7 @@ class GuiService:
             self.activity_pending = False
         previous = self.painted_activity
         if state["observation"] is not previous.get("observation"):
-            for hwnd, rect in self.overlay_canvases:
-                image = render_activity_overlay(rect, int(user32.GetDpiForWindow(hwnd)), state["observation"])
-                self._upload_overlay_image(hwnd, {"left": 0, "top": 0}, image)
+            self._present_observation(previous.get("observation"), state["observation"])
         if state["pointer"] is not previous.get("pointer"):
             pointer = state["pointer"]
             for hwnd, rect in self.overlay_pointers:
@@ -1323,11 +1377,78 @@ class GuiService:
                     user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
                 else:
                     user32.ShowWindow(hwnd, 0)
-        if state["action"] is not previous.get("action") or state["observation"] is not previous.get("observation"):
+        if (state["action"] is not previous.get("action") or state["observation"] is not previous.get("observation")
+                or state.get("call_summary") != previous.get("call_summary")):
             elapsed = max(0, time.monotonic() - self.lock_started_at) if self.lock_started_at is not None else 0
             for hwnd, rect in self.overlay_notices:
                 self._update_lock_notice(hwnd, rect, elapsed)
         self.painted_activity = state
+
+    def _paint_grid(self, observation):
+        for hwnd, rect in self.overlay_canvases:
+            image = render_activity_overlay(rect, int(user32.GetDpiForWindow(hwnd)), observation)
+            self._upload_overlay_image(hwnd, {"left": 0, "top": 0}, image)
+
+    def _set_aperture(self, edges):
+        old = self.displayed_aperture
+        if edges == old:
+            return
+        self.displayed_aperture = edges
+        for hwnd, monitor in self.overlay_shades.items():
+            dirty = None
+            if old is not None and edges is not None:
+                x, y = monitor["left"], monitor["top"]
+                dirty = wintypes.RECT(max(0, min(old[0], edges[0]) - x),
+                                      max(0, min(old[1], edges[1]) - y),
+                                      min(monitor["width"], max(old[2], edges[2]) - x),
+                                      min(monitor["height"], max(old[3], edges[3]) - y))
+                if dirty.left >= dirty.right or dirty.top >= dirty.bottom:
+                    continue
+            user32.InvalidateRect(hwnd, ctypes.byref(dirty) if dirty is not None else None, False)
+
+    def _stop_view_transition(self):
+        if self.view_transition is not None:
+            user32.KillTimer(self.overlay_timer_hwnd, VIEW_TRANSITION_TIMER_ID)
+            self.view_transition = None
+
+    def _present_observation(self, previous, observation):
+        goal = None
+        if observation and observation["valid"]:
+            r = observation["source_rect_absolute"]
+            goal = rect_ltrb(r)
+            if (previous and previous["valid"] and previous["gui_session_id"] == observation["gui_session_id"]
+                    and previous["source_rect_absolute"] == r and previous["cells"] == observation["cells"]):
+                return  # A new frame or input can reuse the exact same on-screen grid.
+        start = self.displayed_aperture
+        if goal is not None and start is None and self.overlay_shades:
+            # With no mask the whole virtual desktop is visible, including monitors left of the primary.
+            start = rect_ltrb(virtual_rect())
+        if goal is not None and start is not None and self.overlay_timer_hwnd and goal != start:
+            if self.view_transition is not None and self.view_transition[1] == goal:
+                return
+            if self.view_transition is None:
+                self._paint_grid(None)
+                if not user32.SetTimer(self.overlay_timer_hwnd, VIEW_TRANSITION_TIMER_ID, 16, None):
+                    self._set_aperture(goal)
+                    self._paint_grid(observation)
+                    return
+            self._set_aperture(start)
+            self.view_transition = (start, goal, time.monotonic())
+            return
+        self._stop_view_transition()
+        self._set_aperture(goal)
+        self._paint_grid(observation)
+
+    def _tick_view_transition(self):
+        if self.view_transition is None or self.cancel_event.is_set():
+            return
+        start, goal, began = self.view_transition
+        progress = min(1.0, max(0.0, (time.monotonic() - began) / VIEW_TRANSITION_SECONDS))
+        eased = progress * progress * (3 - 2 * progress)
+        self._set_aperture(tuple(round(a + (b - a) * eased) for a, b in zip(start, goal)))
+        if progress == 1.0:
+            self._stop_view_transition()
+            self._paint_grid(self.painted_activity["observation"])
 
     def _create_windows(self) -> None:
         if not hasattr(self, "activity_lock"):
@@ -1357,6 +1478,14 @@ class GuiService:
             if not user32.SetLayeredWindowAttributes(hwnd, 0, 255, LWA_COLORKEY):
                 raise GuiError("OVERLAY_RENDER_FAILED", "无法创建透明界面提示窗口。")
             self._exclude_window_from_capture(hwnd)
+            shade = user32.CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+                self.overlay_class, "Tiance AI View Shade", WS_CHILD,
+                0, 0, rect["width"], rect["height"], hwnd, 0, instance, None,
+            )
+            if not shade or not user32.SetLayeredWindowAttributes(shade, 0, 140, LWA_COLORKEY | LWA_ALPHA):
+                raise GuiError("OVERLAY_RENDER_FAILED", "无法创建观察选区遮罩。")
+            self.overlay_shades[int(shade)] = rect
             child = user32.CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
                 self.overlay_class, "Tiance AI Control Glow", WS_CHILD,
@@ -1383,6 +1512,8 @@ class GuiService:
                 raise GuiError("OVERLAY_RENDER_FAILED", "无法创建锁定时长提示层。")
             self.overlay_notices.append((int(notice), rect))
             self._update_lock_notice(int(notice), rect, 0)
+            user32.SetWindowPos(shade, 1, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)  # HWND_BOTTOM
+            user32.ShowWindow(shade, SW_SHOWNOACTIVATE)
             user32.ShowWindow(child, SW_SHOWNOACTIVATE)
             user32.ShowWindow(notice, SW_SHOWNOACTIVATE)
             user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
@@ -1390,6 +1521,8 @@ class GuiService:
 
     def _destroy_windows(self) -> None:
         if self.overlay_timer_hwnd:
+            if hasattr(self, "view_transition"):
+                self._stop_view_transition()
             user32.KillTimer(self.overlay_timer_hwnd, LOCK_NOTICE_TIMER_ID)
             self.overlay_timer_hwnd = 0
         for hwnd in self.overlay_windows:
@@ -1432,12 +1565,20 @@ class GuiService:
                 # while leaving the user's input locked with a frozen timer.
                 self.request_stop("overlay_timer_failed")
             return 0
+        if message == WM_TIMER and hwnd == self.overlay_timer_hwnd and wparam == VIEW_TRANSITION_TIMER_ID:
+            try:
+                self._tick_view_transition()
+            except Exception:
+                self.request_stop("overlay_activity_failed")
+            return 0
         if message == WM_NCHITTEST:
             return HTTRANSPARENT
         if message == WM_PAINT:
             paint = PAINTSTRUCT()
             dc = user32.BeginPaint(hwnd, ctypes.byref(paint))
-            if dc and not user32.GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD:
+            if dc and hwnd in self.overlay_shades:
+                paint_view_shade(dc, paint.rcPaint, self.overlay_shades[hwnd], self.displayed_aperture)
+            elif dc and not user32.GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD:
                 # The host is entirely color-key transparent. Child pixels are owned
                 # by UpdateLayeredWindow and must not be repainted through GDI.
                 client = wintypes.RECT()
@@ -1458,7 +1599,7 @@ class GuiService:
 
     def _update_lock_notice(self, hwnd: int, rect: dict[str, int], elapsed_seconds: float) -> None:
         image = render_lock_notice(rect["width"], rect["height"], int(user32.GetDpiForWindow(hwnd)), elapsed_seconds,
-                                   activity=self._activity_status())
+                                   activity=self._activity_status(for_notice=True))
         self._upload_overlay_image(hwnd, {"left": (rect["width"] - image.width) // 2, "top": 0}, image)
 
     def _upload_overlay_image(self, hwnd: int, rect: dict[str, int], image: Image.Image) -> None:
@@ -1637,10 +1778,26 @@ class GuiService:
             raise GuiError("GUI_RUNTIME_OWNED_BY_OTHER_SESSION", "GUI后台运行器属于另一个项目或会话。")
         method = str(request.get("method") or "").strip()
         payload = request.get("payload")
-        arguments = payload if isinstance(payload, dict) else {}
+        arguments = dict(payload) if isinstance(payload, dict) else {}
+        # Consume display metadata once, before strict GUI action validation.
+        summary = arguments.pop("call_summary", None)
+        summary = " ".join(summary.split()) if isinstance(summary, str) else ""
+        if method == "notice":
+            # Display-only notification from a GUI tool with its own execution lifecycle.
+            if not self.block_user_input or self.cancel_event.is_set():
+                return {"ok": False}
+            label = arguments.get("label")
+            label = " ".join(label.split()) if isinstance(label, str) else ""
+            self._publish_activity(action={"tool": "notice", "label": label or "GUI 操作"}, call_summary=summary)
+            return {"ok": True}
         if method == "status":
+            if arguments.get("action") in ("start", "status"):
+                name = "lock" if arguments["action"] == "start" else "status"
+                self._publish_activity(action={"tool": "runtime", "name": name}, call_summary=summary)
             return self.status()
         if method == "unlock":
+            if arguments.get("action") == "stop":
+                self._publish_activity(action={"tool": "runtime", "name": "unlock"}, call_summary=summary)
             response = {"ok": True, "summary": "GUI后台运行器已退出。", "data": {"runtime_id": self.lock_id, "released": True}}
             self.cancel_event.set()  # Reject queued work before acknowledging unlock.
             threading.Timer(0.05, lambda: self.request_stop("tool_unlock")).start()
@@ -1655,13 +1812,13 @@ class GuiService:
             if method not in handlers:
                 raise GuiError("INVALID_ARGUMENT", f"不支持的GUI方法：{method}")
             activity_action = {"tool": method, "name": "batch" if method == "batch" else str(arguments.get("action") or "")}
-            self._publish_activity(action={**activity_action, "phase": "running"})
+            self._publish_activity(action={**activity_action, "phase": "running"}, call_summary=summary)
             try:
                 result = handlers[method](arguments)
             except Exception:
-                self._publish_activity(action={**activity_action, "phase": "failed"})
+                self._publish_activity(if_tool=method, action={**activity_action, "phase": "failed"})
                 raise
-            self._publish_activity(action={**activity_action, "phase": "completed" if result.get("ok") else "failed"})
+            self._publish_activity(if_tool=method, action={**activity_action, "phase": "completed" if result.get("ok") else "failed"})
             if result.get("ok"):
                 self.last_activity = time.monotonic()
             return result
@@ -1754,7 +1911,7 @@ class GuiService:
             raise GuiError(
                 "VIEW_NOT_FOUND",
                 f"Frame {frame['frame_id']}中没有View {view_id}；可用View：{', '.join(available_view_ids)}。"
-                "放大View仅属于创建它的Frame，新Frame不继承旧View；请从当前Frame的root重新zoom，"
+                "请在当前Frame的可用视图中选择，或从root重新zoom，"
                 "并使用该Frame实际返回的view_id。",
                 {"frame_id": frame["frame_id"], "requested_view_id": view_id,
                  "available_view_ids": available_view_ids},
@@ -1831,6 +1988,82 @@ class GuiService:
             "raw_image": raw_path.relative_to(folder).as_posix(),
             "overlay_image": overlay_path.relative_to(folder).as_posix(),
         }
+
+    def _add_zoom_view(self, session: dict, frame: dict, parent: dict, arguments: dict) -> dict:
+        ids = arguments.get("cell_ids")
+        if ids is None:
+            ids = [int(arguments.get("cell_id", 0))]
+        if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
+            raise GuiError("INVALID_CELL_SELECTION", "请选择不重复的网格编号。")
+        selected = [self._cell(parent, int(cell_id)) for cell_id in ids]
+        rows = [cell["row"] for cell in selected]
+        cols = [cell["column"] for cell in selected]
+        if len(selected) != (max(rows) - min(rows) + 1) * (max(cols) - min(cols) + 1):
+            raise GuiError("NON_RECTANGULAR_SELECTION", "所选格子必须组成连续、无缺口的完整矩形。")
+        rects = [cell["rect_absolute"] for cell in selected]
+        left, top = min(r["left"] for r in rects), min(r["top"] for r in rects)
+        cell_rect = {"left": left, "top": top,
+                     "width": max(r["left"] + r["width"] for r in rects) - left,
+                     "height": max(r["top"] + r["height"] for r in rects) - top}
+        folder = self._session_dir(session["gui_session_id"])
+        parent_rect = parent["source_rect_absolute"]
+        local = (
+            cell_rect["left"] - parent_rect["left"],
+            cell_rect["top"] - parent_rect["top"],
+            cell_rect["left"] - parent_rect["left"] + cell_rect["width"],
+            cell_rect["top"] - parent_rect["top"] + cell_rect["height"],
+        )
+        with Image.open(folder / parent["raw_image"]) as saved:
+            cropped = saved.crop(local)
+        selection_id = "-".join(str(value) for value in sorted(ids))
+        view_id = selection_id if parent["view_id"] == "root" else f"{parent['view_id']}/{selection_id}"
+        if view_id in frame["views"]:
+            raise GuiError("VIEW_ALREADY_EXISTS", "该区域已经放大过，请直接使用已有View。")
+        view = self._create_view(
+            folder=folder,
+            frame_id=frame["frame_id"],
+            view_id=view_id,
+            raw=cropped,
+            source_rect=cell_rect,
+            grid_mode=str(arguments.get("grid_mode") or "auto"),
+            grid_target_cells=int(arguments.get("grid_target_cells", 16)),
+            grid_rows=arguments.get("grid_rows"),
+            grid_cols=arguments.get("grid_cols"),
+            zoom_scale_percent=int(arguments.get("zoom_scale_percent", DEFAULT_ZOOM_SCALE_PERCENT)),
+            overlay=arguments.get("overlay", parent["overlay"]["requested"]),
+            parent_view_id=parent["view_id"],
+            parent_display_scale=(parent["image_size"]["width"] / parent_rect["width"],
+                                  parent["image_size"]["height"] / parent_rect["height"]),
+            parent_image_size=(parent["image_size"]["width"], parent["image_size"]["height"]),
+        )
+        view["source_cell_ids"] = list(ids)
+        frame["views"][view_id] = view
+        return view
+
+    def _action_view(self, session: dict, previous: dict, frame: dict, view_id: str) -> dict:
+        """Rebuild the selected chain on the new capture using its original grid choices."""
+        root = frame["views"]["root"]
+        if view_id == "root" or any(previous["capture_rect"][k] != frame["capture_rect"][k] for k in ("width", "height")):
+            return root
+        if any(previous["foreground_window"].get(k) != frame["foreground_window"].get(k) for k in ("hwnd", "process_id")):
+            return root
+        chain = []
+        while view_id != "root":
+            old = previous["views"][view_id]
+            if "source_cell_ids" not in old:
+                return root
+            chain.append(old)
+            view_id = old["parent_view_id"]
+        parent = root
+        for old in reversed(chain):
+            parent = self._add_zoom_view(session, frame, parent, {
+                "cell_ids": old["source_cell_ids"], "grid_mode": "fixed",
+                "grid_rows": old["grid"]["rows"], "grid_cols": old["grid"]["columns"],
+                "zoom_scale_percent": old["zoom_scale_percent"], "overlay": old["overlay"]["requested"],
+            })
+        frame["display_view_id"] = parent["view_id"]
+        self._save_session(session)
+        return parent
 
     @staticmethod
     def _native_focus() -> int:
@@ -1919,7 +2152,7 @@ class GuiService:
         view: dict[str, Any],
         image_path: Path,
         interface_state: dict[str, Any] | None = None,
-        performed: bool = True,
+        performed: bool = False,
     ) -> dict[str, Any]:
         self._show_activity_view(session, frame, view)
         return {
@@ -1932,7 +2165,8 @@ class GuiService:
                 "parent_view_id": view["parent_view_id"],
                 "available_view_ids": list(frame["views"]),
                 "overlay": view["overlay"],
-                "focus": {"hwnd": frame.get("focus_window"), "error": frame.get("focus_error")},
+                "focus": {"hwnd": frame.get("focus_window"), "error": frame.get("focus_error"),
+                          "control_status": "not_checked"},
                 "foreground_window": frame["foreground_window"],
                 "target": session["target"],
                 "grid": view["grid"],
@@ -1957,7 +2191,7 @@ class GuiService:
             "image_path": str(image_path),
             "warnings": (["请求倍率已按父View尺寸等比例约束，输出宽高均不超过父View；需要进一步放大目标时请缩小选区。"]
                          if view.get("zoom_limited_by_parent", False) else [])
-                        + (["底图已放大至像素级观察，不增加原始细节。网格和编号在最终尺寸的底图上重新绘制。"]
+                        + (["已按原图放大并重绘网格，直接用当前格内比例定位。"]
                          if max(view["image_size"][axis] / view["source_rect_absolute"][axis]
                                 for axis in ("width", "height")) >= 8 else [])
                         + (["截图时键盘焦点未知或不存在；输入前会核对当前前台窗口及实时焦点。"]
@@ -2045,7 +2279,10 @@ class GuiService:
                 self.created_gui_sessions.discard(gui_session_id)
                 raise
             view = frame["views"]["root"]
-            return self._result_with_image(summary="已查看当前界面。", session=session, frame=frame, view=view, image_path=image_path)
+            activated = target_type == "window" and arguments.get("activate", False)
+            return self._result_with_image(summary="已激活目标窗口并取得画面。" if activated else "已查看当前界面。",
+                                           session=session, frame=frame, view=view, image_path=image_path,
+                                           performed=activated)
         gui_session_id = safe_session_id(str(arguments.get("gui_session_id") or ""))
         session = self._load_session(gui_session_id)
         if action == "view":
@@ -2068,6 +2305,8 @@ class GuiService:
                 view["overlay"] = rendered.info["overlay"]
                 if view["view_id"] == "root":
                     session["overlay_mode"] = arguments["overlay"]
+            if "overlay" in arguments or frame.get("display_view_id", "root") != view["view_id"]:
+                frame["display_view_id"] = view["view_id"]
                 self._save_session(session)
             return self._result_with_image(summary="已返回已有视图；未重新截图或执行输入。", session=session,
                                            frame=frame, view=view, image_path=folder / view["overlay_image"], performed=False)
@@ -2096,55 +2335,11 @@ class GuiService:
                 raise GuiError("STALE_FRAME", "只能放大当前最新Frame。")
             frame = self._frame(session, frame_id)
             parent = self._view(frame, str(arguments.get("view_id") or "root"))
-            ids = arguments.get("cell_ids")
-            if ids is None:
-                ids = [int(arguments.get("cell_id", 0))]
-            if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
-                raise GuiError("INVALID_CELL_SELECTION", "请选择不重复的网格编号。")
-            selected = [self._cell(parent, int(cell_id)) for cell_id in ids]
-            rows = [cell["row"] for cell in selected]
-            cols = [cell["column"] for cell in selected]
-            if len(selected) != (max(rows) - min(rows) + 1) * (max(cols) - min(cols) + 1):
-                raise GuiError("NON_RECTANGULAR_SELECTION", "所选格子必须组成连续、无缺口的完整矩形。")
-            rects = [cell["rect_absolute"] for cell in selected]
-            left, top = min(r["left"] for r in rects), min(r["top"] for r in rects)
-            cell_rect = {"left": left, "top": top,
-                         "width": max(r["left"] + r["width"] for r in rects) - left,
-                         "height": max(r["top"] + r["height"] for r in rects) - top}
+            view = self._add_zoom_view(session, frame, parent, arguments)
+            frame["display_view_id"] = view["view_id"]
             folder = self._session_dir(gui_session_id)
-            parent_raw = Image.open(folder / parent["raw_image"]).convert("RGB")
-            parent_rect = parent["source_rect_absolute"]
-            local = (
-                cell_rect["left"] - parent_rect["left"],
-                cell_rect["top"] - parent_rect["top"],
-                cell_rect["left"] - parent_rect["left"] + cell_rect["width"],
-                cell_rect["top"] - parent_rect["top"] + cell_rect["height"],
-            )
-            cropped = parent_raw.crop(local)
-            selection_id = "-".join(str(value) for value in sorted(ids))
-            view_id = selection_id if parent["view_id"] == "root" else f"{parent['view_id']}/{selection_id}"
-            if view_id in frame["views"]:
-                raise GuiError("VIEW_ALREADY_EXISTS", "该区域已经放大过，请直接使用已有View。")
-            view = self._create_view(
-                folder=folder,
-                frame_id=frame_id,
-                view_id=view_id,
-                raw=cropped,
-                source_rect=cell_rect,
-                grid_mode=str(arguments.get("grid_mode") or "auto"),
-                grid_target_cells=int(arguments.get("grid_target_cells", 16)),
-                grid_rows=arguments.get("grid_rows"),
-                grid_cols=arguments.get("grid_cols"),
-                zoom_scale_percent=int(arguments.get("zoom_scale_percent", DEFAULT_ZOOM_SCALE_PERCENT)),
-                overlay=arguments.get("overlay", parent["overlay"]["requested"]),
-                parent_view_id=parent["view_id"],
-                parent_display_scale=(parent["image_size"]["width"] / parent_rect["width"],
-                                      parent["image_size"]["height"] / parent_rect["height"]),
-                parent_image_size=(parent["image_size"]["width"], parent["image_size"]["height"]),
-            )
-            frame["views"][view_id] = view
             self._save_session(session)
-            return self._result_with_image(summary="已放大指定界面区域。", session=session, frame=frame, view=view, image_path=folder / view["overlay_image"])
+            return self._result_with_image(summary="已放大指定区域。可直接用本图的 frame_id、view_id 和格内比例点击。", session=session, frame=frame, view=view, image_path=folder / view["overlay_image"])
         if action in {"refresh", "wait"}:
             # A completed/partial action without a new screenshot invalidates input
             # coordinates, but the last saved image remains a comparison reference.
@@ -2215,7 +2410,7 @@ class GuiService:
             raise GuiError("TARGET_NOT_FOREGROUND", "截图时目标窗口再次失去前台焦点，请重新观察。")
         frame, path = self._create_frame(session, reason="target_window_activated", raw=raw, source_rect=rect)
         return self._result_with_image(summary="已激活原目标窗口并返回新Frame；请依据新图操作，旧坐标和预览已失效。",
-                                       session=session, frame=frame, view=frame["views"]["root"], image_path=path)
+                                       session=session, frame=frame, view=frame["views"]["root"], image_path=path, performed=True)
 
 
     def _require_frame(self, session: dict[str, Any], arguments: dict[str, Any]) -> dict[str, Any]:
@@ -2271,14 +2466,17 @@ class GuiService:
             raise GuiError("TARGET_GEOMETRY_CHANGED", "屏幕或目标窗口尺寸已经变化，请刷新界面后重试。")
         return frame, rect
 
-    def uia(self, arguments: dict[str, Any]) -> dict[str, Any]:
+    def _uia(self):
         if self.uia_adapter is None:
             path = Path(__file__).with_name("uia_adapter.py")
             spec = importlib.util.spec_from_file_location("tiance_gui_uia_adapter", path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             self.uia_adapter = module.UiaAdapter(self, GuiError, window_info, foreground_window, read_json, atomic_json)
-        return self.uia_adapter.handle(arguments)
+        return self.uia_adapter
+
+    def uia(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return self._uia().handle(arguments)
 
     def _check_drag_origin(self, frame: dict[str, Any], x: int, y: int) -> dict[str, Any]:
         if self.cancel_event.is_set():
@@ -2332,15 +2530,7 @@ class GuiService:
         preview = image.copy()
         draw = ImageDraw.Draw(preview)
         radius = max(6, min(14, round(min(preview.size) / 100)))
-        outline = max(2, radius // 3)
-        draw.ellipse(
-            (local_x - radius - outline, local_y - radius - outline, local_x + radius + outline, local_y + radius + outline),
-            fill=(255, 255, 255),
-        )
-        draw.ellipse(
-            (local_x - radius, local_y - radius, local_x + radius, local_y + radius),
-            fill=COORDINATE_PREVIEW_COLOR,
-        )
+        markers = [(local_x, local_y, COORDINATE_PREVIEW_COLOR)]
         end_marker = None
         if end_point is not None:
             # 两端使用同一图片坐标空间；不同放大区域的拖动回到root展示完整路径。
@@ -2349,18 +2539,22 @@ class GuiService:
             end_local_x = min(image.width - 1, int((end_source_x + 0.5) * image.width / source_rect["width"]))
             end_local_y = min(image.height - 1, int((end_source_y + 0.5) * image.height / source_rect["height"]))
             draw.line((local_x, local_y, end_local_x, end_local_y), fill="#FFE66D", width=3)
-            draw.ellipse((end_local_x - radius, end_local_y - radius, end_local_x + radius, end_local_y + radius), fill="#00DCFF", outline="white", width=2)
+            markers.append((end_local_x, end_local_y, "#00DCFF"))
             draw.text((local_x + radius, local_y), "START", fill="white", stroke_width=1, stroke_fill="black")
             draw.text((end_local_x + radius, end_local_y), "END", fill="white", stroke_width=1, stroke_fill="black")
-            end_marker = {"color": "#00DCFF", "center_x": end_local_x, "center_y": end_local_y}
+            end_marker = {"coordinate_space": "image_top_left", "color": "#00DCFF", "center_x": end_local_x, "center_y": end_local_y}
         elif arguments.get("action") == "scroll":
             dx, dy = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}[arguments["direction"]]
             arrow_x = max(4, min(image.width - 5, local_x + dx * radius * 4))
             arrow_y = max(4, min(image.height - 5, local_y + dy * radius * 4))
             draw.line((local_x, local_y, arrow_x, arrow_y), fill="#FFE66D", width=3)
             draw.polygon([(arrow_x, arrow_y), (arrow_x - dx * 8 + dy * 5, arrow_y - dy * 8 - dx * 5), (arrow_x - dx * 8 - dy * 5, arrow_y - dy * 8 + dx * 5)], fill="#FFE66D")
-        if end_point is not None or arguments.get("action") == "scroll":
-            draw.ellipse((local_x - radius, local_y - radius, local_x + radius, local_y + radius), fill=COORDINATE_PREVIEW_COLOR, outline="white", width=2)
+        for mx, my, color in markers:
+            gap = draw_point_marker(draw, mx, my, radius, color)
+        # Keep the actual target pixels visible, including where a drag path or scroll arrow crosses them.
+        for mx, my, _ in markers:
+            box = (mx - gap + 1, my - gap + 1, mx + gap, my + gap)
+            preview.paste(image.crop(box), box)
         safe_view = "root" if view["view_id"] == "root" else "zoom_" + re.sub(r"[^0-9A-Za-z_-]", "_", view["view_id"])
         preview_path = folder / f"frame_{int(frame['frame_id']):03d}" / f"{safe_view}_point_{uuid4().hex[:8]}.png"
         preview.save(preview_path, format="PNG", optimize=True)
@@ -2393,7 +2587,7 @@ class GuiService:
                 "screen_y": screen_y,
                 "coordinate_origin": "cell_bottom_left",
             },
-            "marker": {"color": COORDINATE_PREVIEW_COLOR_HEX, "center_x": local_x, "center_y": local_y},
+            "marker": {"coordinate_space": "image_top_left", "color": COORDINATE_PREVIEW_COLOR_HEX, "center_x": local_x, "center_y": local_y},
         })
         if end_marker is not None:
             result["data"]["end_marker"] = end_marker
@@ -2410,6 +2604,11 @@ class GuiService:
         resolved["action"] = action
         for key in MOUSE_ACTION_OPTIONS[action]:
             resolved[key] = arguments.get(key, MOUSE_ACTION_DEFAULTS[key])
+        if "viewport_percent" in arguments:
+            self._validate_viewport_scroll(action, arguments)
+            resolved.pop("notches")
+            resolved.pop("interval_ms")
+            resolved["viewport_percent"] = arguments["viewport_percent"]
         if action == "drag":
             resolved["to"] = arguments["to"]
         resolved["screenshot_delay_seconds"] = self._screenshot_delay(arguments)
@@ -2427,10 +2626,14 @@ class GuiService:
         if operation == "click":
             detail = f"（{arguments['button']}，{arguments['clicks']}次，每次按住{arguments['click_hold_ms']}毫秒）"
         elif operation == "scroll":
-            detail = f"（{arguments['direction']}，{arguments['notches']}格）"
+            amount = f"可视高度的{arguments['viewport_percent']}%" if "viewport_percent" in arguments else f"{arguments['notches']}格"
+            detail = f"（{arguments['direction']}，{amount}）"
         elif operation == "drag":
             detail = "（粉色起点、蓝色终点、黄色路径）"
-        result["summary"] = f"已预览{labels[operation]}{detail}，尚未执行。确认后用execute_preview和preview_id执行。"
+        next_step = "确认后用execute_preview和preview_id执行。"
+        if operation == "click" and arguments["view_id"] == "root":
+            next_step = "当前为整图。若要点按钮，先用gui_inspect zoom放大到按钮覆盖所选小格约一半，再按格内比例重新定位。"
+        result["summary"] = f"已预览{labels[operation]}{detail}，尚未执行。{next_step}"
         result["data"].update({"preview_id": preview_id, "preview_status": "pending", "operation": arguments})
         record = {
             "preview_id": preview_id, "lock_id": self.lock_id, "status": "pending", "created_at": now_iso(),
@@ -2472,6 +2675,8 @@ class GuiService:
             execution_status = "completed" if record["input_completed"] else "partial" if sent else "not_started"
             code = exc.code if isinstance(exc, GuiError) else "GUI_INTERNAL_ERROR"
             details = dict(exc.details) if isinstance(exc, GuiError) else {}
+            if details.get("execution_status") == "unknown" and not record["input_completed"]:
+                execution_status = "unknown"
             details.update({"execution_status": execution_status, "input_events_sent": sent})
             result = {"ok": False, "error": str(exc), "error_info": {"code": code, "message": str(exc), "details": details}, "warnings": [], "data": {"gui_session_id": session["gui_session_id"], "performed": bool(sent)}}
             # 失败也尽可能返回当前画面，但用户已退出时不再抓屏。
@@ -2490,7 +2695,7 @@ class GuiService:
             if not self.cancel_event.is_set():
                 result["warnings"].append("请调用gui_inspect refresh核对当前界面后再决定下一步；同一预览编号不会再次执行。")
             result["data"].update(details)
-            status = "expired" if not sent else "failed"
+            status = "expired" if execution_status == "not_started" else "failed"
         result["data"].update({"preview_id": preview_id, "preview_status": status, "preview_reused": False})
         result["data"].setdefault("execution_status", "completed" if record["input_completed"] else "not_started")
         record.update({"status": status, "finished_at": now_iso(), "result": result})
@@ -2514,10 +2719,12 @@ class GuiService:
         except Exception as error:
             exc = error if isinstance(error, GuiError) else GuiError("GUI_INPUT_FAILED", str(error))
             sent = self.input_events_sent - sent_before
-            exc.details.update({"input_events_sent": sent, "performed": bool(sent),
-                                "execution_status": "partial" if sent or exc.details.get("completed_actions") else "not_started",
+            status = exc.details.get("execution_status")
+            if status != "unknown":
+                status = "partial" if sent or exc.details.get("completed_actions") else "not_started"
+            exc.details.update({"input_events_sent": sent, "performed": bool(sent), "execution_status": status,
                                 "foreground_window": foreground_window()})
-            if sent:
+            if sent or status == "unknown":
                 try:
                     self._invalidate_frame(session)
                 except Exception as state_error:
@@ -2544,6 +2751,7 @@ class GuiService:
         action_name: str,
         action_data: dict[str, Any],
         screenshot_delay_seconds: float,
+        view_id: str | None = None,
     ) -> dict[str, Any]:
         external_mouse = self.external_mouse_events > mouse_before
         external_keyboard = self.external_keyboard_events > keyboard_before
@@ -2552,7 +2760,8 @@ class GuiService:
             "external_mouse_input": external_mouse,
             "external_keyboard_input": external_keyboard,
         }
-        observed = session["frames"][-1]["foreground_window"]
+        previous = session["frames"][-1]
+        observed = previous["foreground_window"]
         data = {"gui_session_id": session["gui_session_id"], "target": session["target"],
                 "performed": True, "execution_status": "completed", "action": action_data,
                 "screenshot_delay_seconds": screenshot_delay_seconds}
@@ -2571,13 +2780,27 @@ class GuiService:
         try:
             self._interruptible_sleep(screenshot_delay_seconds)
             raw, rect = self._capture_target(session["target"])
-            frame, image_path = self._create_frame(session, reason=f"after_{action_name}", raw=raw, source_rect=rect)
+            frame, _ = self._create_frame(session, reason=f"after_{action_name}", raw=raw, source_rect=rect)
+            try:
+                view = self._action_view(session, previous, frame, view_id or previous.get("display_view_id", "root"))
+                zoom_warning = None
+            except (OSError, GuiError):
+                view = frame["views"]["root"]
+                zoom_warning = "局部图未生成，已返回本次操作后的整窗截图。"
+            descriptions = {"click": "已发送鼠标点击", "type_text": "已发送文本输入",
+                            "press_key": "已发送按键", "hotkey": "已发送组合键"}
+            summary = descriptions.get(action_name, f"已执行 GUI {action_name} 操作")
+            summary += "，已取得操作后的画面。"
+            if action_name in {"click", "type_text"}:
+                summary += "具体焦点控件未核对；需要时可用 gui_uia inspect 查看。"
             result = self._result_with_image(
-                summary=f"GUI {action_name}操作已执行并返回最新界面。",
-                session=session, frame=frame, view=frame["views"]["root"], image_path=image_path,
+                summary=summary, session=session, frame=frame, view=view,
+                image_path=self._session_dir(session["gui_session_id"]) / view["overlay_image"], performed=True,
                 interface_state=state,
             )
             result["data"]["observation_status"] = "captured"
+            if zoom_warning:
+                result["warnings"].append(zoom_warning)
         except Exception as error:
             # A failed frame save may have changed the in-memory latest frame.
             try:
@@ -2650,10 +2873,7 @@ class GuiService:
                     self._mouse_drag(x, y, end_x, end_y, str(arguments.get("button") or "left"), int(arguments.get("duration_ms", 0)), origin_frame=frame)
                 action_data.update({"to": {"x": end_x, "y": end_y}, "button": str(arguments.get("button") or "left"), "modifiers": modifiers})
             elif action == "scroll":
-                modifiers = self._normalize_modifiers(arguments.get("modifiers"))
-                with self._hold_modifiers(modifiers):
-                    self._mouse_scroll(x, y, str(arguments.get("direction") or "down"), int(arguments.get("notches", 3)), int(arguments.get("interval_ms", 120)))
-                action_data.update({"direction": str(arguments.get("direction") or "down"), "notches": int(arguments.get("notches", 3)), "modifiers": modifiers})
+                action_data.update(self._scroll_at(session, x, y, arguments, interval_ms=120))
             elif action == "mouse_down":
                 self._mouse_move(x, y, 0)
                 button = self._button(arguments.get("button"))
@@ -2674,6 +2894,7 @@ class GuiService:
             action_name=action,
             action_data=action_data,
             screenshot_delay_seconds=arguments["screenshot_delay_seconds"],
+            view_id=mouse_review_view(arguments),
         )
 
     def _check_keyboard_target(self, frame: dict[str, Any]) -> None:
@@ -2737,8 +2958,12 @@ class GuiService:
             raise GuiError("INVALID_ARGUMENT", "actions必须包含1到50个动作。")
         if any(not isinstance(item, dict) for item in actions):
             raise GuiError("INVALID_ARGUMENT", "所有批量动作必须为对象。")
+        for item in actions:
+            if "viewport_percent" in item:
+                self._validate_viewport_scroll(item.get("type"), item)
         self._preflight(session)
         results: list[dict[str, Any]] = []
+        review_view = frame.get("display_view_id", "root")
         with self._ai_input(session) as counters:
             for index, item in enumerate(actions):
                 inputs_before = self.input_events_sent
@@ -2752,10 +2977,12 @@ class GuiService:
                         self._check_keyboard_target(frame)
                     elif kind != "wait":
                         self._require_frame(session, item)
-                    self._publish_activity(action={"tool": "batch", "name": kind, "phase": "running",
+                    self._publish_activity(if_tool="batch", action={"tool": "batch", "name": kind, "phase": "running",
                                                    "step": index + 1, "total": len(actions)})
                     result = self._execute_batch_item(session, item)
                     results.append(result)
+                    if "view_id" in item:
+                        review_view = mouse_review_view(item)
                 except Exception as error:
                     exc = error if isinstance(error, GuiError) else GuiError("GUI_BATCH_FAILED", "批量操作失败，后续动作已停止。")
                     exc.details.update({"completed_actions": len(results), "failed_action_index": index,
@@ -2764,7 +2991,7 @@ class GuiService:
                     raise exc
         return self._finish_action(
             session=session, mouse_before=counters[0], keyboard_before=counters[1],
-            action_name="batch", action_data={"type": "batch", "actions": results}, screenshot_delay_seconds=delay,
+            action_name="batch", action_data={"type": "batch", "actions": results}, screenshot_delay_seconds=delay, view_id=review_view,
         )
 
     def _execute_batch_item(self, session: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
@@ -2779,8 +3006,7 @@ class GuiService:
                 with self._hold_modifiers(self._normalize_modifiers(item.get("modifiers"))):
                     self._mouse_click(x, y, str(item.get("button") or "left"), int(item.get("clicks", 1)), int(item.get("interval_ms", 20)), click_hold_ms)
             elif action == "scroll":
-                with self._hold_modifiers(self._normalize_modifiers(item.get("modifiers"))):
-                    self._mouse_scroll(x, y, str(item.get("direction") or "down"), int(item.get("notches", 3)), int(item.get("interval_ms", 20)))
+                scroll = self._scroll_at(session, x, y, item, interval_ms=20)
             elif action == "mouse_down":
                 self._mouse_move(x, y, 0)
                 button = self._button(item.get("button"))
@@ -2790,6 +3016,8 @@ class GuiService:
                 button = self._button(item.get("button"))
                 self._mouse_flag(MOUSE_BUTTON_FLAGS[button][1], button=button)
             result = {"type": action, "screen_point": {"x": x, "y": y}}
+            if action == "scroll":
+                result.update(scroll)
             if action == "click":
                 result["click_hold_ms"] = click_hold_ms
             return result
@@ -2944,6 +3172,34 @@ class GuiService:
         finally:
             if pressed:
                 self._mouse_flag(up, button=chosen, allow_cancelled=True)
+
+    @staticmethod
+    def _validate_viewport_scroll(action, args):
+        percent = args["viewport_percent"]
+        if (action != "scroll" or type(percent) is not int or percent not in (25, 50, 75, 100)
+                or args.get("direction", "down") not in ("up", "down")
+                or "notches" in args or "interval_ms" in args or args.get("modifiers")):
+            raise GuiError("INVALID_ARGUMENT", "viewport_percent 仅支持上下滚动 25、50、75、100%，不能混用滚轮格数、间隔或修饰键。")
+
+    def _scroll_at(self, session, x, y, args, *, interval_ms):
+        direction = args.get("direction", "down")
+        if "viewport_percent" in args:
+            target = session["target"]
+            hit = user32.WindowFromPoint(POINT(x, y))
+            hwnd = int(user32.GetAncestor(hit, 2) or 0) if hit else 0
+            if not hwnd or (target["type"] == "window" and hwnd != target["hwnd"]):
+                raise GuiError("SCROLL_TARGET_CHANGED", "滚动落点不在目标窗口内，请重新观察。")
+            info = window_info(hwnd)
+            receipt = self._uia().scroll_viewport(info, x, y, direction, args["viewport_percent"],
+                                                  require_foreground=target["type"] == "window")
+            if receipt["moved"]:
+                self.input_events_sent += 1
+            return {"direction": direction, "viewport_percent": args["viewport_percent"], **receipt}
+        modifiers = self._normalize_modifiers(args.get("modifiers"))
+        notches = int(args.get("notches", 3))
+        with self._hold_modifiers(modifiers):
+            self._mouse_scroll(x, y, direction, notches, int(args.get("interval_ms", interval_ms)))
+        return {"direction": direction, "notches": notches, "modifiers": modifiers}
 
     def _mouse_scroll(self, x: int, y: int, direction: str, notches: int, interval_ms: int) -> None:
         chosen = str(direction).lower()

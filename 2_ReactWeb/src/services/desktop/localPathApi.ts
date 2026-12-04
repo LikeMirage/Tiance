@@ -5,7 +5,7 @@ export function revealDesktopLocalPath(path: string) {
   return revealInFileExplorer("/api/desktop/local-path/reveal", {
     method: "POST",
     body: JSON.stringify({ path }),
-  });
+  }, { kind: "local", path });
 }
 
 export function openDesktopLocalPath(path: string) {

@@ -57,6 +57,7 @@ class BackendProcessManager:
         self._on_backend_unavailable: Callable[[str], None] | None = None
         self._on_backend_health_changed: Callable[[bool], None] | None = None
         self._stopping = False
+        self.exit_stage = "tasks"
         self._lock = threading.Lock()
 
     @property
@@ -173,6 +174,7 @@ class BackendProcessManager:
             monitor.start()
 
     def prepare_exit(self) -> None:
+        self.exit_stage = "tasks"
         with self._lock:
             process, lease = self._process, self._lease
         if process is None or process.poll() is not None:
@@ -182,6 +184,7 @@ class BackendProcessManager:
         try:
             while process.poll() is None:
                 state = self._request_exit_preparation(lease, method="POST")
+                self.exit_stage = state.get("stage", "tasks")
                 if state.get("ready") is True and state.get("pending_tasks") == 0:
                     return
                 if not isinstance(state.get("pending_tasks"), int) or state["pending_tasks"] <= 0:

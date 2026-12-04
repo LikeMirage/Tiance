@@ -24,6 +24,12 @@ export async function loadSelectedConversationList(
   signal?: AbortSignal,
   usePrefetch = false,
 ): Promise<ConversationSessionListResponse> {
+  signal?.throwIfAborted();
+  // A known target can fetch its detail while the list checks membership.
+  // Observe rejection immediately, even if the list fails or selects a fallback.
+  const selectedDetail = selectedId
+    ? Promise.allSettled([getProjectConversationDetail(projectId, selectedId, signal)] as const)
+    : null;
   const prepared = usePrefetch ? await summaryPrefetch.take(projectId, signal) : null;
   signal?.throwIfAborted();
   const summary = prepared && (!selectedId || prepared.items.some(item => item.session_id === selectedId))
@@ -42,7 +48,17 @@ export async function loadSelectedConversationList(
   if (!activeId) return { ...summary, active_session_id: null, session_states: states };
   let detail;
   try {
-    detail = await getProjectConversationDetail(projectId, activeId, signal);
+    if (activeId === selectedId && selectedDetail) {
+      const [result] = await selectedDetail;
+      if (result.status === "fulfilled") detail = result.value;
+      // A fresh list can see a session created just after the parallel read.
+      else if (summary === prepared || !(result.reason instanceof HttpRequestError && result.reason.status === 404)) {
+        throw result.reason;
+      }
+    }
+    if (!detail || detail.revision < summary.revision) {
+      detail = await getProjectConversationDetail(projectId, activeId, signal);
+    }
   } catch (error) {
     // A session can be deleted between hovering a project and selecting it.
     if (summary === prepared && error instanceof HttpRequestError && error.status === 404) {

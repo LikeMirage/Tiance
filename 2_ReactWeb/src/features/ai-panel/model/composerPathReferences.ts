@@ -58,12 +58,16 @@ function projectRelativePath(path: string, projectRootPath: string): string | nu
     ? normalizedRoot.toLocaleLowerCase()
     : normalizedRoot;
   if (comparablePath === comparableRoot) return ".";
-  if (!comparablePath.startsWith(`${comparableRoot}/`)) return null;
-  return normalizedPath.slice(normalizedRoot.length + 1);
+  const prefix = comparableRoot.endsWith("/") ? comparableRoot : `${comparableRoot}/`;
+  if (!comparablePath.startsWith(prefix)) return null;
+  return normalizedPath.slice(normalizedRoot.endsWith("/") ? normalizedRoot.length : normalizedRoot.length + 1);
 }
 
 export function normalizeAbsolutePath(path: string) {
-  const normalized = path.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  const slashPath = path.trim().replace(/\\/g, "/");
+  const normalized = /^(?:[a-z]:)?\/+$/i.test(slashPath)
+    ? slashPath.replace(/\/+$/, "/")
+    : slashPath.replace(/\/+$/, "");
   return isAbsolutePath(normalized) ? normalized : "";
 }
 

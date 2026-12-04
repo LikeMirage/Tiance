@@ -164,6 +164,6 @@ if __name__ == "__main__":
     print(f"Tiance Shell Python: {sys.executable}", flush=True)
     mark("run.py: starting main")
     try:
-        main()
+        main(mark_exiting=single_instance_lock.mark_exiting)
     finally:
         single_instance_lock.close()

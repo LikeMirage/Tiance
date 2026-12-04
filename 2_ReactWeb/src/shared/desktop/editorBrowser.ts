@@ -17,6 +17,7 @@ export function useEditorBrowserAvailable() {
 function pageOperationsVersion() {
   const api = typeof window !== "undefined" ? window.pywebview?.api : undefined;
   if (!api?.editor_web_prepare) return 0;
+  if (api.editor_web_step_v5) return 5;
   if (api.editor_web_step_v4) return 4;
   return api.editor_web_step_v3 ? 3 : api.editor_web_step ? 2 : 0;
 }
@@ -35,11 +36,17 @@ export function prepareEditorWebPage(resolveTarget: () => OpenEditorWebPage) {
   });
 }
 
+export async function readEditorDownloads() {
+  const api = typeof window !== "undefined" ? window.pywebview?.api : undefined;
+  if (!api?.editor_web_downloads) throw new Error("当前桌面壳不支持读取网页下载记录。");
+  return api.editor_web_downloads();
+}
+
 export async function runEditorPageStep(resolveTarget: () => string, step: Record<string, unknown>) {
   // Finish pending layout first. A slow page must not block hiding or closing its tab.
   await lastCall;
   const api = window.pywebview?.api;
-  const execute = api?.editor_web_step_v4 ?? api?.editor_web_step_v3 ?? api?.editor_web_step;
+  const execute = api?.editor_web_step_v5 ?? api?.editor_web_step_v4 ?? api?.editor_web_step_v3 ?? api?.editor_web_step;
   if (!execute) throw new Error("桌面壳未提供网页操作能力，请重启天策。");
   return execute(resolveTarget(), step);
 }

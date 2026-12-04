@@ -4,6 +4,11 @@
   "description": "draw/update/delete 必须指定 gui_session_id，其他动作可指定会话或作用于当前项目全部标注。引用真实返回的 Frame、View 和标注 ID；不要求界面锁。完整流程见本工具“操作流程与注意事项”。",
   "additionalProperties": false,
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「标出图中两处异常的位置」。",
+      "permission_type": "none"
+    },
     "action": {
       "type": "string",
       "enum": [
@@ -675,7 +680,8 @@
             ]
           },
           "permission_type": "none"
-        }
+        },
+        "call_summary": {}
       },
       "required": [
         "action",
@@ -853,7 +859,8 @@
             ]
           },
           "permission_type": "none"
-        }
+        },
+        "call_summary": {}
       },
       "required": [
         "action",
@@ -883,7 +890,8 @@
             "pattern": "^ann_[a-f0-9]{32}$"
           },
           "permission_type": "none"
-        }
+        },
+        "call_summary": {}
       },
       "required": [
         "action",
@@ -902,7 +910,8 @@
           "type": "string",
           "pattern": "^gui_[a-f0-9]{32}$",
           "permission_type": "none"
-        }
+        },
+        "call_summary": {}
       },
       "required": [
         "action"
@@ -919,7 +928,8 @@
           "type": "string",
           "pattern": "^gui_[a-f0-9]{32}$",
           "permission_type": "none"
-        }
+        },
+        "call_summary": {}
       },
       "required": [
         "action"
@@ -936,7 +946,8 @@
           "type": "string",
           "pattern": "^gui_[a-f0-9]{32}$",
           "permission_type": "none"
-        }
+        },
+        "call_summary": {}
       },
       "required": [
         "action"

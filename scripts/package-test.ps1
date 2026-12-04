@@ -48,7 +48,6 @@ try {
             "Tiance.exe",
             "LICENSE"
             "scripts\package-providers.json"
-            "scripts\build-remote-gateway.ps1"
             "scripts\gateway-build-integrity.ps1"
             "scripts\sync-speech-core.py"
             ".gitattributes"
@@ -88,9 +87,8 @@ try {
     Assert-PackageThemeSelection -Treeish $treeish
     $packageTree = New-PackageProviderTree -Treeish $treeish -TemporaryDirectory $work
     # These inputs are needed only while verifying the selected Git snapshot.
-    $verificationPaths = @(& git ls-tree --name-only $packageTree -- global.json NuGet.Config nuget.config Directory.Build.props Directory.Build.targets Directory.Packages.props scripts/sync-speech-core.py)
-    if ($LASTEXITCODE -ne 0) { throw "Cannot read gateway build configuration." }
-    $verificationPaths += @("scripts/build-remote-gateway.ps1", "scripts/gateway-build-integrity.ps1")
+    $verificationPaths = @(& git ls-tree --name-only $packageTree -- scripts/sync-speech-core.py)
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read runtime verification inputs." }
     & git archive --format=tar --output=$archive $packageTree -- `
         Tiance.exe LICENSE system runtime Data 1_PythonServer 2_ReactWeb/dist 3_PyWebView @verificationPaths
     if ($LASTEXITCODE -ne 0) {
@@ -107,7 +105,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Speech runtime verification failed in the test snapshot." }
     }
     foreach ($relativePath in $verificationPaths) { Remove-Item -LiteralPath (Join-Path $stage $relativePath) }
-    Remove-Item -LiteralPath (Join-Path $stage "scripts")
+    if ($verificationPaths.Count) { Remove-Item -LiteralPath (Join-Path $stage "scripts") }
 
     $requiredFiles = @(
         "Tiance.exe",
@@ -115,7 +113,7 @@ try {
         "1_PythonServer/run.py",
         "2_ReactWeb/dist/index.html",
         "3_PyWebView/run.py",
-        "runtime/gateway/TianceRemoteGateway.exe"
+        "3_PyWebView/gateway/main.py"
     )
     foreach ($relativePath in $requiredFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $stage $relativePath) -PathType Leaf)) {

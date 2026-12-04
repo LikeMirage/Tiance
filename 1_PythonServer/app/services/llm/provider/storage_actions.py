@@ -18,12 +18,14 @@ class ProviderStorageActionsService:
         self._store = store
         self._reveal_directory = reveal_directory
 
-    def reveal_provider_directory(self, provider_id: str) -> None:
+    def get_provider_directory(self, provider_id: str) -> Path:
         if not self._store.has_provider(provider_id):
             raise NotFoundError(f"Provider '{provider_id}' was not found.")
+        return self._store.provider_dir(provider_id)
 
+    def reveal_provider_directory(self, provider_id: str) -> None:
         try:
-            self._reveal_directory(self._store.provider_dir(provider_id))
+            self._reveal_directory(self.get_provider_directory(provider_id))
         except FileExplorerOpenError as exc:
             raise BadRequestError("无法在资源管理器中打开供应商目录。") from exc
 

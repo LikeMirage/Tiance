@@ -56,11 +56,11 @@ export async function getWorkspaceLayoutPreferences(
   return mapWorkspaceLayoutPreferences(response);
 }
 
-export function getWorkspaceLayoutPreferencesWithTimeout(): Promise<WorkspaceLayoutPreferences> {
+export function getWorkspaceLayoutPreferencesWithTimeout(timeoutMs = WORKSPACE_LAYOUT_REQUEST_TIMEOUT_MS): Promise<WorkspaceLayoutPreferences> {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => {
     controller.abort();
-  }, WORKSPACE_LAYOUT_REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
 
   return getWorkspaceLayoutPreferences({ signal: controller.signal }).finally(() => {
     window.clearTimeout(timeoutId);

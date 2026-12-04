@@ -3,6 +3,11 @@
   "description": "转换 Markdown、从 Word 样本提取模板，或列出已有模板。Markdown 中的复杂表格使用 table-ref 指令引用外部 .xlsx；action 省略时为 convert。",
   "additionalProperties": false,
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「将周报转换为 Word」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "none",
       "type": "string",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { getGatewaySecurityStatus } from "../../../services/security/gatewaySecurity";
 
 import {
   diagnoseGithubConnection,
@@ -16,14 +17,19 @@ export function useNetworkSettings() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
   const [isDiagnosing, setIsDiagnosing] = useState(false);
 
   useEffect(() => {
     let isStale = false;
     async function load() {
       try {
-        const response = await getNetworkSettings();
+        const [response, canManage] = await Promise.all([
+          getNetworkSettings(),
+          getGatewaySecurityStatus().then(status => status.can_manage_security, () => false),
+        ]);
         if (isStale) return;
+        setCanEdit(canManage);
         setDraft(response.settings);
         setSaved(response.settings);
         setDefaults(response.default_settings);
@@ -51,7 +57,7 @@ export function useNetworkSettings() {
   );
 
   const save = useCallback(async () => {
-    if (!draft || isSaving) return;
+    if (!canEdit || !draft || isSaving) return;
     setIsSaving(true);
     try {
       const response = await saveNetworkSettings(draft);
@@ -64,7 +70,7 @@ export function useNetworkSettings() {
     } finally {
       setIsSaving(false);
     }
-  }, [draft, isSaving]);
+  }, [canEdit, draft, isSaving]);
 
   const reset = useCallback(() => {
     if (defaults) {
@@ -89,6 +95,7 @@ export function useNetworkSettings() {
   }, [isDiagnosing]);
 
   return {
+    canEdit,
     diagnostic,
     draft,
     error,

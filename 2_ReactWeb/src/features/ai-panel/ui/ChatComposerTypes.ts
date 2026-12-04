@@ -37,6 +37,7 @@ export type ChatComposerInputState = {
   onExternalFileDrop?: (event: DesktopFileDropEvent) => void;
   onDropProjectFile?: (file: ProjectFileDragData) => void;
   onPasteFiles?: (files: File[]) => Promise<void>;
+  onDeviceFiles?: (files: File[]) => Promise<void>;
   onSelectExternalFiles: () => Promise<void>;
   onRemoveFileReference?: (referenceId: string) => void;
   onRemoveImageReference?: (referenceId: string) => void;

@@ -55,6 +55,11 @@
   ],
   "description": "先等待 gui_runtime start 成功；除列窗口外，操作使用 gui_inspect 建立的真实会话与最新观察结果。用户中断或解锁后须重新建立会话。完整流程及异常处理见本工具“操作流程与注意事项”。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「输入订单编号，查找待核对的订单」。",
+      "permission_type": "none"
+    },
     "screenshot_delay_seconds": {
       "type": "number",
       "minimum": 0,

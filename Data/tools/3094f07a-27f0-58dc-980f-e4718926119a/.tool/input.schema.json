@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "向工具调用上下文所属项目中已经存在的 AI 会话发送普通用户消息。工具自行校验目标会话是否可启动；同一会话不允许同时生成两轮回复，新消息不会静默排队。工具会在消息正文末尾追加实时来源会话名称和 ID。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「向核对会话询问处理进度」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "tiance_data_write",
       "description": "要执行的会话交互动作。",

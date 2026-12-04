@@ -37,7 +37,6 @@ import {
   type ProjectOverviewSessionWithDisplayUsage,
 } from "../model/projectOverviewUsage";
 import { useProjectOverviewSessionTree } from "../model/useProjectOverviewSessionTree";
-import { rememberOverviewSelection } from "../../../services/project/getProjectOverview";
 import { ProjectOverviewSessionTreeList } from "./ProjectOverviewSessionTree";
 
 type ProjectOverviewCardProps = {
@@ -246,10 +245,7 @@ export function ProjectOverviewCard({
               onCommitSessionRename={onCommitSessionRename}
               onOpenSessionContextMenu={(session, position) =>
                 onOpenSessionContextMenu(projectId, session, position)}
-              onSelectSession={(sessionId) => {
-                rememberOverviewSelection(item);
-                void onSelectSession(projectId, sessionId);
-              }}
+              onSelectSession={(sessionId) => void onSelectSession(projectId, sessionId)}
               renameError={renameError}
               renamingSessionBusy={renamingSessionBusy}
               renamingSessionId={renamingSessionId}

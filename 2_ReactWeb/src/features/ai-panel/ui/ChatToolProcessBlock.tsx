@@ -4,6 +4,7 @@ import { CaretDown, CaretRight, Check, X } from "@phosphor-icons/react";
 
 import { submitToolPermissionDecision } from "../../../services/llm/submitToolPermissionDecision";
 import { useChatProcessFolds } from "../model/chatProcessFoldState";
+import { toolCallSummary } from "../model/toolCallSummary";
 
 import type {
   ChatAssistantProcessItem,
@@ -210,6 +211,7 @@ function ToolProcessCard({
   const result = item.error || item.result;
   const elapsedSeconds = resolveToolProcessElapsedSeconds(item, clockTick);
   const permissionRequest = item.permissionRequest ?? null;
+  const summary = toolCallSummary(item);
 
   const decidePermission = async (decision: "allow" | "deny") => {
     if (!permissionRequest || submittingDecision) return;
@@ -241,7 +243,7 @@ function ToolProcessCard({
               <CaretRight size={14} weight="bold" />
             )}
           </span>
-          <span className="chat-msg__tool-name">{item.name || "tool"}</span>
+          <span className="chat-msg__tool-name" title={summary || undefined}>{summary || item.name || "tool"}</span>
         </button>
         <span className="chat-msg__tool-meta">
           {permissionRequest ? (
@@ -305,6 +307,7 @@ function ToolProcessCard({
       </div>
       <SlidingContent expanded={isExpanded}>
         <>
+          {summary && item.name ? <ToolProcessPayload label="工具" value={item.name} /> : null}
           {item.arguments ? (
             <ToolProcessPayload label="参数" value={item.arguments} />
           ) : null}

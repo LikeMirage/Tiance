@@ -12,7 +12,9 @@ after(() => vite.close());
 const { useMobileDesktopBridge } = await vite.ssrLoadModule("/src/features/mobile-access/model/useMobileDesktopBridge.ts");
 const { collectRendererSourceMetrics } = await vite.ssrLoadModule("/src/shared/diagnostics/rendererDiagnostics.ts");
 
-test("手机请求读取指定会话配置，重试传输不改变目标或桌面草稿", async () => {
+test("局域网 HTTP 下手机桥能读取指定会话，重试传输沿用同一标识", async (t) => {
+  const getRandomValues = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+  t.mock.getter(globalThis, "crypto", () => ({ getRandomValues }));
   const previous = globalThis.fetch;
   const calls=[];
   const job={id:"j",project_id:"remote-project",session_id:"remote-session",user_message_id:"mobile_j",content:"hello",references:[]};
@@ -42,6 +44,9 @@ test("手机请求读取指定会话配置，重试传输不改变目标或桌�
     await act(async()=>{view=create(createElement(Probe));});
     await new Promise(resolve=>setTimeout(resolve,1300));
     assert.equal(prepared,2);
+    const owners = calls.filter(url => url.includes("/poll?")).map(url => new URL(url).searchParams.get("owner"));
+    assert.equal(new Set(owners).size, 1);
+    assert.match(owners[0], /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i);
     const metrics = collectRendererSourceMetrics();
     assert.equal(metrics.mobile_bridge_instances, 1);
     assert.equal(metrics.mobile_pending, 0);

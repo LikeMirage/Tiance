@@ -1,4 +1,6 @@
 import { memo, useEffect, useRef } from "react";
+import { DotsThree } from "@phosphor-icons/react";
+import { useI18n } from "../../../shared/i18n";
 import type { DragEvent, MouseEvent } from "react";
 
 import type { FileWorkspaceBrowserNode } from "../model/fileWorkspaceBrowserTreeModel";
@@ -30,6 +32,7 @@ type FileWorkspaceTreeNodeProps = {
   onCreateFolder: (parentId?: string) => void;
   onNodeRenamed?: (previousNode: FileWorkspaceBrowserNode, renamedNode: FileWorkspaceBrowserNode) => void;
   onOpenFile?: (node: FileWorkspaceBrowserNode) => void;
+  onShowNodeActions?: (node: FileWorkspaceBrowserNode) => void;
   onCopyNodesToSystemClipboard?: (nodes: FileWorkspaceBrowserNode[]) => Promise<string[] | null>;
   onPasteFromSystemClipboard?: (
     clipboard: FileWorkspaceClipboardState,
@@ -55,6 +58,7 @@ export const FileWorkspaceTreeNode = memo(function FileWorkspaceTreeNode({
   onCreateFolder,
   onNodeRenamed,
   onOpenFile,
+  onShowNodeActions,
   onCopyNodesToSystemClipboard,
   onPasteFromSystemClipboard,
   onReferenceNode,
@@ -104,6 +108,7 @@ export const FileWorkspaceTreeNode = memo(function FileWorkspaceTreeNode({
   const handleContextMenu = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    if (onShowNodeActions) { onShowNodeActions(node); return; }
     if (browser.selectedNodeIds.has(node.id) && browser.selectedNodeIds.size > 1) {
       setContextMenu({
         mode: "selection",
@@ -205,6 +210,7 @@ export const FileWorkspaceTreeNode = memo(function FileWorkspaceTreeNode({
         ) : (
           <span className="fwt-name">{node.name}</span>
         )}
+        {onShowNodeActions && !isEditing && <NodeActionsButton node={node} onShow={onShowNodeActions} />}
       </div>
 
       {isExpanded && node.children.length > 0 ? (
@@ -222,6 +228,7 @@ export const FileWorkspaceTreeNode = memo(function FileWorkspaceTreeNode({
               onCreateFolder={onCreateFolder}
               onNodeRenamed={onNodeRenamed}
               onOpenFile={onOpenFile}
+              onShowNodeActions={onShowNodeActions}
               onCopyNodesToSystemClipboard={onCopyNodesToSystemClipboard}
               onPasteFromSystemClipboard={onPasteFromSystemClipboard}
               onReferenceNode={onReferenceNode}
@@ -257,6 +264,18 @@ export const FileWorkspaceTreeNode = memo(function FileWorkspaceTreeNode({
   );
 }, areFileWorkspaceTreeNodePropsEqual);
 
+function NodeActionsButton({ node, onShow }: {
+  node: FileWorkspaceBrowserNode; onShow: (node: FileWorkspaceBrowserNode) => void;
+}) {
+  const { t } = useI18n();
+  return <button type="button" className="fwt-node-actions"
+    aria-haspopup="dialog" aria-label={t("fileWorkspace.nodeActions", { name: node.name })}
+    onPointerDown={event => event.stopPropagation()}
+    onClick={event => { event.stopPropagation(); onShow(node); }}>
+    <DotsThree size={22} weight="bold" aria-hidden="true" />
+  </button>;
+}
+
 function areFileWorkspaceTreeNodePropsEqual(
   previous: FileWorkspaceTreeNodeProps,
   next: FileWorkspaceTreeNodeProps,
@@ -274,6 +293,7 @@ function areFileWorkspaceTreeNodePropsEqual(
     previous.nodeDragData === next.nodeDragData &&
     previous.onNodeRenamed === next.onNodeRenamed &&
     previous.onOpenFile === next.onOpenFile &&
+    previous.onShowNodeActions === next.onShowNodeActions &&
     previous.onCopyNodesToSystemClipboard === next.onCopyNodesToSystemClipboard &&
     previous.onPasteFromSystemClipboard === next.onPasteFromSystemClipboard &&
     previous.onReferenceNode === next.onReferenceNode &&
@@ -281,6 +301,7 @@ function areFileWorkspaceTreeNodePropsEqual(
     previous.setClipboard === next.setClipboard &&
     previous.setContextMenu === next.setContextMenu &&
     previous.setPendingDeleteNodeIds === next.setPendingDeleteNodeIds &&
+    previous.browser.assetUrl === next.browser.assetUrl &&
     previous.browser.cancelInlineEdit === next.browser.cancelInlineEdit &&
     previous.browser.renameNode === next.browser.renameNode &&
     previous.browser.selectNode === next.browser.selectNode &&

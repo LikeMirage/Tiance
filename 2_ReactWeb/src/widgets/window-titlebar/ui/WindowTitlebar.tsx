@@ -9,6 +9,7 @@ import {
   CloseIcon,
   MaximizeIcon,
   MinimizeIcon,
+  PinIcon,
   RestoreIcon,
 } from "./windowTitlebarIcons";
 
@@ -21,6 +22,7 @@ export function WindowTitlebar({ onRequestClose }: WindowTitlebarProps) {
   const {
     state,
     minimize,
+    toggleAlwaysOnTop,
     toggleMaximize,
     close,
     getBounds,
@@ -57,6 +59,19 @@ export function WindowTitlebar({ onRequestClose }: WindowTitlebarProps) {
       </div>
 
       <div className="window-titlebar__controls" aria-label={t("common.windowControls.group")}>
+        {state.available && typeof window.pywebview?.api?.toggle_window_always_on_top === "function" && (
+          <button
+            className="window-titlebar__button window-titlebar__button--pin"
+            type="button"
+            aria-label={t("common.windowControls.pin")}
+            aria-pressed={state.alwaysOnTop}
+            title={t(state.alwaysOnTop ? "common.windowControls.unpin" : "common.windowControls.pin")}
+            onMouseDown={preventWindowControlMouseFocus}
+            onClick={() => void toggleAlwaysOnTop().catch((error) => console.warn("Failed to toggle always on top.", error))}
+          >
+            <PinIcon />
+          </button>
+        )}
         <button
           className="window-titlebar__button window-titlebar__button--minimize"
           type="button"

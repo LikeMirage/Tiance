@@ -64,7 +64,40 @@ def test_annotation_tool_is_registered_and_examples_match_generic_validator():
     assert isinstance(tool.manifest["loading"]["dynamic"], bool)
     assert TOOL.name in {p["project_id"] for p in json.loads((ROOT / "Data/tools/catalog.json").read_text(encoding="utf-8"))["projects"]}
     for _, example in tool.examples:
+        if example["title"] == "操作流程与注意事项":
+            assert example["content"].strip()
+            continue
         assert validate_tool_arguments(json.loads(example["content"]), tool.input_schema) == []
+
+
+def test_annotation_summary_only_goes_to_its_own_active_lock(store, modules, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    entry = load(PROGRAM / "main.py", "annotation_notice_test")
+    workspace = store.root.parents[1]
+    state_path = workspace / "fixture-lock.json"
+    monkeypatch.setattr(entry, "LOCK_STATE", state_path)
+    monkeypatch.setenv("TIANCE_WORKSPACE_ROOT", str(workspace))
+    monkeypatch.setenv("TIANCE_PROJECT_ID", "p")
+    monkeypatch.setenv("TIANCE_SESSION_ID", "owner")
+    connection = Mock()
+    connect = Mock(return_value=nullcontext(connection))
+    monkeypatch.setattr(entry.socket, "create_connection", connect)
+    args = {"action": "list", "call_summary": "查看图上已有的标注"}
+    assert entry.run(args)["ok"]
+    state = {"supports_activity_notice": True, "input_mode": "blocked", "status": "active",
+             "pid": os.getpid(), "token": "fixture", "port": 1234, "workspace": str(workspace), "project_id": "p"}
+    modules.atomic_json(state_path, {**state, "session_id": "other"})
+    assert entry.run(args)["ok"]
+    connect.assert_not_called()
+    modules.atomic_json(state_path, {**state, "session_id": "owner"})
+    assert entry.run(args)["ok"]
+    message = json.loads(connection.sendall.call_args.args[0])
+    assert message["method"] == "notice" and message["session_id"] == "owner"
+    assert message["payload"] == {"label": "屏幕标注", "call_summary": args["call_summary"]}
+    connect.side_effect = ConnectionRefusedError()
+    assert entry.run(args)["ok"]
 
 
 def test_grid_merge_irregular_selection_and_persisted_geometry(store):

@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "通过本机 Tiance 后端操作指定项目的 AI 会话。list_sessions 只需 project_id；其他动作还需 session_id；send 额外需要 message。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查看目标项目的会话列表」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "tiance_data_write",
       "description": "动作。list_sessions 列出会话；get_messages 读取最近消息；send 发送消息并等待回复；stop 停止运行。",

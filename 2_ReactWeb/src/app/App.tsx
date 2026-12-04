@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 
 import { I18nProvider } from "@/shared/i18n";
 
@@ -6,10 +6,11 @@ import { useAppTheme } from "./model/useAppTheme";
 import { useBrowserShellGuards } from "./model/useBrowserShellGuards";
 import { WorkspaceErrorBoundary } from "./ui/WorkspaceErrorBoundary";
 import { DesktopShellProvider } from "../features/desktop-shell/model/useDesktopShell";
+import { BrowserFileExplorer } from "../features/server-directory-picker/ui/BrowserFileExplorer";
 import { StartupSoftwareUpdatePrompt } from "../features/software-update/ui/StartupSoftwareUpdatePrompt";
 import { StartupAnnouncementPrompt } from "../features/announcements/ui/StartupAnnouncementPrompt";
 import { revealDesktopShellWindow } from "../features/desktop-shell/model/desktopShellStore";
-import { WorkspacePage } from "../pages/workspace/ui/WorkspacePage";
+import { WorkspaceEntry, useCompactWorkspace } from "../pages/workspace/ui/WorkspaceEntry";
 import {
   dismissFrontendBootPlaceholder,
   markFrontendStartup,
@@ -22,18 +23,26 @@ const DESKTOP_REVEAL_RETRY_DELAY_MS = 100;
 const DESKTOP_REVEAL_RETRY_LIMIT = 80;
 
 type AppProps = {
+  desktopSession?: boolean;
   initialWorkspaceLayoutPreferences: WorkspaceLayoutPreferences | null;
   initialTheme: ThemeDefinition | null;
+  pendingTheme?: Promise<ThemeDefinition | null>;
+  pendingLayout?: Promise<WorkspaceLayoutPreferences | null>;
 };
 
 export function App({
+  desktopSession = false,
   initialTheme,
   initialWorkspaceLayoutPreferences,
+  pendingTheme,
+  pendingLayout,
 }: AppProps) {
+  const compact = useCompactWorkspace() && !desktopSession;
   useBrowserShellGuards();
   const themeControl = useAppTheme({
     initialTheme,
     loadOnMount: initialTheme === null,
+    pendingTheme,
   });
 
   useEffect(() => {
@@ -41,7 +50,7 @@ export function App({
   }, []);
 
   useEffect(() => {
-    if (themeControl.isBootstrapping) {
+    if (pendingTheme || themeControl.isBootstrapping) {
       return;
     }
 
@@ -110,20 +119,25 @@ export function App({
       removeReadyListeners();
       clearRevealTimer();
     };
-  }, [themeControl.isBootstrapping]);
+  }, [pendingTheme, themeControl.isBootstrapping]);
 
   return (
     <I18nProvider>
       <WorkspaceErrorBoundary>
         <DesktopShellProvider>
-          <AppFrame>
-            <WorkspacePage
-              initialLayoutPreferences={initialWorkspaceLayoutPreferences}
-              themeControl={themeControl}
-            />
-            <FrontendBootHandoff ready={!themeControl.isBootstrapping} />
+          <AppFrame compact={compact}>
+            <Suspense fallback={null}>
+              <WorkspaceEntry
+                compact={compact}
+                initialLayoutPreferences={initialWorkspaceLayoutPreferences}
+                pendingLayout={pendingLayout}
+                themeControl={themeControl}
+              />
+              <FrontendBootHandoff ready={!themeControl.isBootstrapping} />
+            </Suspense>
             <StartupAnnouncementPrompt />
             <StartupSoftwareUpdatePrompt />
+            <BrowserFileExplorer />
           </AppFrame>
         </DesktopShellProvider>
       </WorkspaceErrorBoundary>

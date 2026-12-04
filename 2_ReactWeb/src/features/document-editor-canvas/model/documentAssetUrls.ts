@@ -3,9 +3,8 @@ import type {
   DocumentTab,
 } from "../../../entities/editor/model/editorDocument";
 import { parseToolFolderWorkspaceKey } from "../../../entities/tool/model/toolFolderFileMutation";
-import { env } from "../../../shared/config/env";
+import { localAssetUrl, projectAssetUrl, toolFolderAssetUrl } from "../../../services/editor/fileAssetUrls";
 import { documentDisplayPath } from "../../../entities/editor/model/documentFilePath";
-import { localFileEndpoint } from "../../../services/editor/localEditorFiles";
 
 export function resolveDocumentAssetUrl(tab: DocumentTab | null) {
   if (!tab?.fileSource || !tab.filePath) {
@@ -29,7 +28,7 @@ export function createWorkspaceAssetUrl(source: DocumentFileSource, path: string
   }
 
   if (source.kind === "local") {
-    return withAssetVersion(`${env.apiBaseUrl}${localFileEndpoint(documentDisplayPath(source, normalizedPath), "asset")}`, version);
+    return withAssetVersion(localAssetUrl(documentDisplayPath(source, normalizedPath)), version);
   }
 
   if (source.kind === "tool-folder") {
@@ -44,14 +43,6 @@ export function createWorkspaceAssetUrl(source: DocumentFileSource, path: string
 
 export function normalizeWorkspaceAssetPath(path: string) {
   return path.replace(/\\/g, "/").replace(/^\/+/, "").trim();
-}
-
-function projectAssetUrl(projectId: string, path: string) {
-  return `${env.apiBaseUrl}/api/projects/${encodeURIComponent(projectId)}/files/asset?path=${encodeURIComponent(path)}`;
-}
-
-function toolFolderAssetUrl(toolsetId: string, folderId: string, path: string) {
-  return `${env.apiBaseUrl}/api/tools/categories/${encodeURIComponent(toolsetId)}/projects/${encodeURIComponent(folderId)}/files/asset?path=${encodeURIComponent(path)}`;
 }
 
 function withAssetVersion(url: string, version: number | null) {

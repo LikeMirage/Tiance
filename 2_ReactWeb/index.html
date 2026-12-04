@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" href="/src/shared/assets/favicon.ico" />
     <title>Tiance</title>
     <style>
       :root {
@@ -34,7 +34,7 @@
       .tiance-boot-placeholder {
         position: fixed;
         inset: 0;
-        z-index: 1;
+        z-index: 2147483646;
         background: var(--tiance-boot-surface-base);
         pointer-events: none;
       }
@@ -126,7 +126,7 @@
     <div id="root"></div>
     <div id="tiance-boot-placeholder" class="tiance-boot-placeholder" aria-label="Tiance 正在启动">
       <svg class="tiance-boot-placeholder__wordmark" viewBox="206 304 1269 299" role="img" aria-label="Tiance">
-        <use href="./tiance-startup-wordmark.svg#wordmark-art"></use>
+        <use href="/src/shared/assets/tiance-startup-wordmark.svg#wordmark-art"></use>
       </svg>
       <p class="tiance-boot-placeholder__status" role="status">正在加载界面</p>
     </div>

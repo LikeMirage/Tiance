@@ -17,7 +17,7 @@
 - FastAPI 后端源码；
 - React 前端 `2_ReactWeb/dist` 最新生产构建；发布包不包含前端源码；
 - PyWebView 桌面壳源码和根目录 `Tiance.exe`；
-- 独立访问网关 `runtime/gateway/TianceRemoteGateway.exe`；
+- 独立访问网关 `3_PyWebView/gateway/main.py`；
 - 内置 Python 运行环境及后端、桌面壳运行依赖；
 - 已公开的预置工具、供应商、主题、角色、语言和对应设置文件；
 - 许可证与 `system/` 内的版本、升级器文件。
@@ -91,11 +91,7 @@ git diff --check
 
 后端、桌面壳或工具发生变化时，还应运行对应测试。测试范围按本次改动决定，不能只因为前端构建成功就认为整个版本已经验证。
 
-访问网关源码或构建配置发生变化时，提交前运行 `scripts/build-remote-gateway.ps1`，并将生成的 `runtime/gateway/TianceRemoteGateway.exe` 和 `runtime/gateway/build-manifest.json` 与源码一起提交。构建先在临时目录完成，编译失败不会删除现有网关。如果 EXE 被正在运行的天策占用，脚本会将运行中的文件保留到 `.codex_tmp/gateway-running`，再安装新文件，不终止进程；重启天策后才使用新文件。若系统连重命名也不允许，脚本停止，需正常退出天策再构建。
-
-清单记录网关输入文件列表、每个文件的 SHA-256、EXE 的大小与 SHA-256，以及 SDK 和运行平台。源码摘要统一 CRLF/LF，排除 `bin/obj` 编译缓存。正式包和测试包都验证选定 Git 快照中的清单，源码增删改、构建脚本变化、EXE 被旧版覆盖或漏提交清单都会停止打包。校验不读取工作区中其他尚未提交的版本，也不为旧清单提供放行路径。
-
-提交前可独立检查，不需要再次编译：
+访问网关复用安装包内的 Python 及后端依赖，在独立进程中运行。打包脚本在目标快照中检查网关模块，并调用该快照内的解释器运行启动检查。可单独执行同一检查。
 
 ```powershell
 . ./scripts/gateway-build-integrity.ps1
@@ -107,12 +103,15 @@ Assert-GatewayBuild -Root (Get-Location).Path
 网关限流回归测试：
 
 ```powershell
-dotnet test 3_PyWebView/gateway/windows/TianceRemoteGateway.Tests/TianceRemoteGateway.Tests.csproj --configuration Release
+python -m pytest 3_PyWebView/tests/test_python_gateway.py
 ```
 
-需要 .NET 8 SDK；如果 SDK 安装在独立目录，用该目录下的 `dotnet.exe` 执行，构建脚本也可通过 `-DotnetPath` 指定。
 
 ## 三、提交正式版本
+
+TianceWeb 使用本次构建生成的 `2_ReactWeb/dist/frontend-manifest.json`。用中转仓库的 `frontend.py pack` 从同一份发布产物生成静态资源包，再按中转部署文档安装。保留已发布的构建，旧页面仍会按原构建地址读取延迟加载的文件。桌面报告的构建尚未发布时，浏览器通过桌面获取前端。
+
+验收时在同一浏览器配置下重新打开页面。入口 HTML 和工作区 API 应重新请求，带构建号的公共程序资源可在浏览器私有缓存复用一年。未发布构建回源时，带内容指纹且由桌面标记为不可变的程序资源也可复用。新构建使用新地址，用户无需手动清缓存。
 
 审查改动后提交并推送：
 

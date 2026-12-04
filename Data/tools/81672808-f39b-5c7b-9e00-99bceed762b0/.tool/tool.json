@@ -1,5 +1,5 @@
 {
-  "description": "执行完整 Python 脚本，支持等待结果或后台运行；额外依赖通过 pip_package_manager 安装。",
+  "description": "用天策内置 Python 执行脚本，可直接导入工作目录中的模块，支持等待或后台运行。工具依赖由 pip_package_manager 管理。",
   "registration_name": "Python 脚本执行",
   "execution": {
     "parallel": true

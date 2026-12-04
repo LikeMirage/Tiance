@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "管理天策内置 Python 依赖。默认目标是 Python 脚本执行工具；也可用 target_tool 按工具名、显示名称、市场 ID 或文件夹 ID 定位工具，或用 target_path 指定其他安装目录。install 主动安装 packages，不与 requirements.txt 校对；install_requirements 一键安装目标工具 program/requirements.txt 中的全部声明。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「检查转换工具的依赖」。",
+      "permission_type": "none"
+    },
     "operation": {
       "permission_type": "runtime_modify",
       "description": "要执行的依赖管理操作。",

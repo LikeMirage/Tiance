@@ -17,6 +17,7 @@ export type NativeWindowResizeEdge =
 
 export interface DesktopShellState {
   available: boolean;
+  alwaysOnTop: boolean;
   frameless: boolean;
   maximized: boolean;
   minWidth: number;
@@ -24,6 +25,7 @@ export interface DesktopShellState {
 }
 
 export interface WindowStateSnapshot {
+  alwaysOnTop?: boolean;
   frameless: boolean;
   maximized: boolean;
   minWidth: number;
@@ -137,6 +139,7 @@ export interface DesktopShellApi {
   editor_web_step?: (id: string, step: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; code?: string; [key: string]: unknown }>;
   editor_web_step_v3?: DesktopShellApi["editor_web_step"];
   editor_web_step_v4?: DesktopShellApi["editor_web_step"];
+  editor_web_step_v5?: DesktopShellApi["editor_web_step"];
   editor_web_prepare?: (id: string, url: string, workspaceRoot: string) => Promise<void>;
   editor_web_close?: (id: string) => Promise<void>;
   editor_web_cover?: (id: string, requestId: string, waitForPaint?: boolean) => Promise<void>;
@@ -145,11 +148,13 @@ export interface DesktopShellApi {
   prepare_file_explorer?: () => Promise<boolean> | boolean;
   reveal_window?: () => Promise<boolean> | boolean;
   minimize_window: () => Promise<void>;
+  toggle_window_always_on_top?: () => Promise<void>;
   hide_window_to_tray?: () => Promise<boolean> | boolean;
   toggle_maximize_window: () => Promise<WindowStateSnapshot>;
   request_window_close: (intent: "close" | "exit") => Promise<string | null>;
   report_window_close: (requestId: string, state: "waiting" | "saving" | "cancelled") => Promise<boolean>;
   close_window: (requestId: string) => Promise<boolean>;
+  get_window_close_stage?: (requestId: string) => Promise<string | null>;
   install_software_update?: (stagePath: string) => Promise<{
     ok: boolean;
     errorCode: string;
@@ -200,6 +205,7 @@ export interface DesktopShellApi {
 export interface DesktopShellContextValue {
   state: DesktopShellState;
   minimize: () => Promise<void>;
+  toggleAlwaysOnTop: () => Promise<void>;
   toggleMaximize: () => Promise<void>;
   close: () => Promise<void>;
   getBounds: () => Promise<WindowBounds>;
@@ -232,6 +238,7 @@ export interface DesktopShellContextValue {
 
 export const defaultDesktopShellState: DesktopShellState = {
   available: false,
+  alwaysOnTop: false,
   frameless: false,
   maximized: false,
   minWidth: 1080,

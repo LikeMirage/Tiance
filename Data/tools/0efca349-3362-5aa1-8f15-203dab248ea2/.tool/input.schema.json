@@ -6,6 +6,11 @@
     "platform"
   ],
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「将核对表发送到项目群」。",
+      "permission_type": "none"
+    },
     "action": {
       "type": "string",
       "enum": [

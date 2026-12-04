@@ -59,6 +59,8 @@ def resolve_path(raw, *, application=False):
 
 def run(payload):
     try:
+        if isinstance(payload, dict):
+            payload = {key: value for key, value in payload.items() if key != "call_summary"}
         validate(payload)
         if sys.platform != "win32":
             raise ShellError("UNSUPPORTED_PLATFORM", "此工具当前支持 Windows。")

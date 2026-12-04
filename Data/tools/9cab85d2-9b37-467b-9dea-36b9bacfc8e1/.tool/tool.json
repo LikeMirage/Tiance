@@ -1,7 +1,7 @@
 {
   "name": "browser_page",
   "registration_name": "网页操作",
-  "description": "按项目和网页标签 ID 后台查控件、查正文、等待结果、填写、点击和滚动。优先按目标查找，按需翻页。",
+  "description": "按项目和网页标签 ID 跨主框架、嵌套框架和开放 Shadow DOM 观察与操作网页；支持可靠表单填写、键盘、悬停、上传、下载确认、动态等待和操作后状态验证。",
   "execution": {
     "parallel": false
   },
@@ -20,10 +20,10 @@
   },
   "runtime": {
     "type": "client",
-    "timeout_seconds": 45,
+    "timeout_seconds": 180,
     "client_capability": {
       "name": "editor.web.page",
-      "min_version": 4
+      "min_version": 5
     }
   },
   "state": {

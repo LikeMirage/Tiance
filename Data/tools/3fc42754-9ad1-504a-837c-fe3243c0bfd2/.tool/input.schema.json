@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "按多个字面关键词筛选项目文件，返回文件级排名、命中原因、内容预览、目录概览和可选 Git 状态。不是语义检索；需要精确命中行时使用 workspace_grep。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查找项目中的导入配置」。",
+      "permission_type": "none"
+    },
     "keywords": {
       "permission_type": "filesystem_read",
       "description": "用于匹配文件路径和文本内容的字面关键词数组。各项独立匹配，不做分词、语义扩展、同义词匹配或中英文翻译。",

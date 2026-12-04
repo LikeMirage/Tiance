@@ -1,9 +1,11 @@
+import os
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
-
-import pytest
+from unittest.mock import Mock
 
 from app.gateway_process import GatewayProcessManager
 from app.gateway_process_log import (
@@ -13,6 +15,14 @@ from app.gateway_process_log import (
     configure_gateway_logging,
 )
 from app.process_security import ProcessSecurity
+
+
+def wait_for_status(manager, state):
+    deadline = time.monotonic() + 15
+    while manager.startup_status["state"] != state and time.monotonic() < deadline:
+        time.sleep(.02)
+    assert manager.startup_status["state"] == state, manager.startup_status
+    return manager.startup_status
 
 
 def retained_bytes(path: Path) -> bytes:
@@ -121,20 +131,22 @@ def test_write_failure_still_drains_pipe_without_repeated_errors(tmp_path, monke
 
 
 def test_log_filter_defaults_and_explicit_diagnostic_override():
-    env = {"Logging__LogLevel__Yarp.ReverseProxy": "Debug"}
+    env = {}
     configure_gateway_logging(env)
-    assert env["Logging__LogLevel__Microsoft.AspNetCore"] == "Warning"
-    assert env["Logging__LogLevel__Yarp.ReverseProxy"] == "Debug"
+    assert env["TIANCE_GATEWAY_LOG_LEVEL"] == "warning"
+    env["TIANCE_GATEWAY_LOG_LEVEL"] = "debug"
+    configure_gateway_logging(env)
+    assert env["TIANCE_GATEWAY_LOG_LEVEL"] == "debug"
 
 
 def test_gateway_startup_failure_reaps_process_and_closes_log(tmp_path, monkeypatch):
     import app.gateway_process as module
 
-    executable = tmp_path / "gateway.exe"
+    executable = tmp_path / "main.py"
     executable.touch()
     manager = GatewayProcessManager(SimpleNamespace(
         api_host="127.0.0.1", api_port=18000, gateway_listen_host="127.0.0.1",
-        gateway_executable_path=str(executable), backend_url="http://127.0.0.1:18200",
+        gateway_entrypoint=str(executable), backend_url="http://127.0.0.1:18200",
         external_access_enabled=False, dev_url="",
     ), ProcessSecurity())
     monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
@@ -143,7 +155,9 @@ def test_gateway_startup_failure_reaps_process_and_closes_log(tmp_path, monkeypa
     popen = subprocess.Popen
 
     def launch(_args, **kwargs):
-        assert kwargs['env']['Logging__LogLevel__Microsoft.AspNetCore'] == 'Warning'
+        assert kwargs['env']['TIANCE_GATEWAY_LOG_LEVEL'] == 'warning'
+        interpreter = tmp_path / "runtime/python/py313/python.exe" if os.name == "nt" else Path(sys.executable)
+        assert _args == [str(interpreter), "-B", "-u", str(executable)]
         child = popen([sys.executable, '-u', '-c', 'import sys,time; sys.stdin.readline(); time.sleep(30)'], **kwargs)
         created.append(child)
         return child
@@ -154,8 +168,8 @@ def test_gateway_startup_failure_reaps_process_and_closes_log(tmp_path, monkeypa
         raise RuntimeError('simulated readiness failure')
 
     monkeypatch.setattr(manager, '_wait_until_ready', fail_ready)
-    with pytest.raises(RuntimeError, match='simulated readiness failure'):
-        manager.ensure_running()
+    manager.start()
+    assert "simulated readiness failure" in wait_for_status(manager, "error")["message"]
     assert created[0].poll() is not None
     assert created[0].stdout.closed
     manager.stop()
@@ -168,11 +182,11 @@ def test_gateway_startup_failure_reaps_process_and_closes_log(tmp_path, monkeypa
 def test_gateway_spawn_failure_closes_log(tmp_path, monkeypatch):
     import app.gateway_process as module
 
-    executable = tmp_path / "gateway.exe"
+    executable = tmp_path / "main.py"
     executable.touch()
     manager = GatewayProcessManager(SimpleNamespace(
         api_host="127.0.0.1", api_port=18000, gateway_listen_host="127.0.0.1",
-        gateway_executable_path=str(executable), backend_url="http://127.0.0.1:18200",
+        gateway_entrypoint=str(executable), backend_url="http://127.0.0.1:18200",
         external_access_enabled=False, dev_url="",
     ), ProcessSecurity())
     monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
@@ -182,7 +196,82 @@ def test_gateway_spawn_failure_closes_log(tmp_path, monkeypatch):
         raise OSError('simulated spawn failure')
 
     monkeypatch.setattr(module.subprocess, 'Popen', fail_spawn)
-    with pytest.raises(OSError, match='simulated spawn failure'):
-        manager.ensure_running()
+    manager.start()
+    assert "simulated spawn failure" in wait_for_status(manager, "error")["message"]
     assert manager._log.finish()
     manager.stop()
+
+
+def test_brief_health_timeout_keeps_the_same_gateway(monkeypatch):
+    import app.gateway_process as module
+
+    manager = GatewayProcessManager(SimpleNamespace(), ProcessSecurity())
+    process = Mock()
+    process.poll.return_value = None
+    manager._process = process
+    monkeypatch.setattr(module, "HEALTH_RECHECK_SECONDS", 0)
+    probe = Mock(side_effect=[None, 2])
+    monkeypatch.setattr(manager, "_health_protocol", probe)
+    manager._maintain_locked()
+    assert probe.call_count == 2
+    assert manager._process is process
+    process.stdin.close.assert_not_called()
+
+
+def test_watchdog_restarts_its_unresponsive_child_and_stops_with_shell(tmp_path, monkeypatch):
+    import app.gateway_process as module
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    entry = tmp_path / "main.py"
+    entry.write_text(
+        "import os, sys, time\n"
+        "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+        "from pathlib import Path\n"
+        "sys.stdin.readline()\n"
+        "class Health(BaseHTTPRequestHandler):\n"
+        "    def do_GET(self):\n"
+        "        if Path('stall-' + str(os.getpid())).exists(): time.sleep(30)\n"
+        "        self.send_response(200); self.end_headers()\n"
+        "        self.wfile.write(b'{\"security_protocol\":2}')\n"
+        "    def log_message(self, *args): pass\n"
+        "HTTPServer(('127.0.0.1', int(os.environ['TIANCE_GATEWAY_PORT'])), Health).serve_forever()\n",
+        encoding="utf-8",
+    )
+    manager = GatewayProcessManager(SimpleNamespace(
+        api_host="127.0.0.1", api_port=port, api_url=f"http://127.0.0.1:{port}",
+        gateway_listen_host="127.0.0.1", gateway_entrypoint=str(entry),
+        backend_url="http://127.0.0.1:1", external_access_enabled=False, dev_url="",
+    ), ProcessSecurity())
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "HEALTH_INTERVAL_SECONDS", .05)
+    monkeypatch.setattr(module, "HEALTH_RECHECK_SECONDS", .05)
+    monkeypatch.setattr(module, "GATEWAY_STOP_TIMEOUT_SECONDS", .1)
+    children = []
+    popen = subprocess.Popen
+
+    def launch(args, **kwargs):
+        child = popen([sys.executable, *args[1:]], **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(module.subprocess, "Popen", launch)
+    try:
+        manager.start()
+        wait_for_status(manager, "ready")
+        first = children[0]
+        (tmp_path / f"stall-{first.pid}").touch()
+        deadline = time.monotonic() + 15
+        while len(children) < 2 and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert len(children) == 2 and first.poll() is not None
+        deadline = time.monotonic() + 5
+        while manager._health_protocol() != 2 and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert manager._health_protocol() == 2 and len(children) == 2
+        monitor = manager._monitor
+    finally:
+        manager.stop()
+    assert not monitor.is_alive()
+    assert all(child.poll() is not None for child in children)

@@ -4,7 +4,7 @@ runtime/** -text -whitespace
 Data/tools/092dcd37-8d51-467d-b607-5a6441dd989a/program/vendor/** -text -whitespace
 1_PythonServer/app/services/speech/vendor/** -text -whitespace
 # Bundled JavaScript contains intentional whitespace inside string literals.
-2_ReactWeb/dist/** -whitespace
+2_ReactWeb/dist/** -text -whitespace
 # Empty-key tool config templates are published; backups remain local.
 Data/tools/**/program/config.json.* export-ignore
 .Tiance/** export-ignore

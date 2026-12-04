@@ -11,7 +11,7 @@ const vite = await createServer({
   plugins: [{ name: "project-drag-test", enforce: "pre", transform(code, id) {
     const path = id.replaceAll("\\", "/");
     if (path.endsWith("/src/shared/i18n/index.ts")) {
-      return 'export const useI18n = () => ({ language: "zh-CN", t: (key) => key });';
+      return 'const t = key => key; export const useI18n = () => ({ language: "zh-CN", t });';
     }
     if (path.endsWith("/EmbeddedPanel.tsx")) {
       return code.replace('import { createPortal } from "react-dom";',
@@ -19,6 +19,8 @@ const vite = await createServer({
     }
   } }],
 });
+const { useProjectCategoryOverview } = await vite.ssrLoadModule("/src/features/project-category-overview/model/useProjectCategoryOverview.ts");
+const { prefetchProjectOverview } = await vite.ssrLoadModule("/src/services/project/getProjectOverview.ts");
 const { ProjectListPanel } = await vite.ssrLoadModule("/src/features/project-catalog/ui/ProjectListPanel.tsx");
 const { ChatComposerAddMenu } = await vite.ssrLoadModule("/src/features/ai-panel/ui/ChatComposerAddMenu.tsx");
 const { useWorkspaceEditorReferences } = await vite.ssrLoadModule("/src/pages/workspace/model/useWorkspaceEditorReferences.ts");
@@ -364,4 +366,42 @@ test("拒绝普通文本、非法拖拽数据和相对路径，无可用会话�
   assert.equal(drop.hasChatComposerReferenceDrag(event(data), {}), false);
   assert.equal(drop.handleChatComposerReferenceDrop(event(data), {}), false);
   assert.deepEqual(calls, []);
+});
+
+test("看板返回的会话树能直接在左栏展开，过期时保留列表直到刷新返回", async t => {
+  const reads = [];
+  const makeProject = title => ({ project: projects[1], active_count: 0, idle_count: 1, error_count: 0,
+    sessions: [{ session_id: "via-board", title, runtime_status: "idle", usage: {} }], session_relations: [] });
+  let tick = Date.now(), release;
+  t.mock.method(Date, "now", () => tick);
+  t.mock.method(globalThis, "fetch", async url => {
+    reads.push(String(url));
+    if (String(url).includes("/categories/")) return Response.json({ projects: [makeProject("Board")] });
+    await new Promise(resolve => { release = resolve; });
+    return Response.json(makeProject("Updated"));
+  });
+  function Board() {
+    useProjectCategoryOverview({ categoryId: "category", orderedProjects: projects, refreshKey: "" });
+    return null;
+  }
+  let board, list;
+  try {
+    await act(async () => { board = create(React.createElement(Board)); });
+    await act(async () => { board.unmount(); });
+    list = await listHarness();
+    const toggle = () => act(async () => projectArticle(list.view, "b").findAllByType("button").at(-1).props.onClick());
+    const titles = () => list.view.root.findAllByProps({ className: "project-category-overview__session-title-text" }).map(n => n.children.join(""));
+    prefetchProjectOverview("b");
+    await toggle();
+    assert.ok(titles().includes("Board"));
+    assert.equal(reads.length, 1);
+    await toggle();
+    tick += 12_000;
+    await toggle();
+    assert.ok(titles().includes("Board"));
+    assert.equal(reads.length, 2);
+    await act(async () => { release(); });
+    assert.ok(titles().includes("Updated"));
+    await toggle();
+  } finally { if (list) await list.close(); }
 });

@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "创建、覆盖或追加文本文件。operation=create 默认不覆盖已有文件；operation=overwrite 才会覆盖。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「保存工单核对结果」。",
+      "permission_type": "none"
+    },
     "file_path": {
       "permission_type": "filesystem_write",
       "description": "当前工作区内的目标文件路径。相对路径按工作区根目录解析。",

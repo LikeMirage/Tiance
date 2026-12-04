@@ -2,6 +2,7 @@ import { CaretDown, Microphone } from "@phosphor-icons/react";
 import { useId, useLayoutEffect, useState, useRef } from "react";
 import type { SpeechInputState } from "../model/useSpeechInput";
 import { ChatSpeechRecording } from "./ChatSpeechRecording";
+import { ChatCameraButton } from "./ChatCameraButton";
 import type { CSSProperties } from "react";
 import type { ConversationExportRequest } from "../../conversation-export/model/conversationExport";
 import { ConversationExportDialog } from "../../conversation-export/ui/ConversationExportDialog";
@@ -72,6 +73,8 @@ export function ChatComposer({
   usage,
 }: ChatComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const deviceFilesRef = useRef<HTMLInputElement>(null);
+  const webFilePicker = typeof window !== "undefined" && !window.pywebview?.api?.select_external_files;
   const [isReferenceDragOver, setIsReferenceDragOver] = useState(false);
   const [activePanel, setActivePanel] = useState<"references" | "export" | "history" | "models" | "reasoning" | "usage" | null>(null);
   const exportPanelId = useId();
@@ -146,6 +149,12 @@ export function ChatComposer({
         onOpenReference={input.onOpenReference}
       />
       <div className="ai-panel__composer-toolbar">
+        {webFilePicker && <input key={scopeKey} hidden type="file" multiple ref={deviceFilesRef}
+          onChange={event => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = "";
+            if (files.length) void input.onDeviceFiles?.(files);
+          }} />}
         <ChatComposerAddMenu
           key={input.projectId}
           projectId={input.projectId}
@@ -155,6 +164,8 @@ export function ChatComposer({
           panelContainer={panelContainer}
           onOpenChange={open => changePanel("references", open)}
           onSelectFiles={input.onSelectExternalFiles}
+          onSelectDeviceFiles={webFilePicker ? () => deviceFilesRef.current?.click() : undefined}
+          deviceUploadDisabled={!input.onDeviceFiles || input.uploadStatus?.kind === "saving"}
         />
         {conversationActions && <ChatConversationActions
           exportPanelId={exportPanelId}
@@ -199,6 +210,8 @@ export function ChatComposer({
             panelContainer={panelContainer} onOpenChange={open => changePanel("reasoning", open)} />
           <ChatUsagePopover usage={usage} isOpen={activePanel === "usage"}
             panelContainer={panelContainer} onOpenChange={open => changePanel("usage", open)} />
+          {input.onDeviceFiles && <ChatCameraButton key={scopeKey} onPhoto={input.onDeviceFiles}
+            disabled={input.uploadStatus?.kind === "saving"} />}
           {speech && <button type="button" className="ai-panel__speech-start"
             disabled={!speech.available}
             title={speech.available ? "语音输入（录音将上传云端识别）" : "语音输入需要麦克风权限及 HTTPS 或本机访问"}

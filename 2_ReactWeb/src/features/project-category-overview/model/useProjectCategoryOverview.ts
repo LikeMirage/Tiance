@@ -7,6 +7,7 @@ import type {
 import { listenProjectConversationUpdated } from "../../../entities/llm-chat/model/projectConversationEvents";
 import { useI18n } from "../../../shared/i18n";
 import { getProjectCategoryOverview } from "../../../services/project/getProjectCategoryOverview";
+import { rememberOverviewSnapshot } from "../../../services/project/getProjectOverview";
 import { orderOverviewProjects } from "./projectOverviewOrdering";
 import { projectOverviewRuntime } from "./projectOverviewRuntime";
 import { useConversationRuntimeVersion } from "../../../entities/llm-chat/model/useConversationRuntime";
@@ -74,10 +75,12 @@ export function useProjectCategoryOverview({
     setState(overviewRef.current && mode === "refresh" ? "ready" : "loading");
 
     try {
+      const started = Date.now();
       const response = await getProjectCategoryOverview(categoryId, {
         signal: controller.signal,
       });
       if (loadRunIdRef.current !== runId || controller.signal.aborted) return;
+      response.projects.forEach(item => rememberOverviewSnapshot(item, started));
       overviewRef.current = response;
       setOverview(response);
       setState("ready");

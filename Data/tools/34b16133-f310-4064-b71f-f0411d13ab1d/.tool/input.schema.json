@@ -7,7 +7,8 @@
           "properties": {
             "action": {
               "const": "list_categories"
-            }
+            },
+            "call_summary": {}
           },
           "required": [],
           "additionalProperties": false
@@ -17,7 +18,8 @@
             "action": {
               "const": "create_category"
             },
-            "name": {}
+            "name": {},
+            "call_summary": {}
           },
           "required": [
             "name"
@@ -29,7 +31,8 @@
             "action": {
               "const": "list"
             },
-            "category_id": {}
+            "category_id": {},
+            "call_summary": {}
           },
           "required": [],
           "additionalProperties": false
@@ -39,7 +42,8 @@
             "action": {
               "const": "get"
             },
-            "project_id": {}
+            "project_id": {},
+            "call_summary": {}
           },
           "required": [
             "project_id"
@@ -53,7 +57,8 @@
             },
             "call_name": {},
             "category_id": {},
-            "name": {}
+            "name": {},
+            "call_summary": {}
           },
           "required": [
             "name",
@@ -66,7 +71,8 @@
             "action": {
               "const": "initialize_current"
             },
-            "call_name": {}
+            "call_name": {},
+            "call_summary": {}
           },
           "required": [],
           "additionalProperties": false
@@ -77,7 +83,8 @@
               "const": "rename"
             },
             "name": {},
-            "project_id": {}
+            "project_id": {},
+            "call_summary": {}
           },
           "required": [
             "project_id",
@@ -91,7 +98,8 @@
               "const": "move"
             },
             "category_id": {},
-            "project_id": {}
+            "project_id": {},
+            "call_summary": {}
           },
           "required": [
             "project_id",
@@ -105,7 +113,8 @@
               "const": "delete"
             },
             "confirm": {},
-            "project_id": {}
+            "project_id": {},
+            "call_summary": {}
           },
           "required": [
             "project_id",
@@ -138,7 +147,8 @@
             "dynamic": {},
             "enabled": {},
             "parallel": {},
-            "project_id": {}
+            "project_id": {},
+            "call_summary": {}
           },
           "required": [
             "project_id"
@@ -150,6 +160,11 @@
   ],
   "description": "需要前端在线。先 list/list_categories 核对对象。initialize_current 绑定调用会话的工具集工作区，不接受任意路径/项目 ID。创建后先读 documentation_path；中途失败先检查返回项目，避免重复创建。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「创建报告导出工具项目」。",
+      "permission_type": "none"
+    },
     "action": {
       "description": "选择管理动作。初始化只补缺失文件，不覆盖已有配置；不会切换当前项目。",
       "enum": [

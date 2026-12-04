@@ -31,7 +31,7 @@
     },
     "error_code": {
       "type": "string",
-      "description": "定位失败原因，如 TEXT_NOT_FOUND、AMBIGUOUS_TEXT、LINE_OUT_OF_RANGE、PAGE_OUT_OF_RANGE、PROJECT_NOT_ACTIVE、LOAD_FAILED、CANCELLED、SUPERSEDED、REVEAL_TIMEOUT。"
+      "description": "定位失败原因，如 TEXT_NOT_FOUND、AMBIGUOUS_TEXT、LINE_OUT_OF_RANGE、PAGE_OUT_OF_RANGE、PROJECT_NOT_ACTIVE、LOAD_FAILED、CANCELLED、SUPERSEDED、REVEAL_TIMEOUT。 TAB_LOCKED 表示有锁定标签且本次未关闭任何标签。"
     },
     "match_count": {
       "type": "integer",
@@ -133,6 +133,24 @@
         "string",
         "null"
       ]
+    },
+    "skipped_locked": {
+      "items": {
+        "$ref": "#/$defs/tab"
+      },
+      "type": "array",
+      "description": "因用户锁定而未关闭的标签。混合批次的其他可关闭标签正常处理。"
+    },
+    "skipped_locked_count": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "closed": {
+      "items": {
+        "$ref": "#/$defs/tab"
+      },
+      "type": "array",
+      "description": "本次实际关闭的标签。"
     }
   },
   "required": [
@@ -220,6 +238,10 @@
             "null"
           ],
           "description": "文件路径。网页为 null。"
+        },
+        "is_locked": {
+          "type": "boolean",
+          "description": "用户已锁定此标签，关闭操作会跳过。"
         }
       }
     }

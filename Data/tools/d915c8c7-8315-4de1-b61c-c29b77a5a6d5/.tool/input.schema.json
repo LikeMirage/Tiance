@@ -3,6 +3,11 @@
   "additionalProperties": false,
   "description": "直接使用 DeepSeek Search/Fetch，不调用对话模型。JSON Key 优先，否则通过能力桥使用模型集 DeepSeek 的 Key。短文本直接返回；长文本完整保存到工作区 web_searches，text_files 给出文件路径、字节数和字符数，可用文件读取工具按需读取。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「检索产品定价的官方说明」。",
+      "permission_type": "none"
+    },
     "action": {
       "type": "string",
       "enum": [

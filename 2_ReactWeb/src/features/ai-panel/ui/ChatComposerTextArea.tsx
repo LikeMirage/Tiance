@@ -81,7 +81,7 @@ function ComposerUploadStatus({
   if (!status || status.kind === "idle") return null;
   if (status.kind === "saving" && !showSaving) return null;
   const isError = status.kind === "error";
-  const message = isError ? status.message : t("aiPanel.composer.savingImageReference");
+  const message = status.message ?? (isError ? null : t("aiPanel.composer.savingImageReference"));
   if (!message) return null;
   return (
     <div

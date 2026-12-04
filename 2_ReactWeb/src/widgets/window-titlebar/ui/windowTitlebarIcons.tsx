@@ -1,3 +1,12 @@
+export function PinIcon() {
+  return (
+    <svg className="window-titlebar__icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <path d="M3.5 1.5h5l-1 1v2.25L9.5 7v.5h-7V7l2-2.25V2.5z" />
+      <path d="M6 7.5v3" />
+    </svg>
+  );
+}
+
 export function MinimizeIcon() {
   return (
     <svg

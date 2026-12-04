@@ -6,6 +6,7 @@ import {
   ChatCircleText,
   ClipboardText,
   Copy,
+  DownloadSimple,
   FilePlus,
   FolderOpen,
   FolderPlus,
@@ -14,6 +15,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { flushSync } from "react-dom";
+import { downloadBrowserFile } from "../../../services/editor/fileAssetUrls";
 
 import type { FileWorkspaceBrowserNode } from "../model/fileWorkspaceBrowserTreeModel";
 import { getParentWorkspacePath } from "../model/fileWorkspaceBrowserTreeModel";
@@ -229,6 +231,8 @@ export function FileWorkspaceNodeContextMenu({
   const { t } = useI18n();
   const closeMenu = () => closeContextMenuNow(setContextMenu);
   const targetParentNodeId = resolveNodeContextTargetParentId(node);
+  const downloadUrl = node.kind === "file" && !node.isPendingCreate && !window.pywebview?.api
+    ? browser.assetUrl?.(node.path) : undefined;
 
   return (
     <ContextMenu withIcons onClose={closeMenu} position={{ x: contextMenu.x, y: contextMenu.y }}>
@@ -242,6 +246,12 @@ export function FileWorkspaceNodeContextMenu({
           {t("fileWorkspace.context.open")}
         </ContextMenuItem>
       ) : null}
+      {downloadUrl && (
+        <ContextMenuItem icon={<DownloadSimple size={16} />} activation="click"
+          onSelect={() => runContextMenuAction(setContextMenu, () => downloadBrowserFile(downloadUrl, node.name))}>
+          {t("fileWorkspace.context.download")}
+        </ContextMenuItem>
+      )}
       {onReferenceNode ? (
         <ContextMenuItem
           icon={<ChatCircleText size={16} />}

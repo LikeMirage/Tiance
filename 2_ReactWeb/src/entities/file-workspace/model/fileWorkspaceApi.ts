@@ -14,6 +14,7 @@ export type FileWorkspaceListOptions = {
 };
 
 export type FileWorkspaceApi = {
+  assetUrl: (path: string) => string;
   copyEntry: (payload: FileWorkspaceCopyRequest) => Promise<FileWorkspaceNode>;
   createEntry: (payload: FileWorkspaceCreateRequest) => Promise<FileWorkspaceNode>;
   deleteEntry: (path: string) => Promise<void>;

@@ -1,5 +1,8 @@
+from contextlib import ExitStack
+
 from app.api import ShellApi
 from app.backend_process import BackendProcessManager
+from app.desktop_shutdown import DesktopShutdown
 from app.backend_runtime_record import cleanup_orphaned_managed_backend
 from app.config import PROJECT_ROOT, WebViewConfigurationError, load_settings
 from app.gateway_process import GatewayProcessManager
@@ -18,14 +21,10 @@ from app.window import build_entrypoint, build_window_options
 from app.webview_preflight import check_webview_runtime, report_runtime_configuration
 
 
-def main() -> None:
+def main(mark_exiting=None) -> None:
     mark("main: entered")
-    release_installation_lock = acquire_installation_lock(PROJECT_ROOT)
-    backend_manager: BackendProcessManager | None = None
-    gateway_manager: GatewayProcessManager | None = None
-    shell_api: ShellApi | None = None
-
-    try:
+    with ExitStack() as cleanup:
+        cleanup.callback(acquire_installation_lock(PROJECT_ROOT))
         with timed_stage("cleanup orphaned managed backend"):
             cleanup_orphaned_managed_backend(PROJECT_ROOT)
 
@@ -57,6 +56,8 @@ def main() -> None:
         process_security = ProcessSecurity.for_launch(manage_backend=settings.manage_backend)
         backend_manager = BackendProcessManager(settings, process_security)
         gateway_manager = GatewayProcessManager(settings, process_security)
+        shutdown = DesktopShutdown(gateway_manager, backend_manager, mark_exiting)
+        cleanup.callback(shutdown.finalize)
 
         with timed_stage("resolve launch target"):
             target = resolve_launch_target(settings)
@@ -68,7 +69,8 @@ def main() -> None:
         )
 
         with timed_stage("create shell api"):
-            shell_api = ShellApi(settings, backend_manager, process_security)
+            shell_api = ShellApi(settings, backend_manager, process_security, gateway_manager, shutdown)
+            cleanup.callback(shell_api.dispose)
 
         with timed_stage("configure WebView runtime"):
             _configure_webview_runtime(webview, settings)
@@ -101,7 +103,7 @@ def main() -> None:
         with timed_stage("backend process: early ensure"):
             backend_manager.ensure_running()
         with timed_stage("gateway process: early ensure"):
-            gateway_manager.ensure_running()
+            gateway_manager.start()
 
         mark(
             "pywebview.start: entering",
@@ -116,14 +118,6 @@ def main() -> None:
             icon=settings.app_icon_path,
         )
         mark("pywebview.start: returned")
-    finally:
-        if shell_api is not None:
-            shell_api.dispose()
-        if gateway_manager is not None:
-            gateway_manager.stop()
-        if backend_manager is not None:
-            backend_manager.stop()
-        release_installation_lock()
 
 
 def _configure_webview_runtime(webview_module, settings) -> None:

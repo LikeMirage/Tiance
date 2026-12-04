@@ -3,6 +3,11 @@
   "additionalProperties": false,
   "description": "为当前项目建立和检索 SQLite FTS5 文本索引。没有索引时先执行 index；文件变化后执行 update。check_changes 可列出新增、修改、删除和无法读取的文件。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「检索归档文档中的合同编号」。",
+      "permission_type": "none"
+    },
     "operation": {
       "permission_type": "filesystem_write",
       "type": "string",

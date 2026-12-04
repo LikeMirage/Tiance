@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "精确替换一个文本文件中的字符串。默认 replace_all=false 且要求 old_text 仅出现一次。 提交前复核文件变化并原子替换；成功只返回操作摘要，不返回正文或 diff。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「更新报告中的截止日期」。",
+      "permission_type": "none"
+    },
     "file_path": {
       "permission_type": "filesystem_write",
       "description": "要修改的文件路径。相对路径按工作区根目录解析。",

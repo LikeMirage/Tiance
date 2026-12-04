@@ -8,12 +8,13 @@ import {
   X,
   type Icon,
 } from "@phosphor-icons/react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { EmbeddedPanel } from "../../../shared/ui/embedded-panel/EmbeddedPanel";
 import { EdgeScrollArea } from "../../../shared/ui/edge-scrollbar";
 import { useI18n } from "../../../shared/i18n";
+import { ServerDirectoryPicker } from "../../server-directory-picker/ui/ServerDirectoryPicker";
 import {
   CONVERSATION_EXPORT_FORMATS,
   type ConversationExportFormat,
@@ -46,7 +47,7 @@ const MESSAGE_RANGE_OPTIONS: Exclude<ConversationExportRange, "conversation">[] 
 
 export function ConversationExportDialog({
   onClose,
-  onSelectDirectory = async () => null,
+  onSelectDirectory,
   embedded,
   request,
 }: ConversationExportDialogProps) {
@@ -54,11 +55,12 @@ export function ConversationExportDialog({
   const dialogId = useId();
   const isEmbedded = !!embedded;
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [directoryPickerOpen, setDirectoryPickerOpen] = useState(false);
   const state = useConversationExportDialogState({
     directoryErrorMessage: t("aiPanel.exportDialog.directoryError"),
     fallbackExportError: t("aiPanel.exportDialog.requestError"),
     onClose,
-    onSelectDirectory,
+    onSelectDirectory: onSelectDirectory ?? (async () => { setDirectoryPickerOpen(true); return null; }),
     request,
   });
   const {
@@ -86,14 +88,14 @@ export function ConversationExportDialog({
   } = state;
 
   useEffect(() => {
-    if (isEmbedded) return;
+    if (isEmbedded || directoryPickerOpen) return;
     closeButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !isExporting) onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isEmbedded, isExporting, onClose]);
+  }, [directoryPickerOpen, isEmbedded, isExporting, onClose]);
 
   const title = t("aiPanel.exportDialog.title");
   const errorMessage = exportError ? (
@@ -287,6 +289,11 @@ export function ConversationExportDialog({
   );
   const content = (
     <div className="conversation-export-dialog__content">
+      {directoryPickerOpen && <ServerDirectoryPicker
+        initialPath={directory}
+        onSelect={async path => { setDirectory(path); setDirectoryPickerOpen(false); }}
+        onCancel={() => setDirectoryPickerOpen(false)}
+      />}
       {isEmbedded ? <EdgeScrollArea aria-label={t("aiPanel.exportDialog.formatList")}>{formats}</EdgeScrollArea> : formats}
       {isEmbedded ? <EdgeScrollArea aria-label={title}>{details}</EdgeScrollArea> : details}
     </div>

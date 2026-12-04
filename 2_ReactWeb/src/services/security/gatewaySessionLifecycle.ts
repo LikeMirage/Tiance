@@ -3,6 +3,8 @@ import { notifyGatewayAuthenticationRequired } from "./gatewayAuthenticationEven
 
 export type GatewaySessionKind = "none" | "browser" | "desktop";
 
+export const userInputEvents = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+
 const heartbeatMs = 30_000;
 let pageId = makePageId();
 let pageHidden = false;
@@ -21,7 +23,7 @@ export async function configureGatewaySession(kind: GatewaySessionKind): Promise
   if (!enabled) {
     enabled = true;
     activityVersion = reportedActivityVersion = 0;
-    for (const event of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+    for (const event of userInputEvents) {
       window.addEventListener(event, onActivity, { capture: true, passive: true });
     }
     window.addEventListener("pagehide", onPageHide);
@@ -37,7 +39,7 @@ export function stopGatewaySession(): void {
   timer = null;
   pending?.abort();
   pending = null;
-  for (const event of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+  for (const event of userInputEvents) {
     window.removeEventListener(event, onActivity, true);
   }
   window.removeEventListener("pagehide", onPageHide);

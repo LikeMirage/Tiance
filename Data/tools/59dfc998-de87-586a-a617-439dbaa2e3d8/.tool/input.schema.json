@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "批量读取工作区内文本文件或图片。files 可传字符串数组，也可传包含 file_path/start_line/max_lines/image_scale_percent 的对象数组。图片默认按原宽高的 60% 生成临时派生图交给支持视觉理解的 AI，原图不修改；图片不占用文本字符预算。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「对照三份报价清单」。",
+      "permission_type": "none"
+    },
     "files": {
       "permission_type": "filesystem_read",
       "description": "要读取的文本或图片列表。元素可以是路径字符串，或 {\"file_path\":\"...\",\"start_line\":1,\"max_lines\":200,\"image_scale_percent\":60}。文本使用行数参数，图片使用尺寸百分比。",

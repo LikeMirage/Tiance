@@ -1,6 +1,7 @@
 import { env } from "../../shared/config/env";
 import { createStartupRequestTrace } from "../../shared/model/startup-timing/startupTiming";
 import { notifyGatewayAuthenticationRequired } from "../security/gatewayAuthenticationEvents";
+import { fetchRelayRead, isRelayRead, withRelayReadSlot } from "./relayReads";
 
 export class HttpRequestError extends Error {
   readonly status: number;
@@ -16,13 +17,18 @@ export class HttpRequestError extends Error {
   }
 }
 
-export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+export async function fetchJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (isRelayRead(init)) return withRelayReadSlot(() => readJson<T>(path, init, fetchRelayRead), init.signal);
+  return readJson<T>(path, init, fetch);
+}
+
+async function readJson<T>(path: string, init: RequestInit, send: (url: string, init: RequestInit) => Promise<Response>): Promise<T> {
   const headers = buildRequestHeaders(init);
   const trace = createStartupRequestTrace(path, init?.method ?? "GET");
 
   let response: Response;
   try {
-    response = await fetch(buildApiUrl(path), {
+    response = await send(buildApiUrl(path), {
       ...init,
       credentials: init?.credentials ?? "include",
       headers,

@@ -9,10 +9,11 @@ import "../../project-category-overview/ui/project-category-overview-cards.css";
 type ProjectListSessionsProps = {
   projectId: string;
   activeSessionId: string | null;
+  selectActiveSession?: boolean;
   onSelectSession: (projectId: string, sessionId: string) => Promise<boolean>;
 };
 
-export function ProjectListSessions({ projectId, activeSessionId, onSelectSession }: ProjectListSessionsProps) {
+export function ProjectListSessions({ projectId, activeSessionId, selectActiveSession, onSelectSession }: ProjectListSessionsProps) {
   const { t } = useI18n();
   const { overview, error, loadOverview, liveUsageBySessionKey } =
     useProjectConversationOverview(projectId, true, activeSessionId);
@@ -31,6 +32,7 @@ export function ProjectListSessions({ projectId, activeSessionId, onSelectSessio
             <ProjectOverviewSessionTreeList
               projectId={projectId}
               activeSessionId={activeSessionId}
+              selectActiveSession={selectActiveSession}
               tree={sessionTree}
               onSelectSession={sessionId => void onSelectSession(projectId, sessionId)}
             />

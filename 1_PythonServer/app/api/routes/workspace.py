@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Query
 
 from app.schemas.workspace import (
+    ExplorerListingResponse,
+    ExplorerTarget,
     WorkspaceStorageResponse,
     WorkspaceStatisticsResponse,
-    ServerDirectoryEntryResponse,
     ServerDirectoryListingResponse,
     WorkspaceActivitySummaryResponse,
     WorkspaceLayoutPreferencesResponse,
@@ -14,6 +15,9 @@ from app.schemas.workspace import (
 from app.services.application.server_directory_browser import (
     get_server_directory_browser_service,
 )
+from app.services.llm.provider.storage_actions import get_provider_storage_actions_service
+from app.services.project import get_project_file_service
+from app.services.tools.tool_projects import get_tool_project_service
 from app.services.workspace_state import get_workspace_state_service
 from app.services.workspace_activity import (
     get_workspace_activity_management_service,
@@ -46,16 +50,27 @@ def get_workspace_statistics(
 )
 def list_server_directories(
     path: str | None = Query(default=None, description="要浏览的服务器文件夹绝对路径"),
+    include_files: bool = False,
 ) -> ServerDirectoryListingResponse:
-    listing = get_server_directory_browser_service().list_directories(path)
-    return ServerDirectoryListingResponse(
-        path=str(listing["path"]),
-        parent_path=(str(listing["parent_path"]) if listing["parent_path"] else None),
-        roots=[ServerDirectoryEntryResponse(**item) for item in listing["roots"]],
-        directories=[
-            ServerDirectoryEntryResponse(**item) for item in listing["directories"]
-        ],
-    )
+    listing = get_server_directory_browser_service().list_directories(path, include_files=include_files)
+    return ServerDirectoryListingResponse.model_validate(listing)
+
+
+@router.post("/explorer/location", response_model=ExplorerListingResponse)
+def get_explorer_location(target: ExplorerTarget) -> ExplorerListingResponse:
+    browser = get_server_directory_browser_service()
+    if target.kind == "project":
+        root = get_project_file_service().get_project_root(target.project_id)
+        listing = browser.list_location(target.path, root=root)
+    elif target.kind == "tool":
+        project = get_tool_project_service().require_tool_project(target.category_id, target.project_id)
+        listing = browser.list_location(target.path, root=project.root_path)
+    elif target.kind == "provider":
+        directory = get_provider_storage_actions_service().get_provider_directory(target.provider_id)
+        listing = browser.list_location(str(directory))
+    else:
+        listing = browser.list_location(target.path)
+    return ExplorerListingResponse.model_validate(listing)
 
 
 @router.get(

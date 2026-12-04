@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "管理当前项目的会话。会话可任意层级嵌套：AI子会话 child、对话分支 fork、功能分支下的自动命名/记忆压缩/项目记忆/全局记忆。分组不是会话；操作用真实 session_id，不用界面序号。详见「会话结构与层级」「预览与精确删除」。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查看项目下的子会话」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "tiance_data_delete",
       "description": "要执行的会话管理动作。",

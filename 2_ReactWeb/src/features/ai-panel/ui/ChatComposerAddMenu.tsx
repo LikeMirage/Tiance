@@ -3,6 +3,7 @@ import {
   FilePlus,
   FolderOpen,
   Plus,
+  UploadSimple,
 } from "@phosphor-icons/react";
 import {
   useEffect,
@@ -27,6 +28,8 @@ type ChatComposerAddMenuProps = {
   panelContainer: HTMLElement | null;
   onOpenChange: (isOpen: boolean) => void;
   onSelectFiles: () => Promise<void>;
+  onSelectDeviceFiles?: () => void;
+  deviceUploadDisabled?: boolean;
   projectId: string | null;
   projectCatalog?: ChatProjectReferenceCatalog;
   onReferenceExternalPath?: (reference: EditorExternalPathReferenceRequest) => void;
@@ -57,6 +60,8 @@ export function ChatComposerAddMenu({
   panelContainer,
   onOpenChange,
   onSelectFiles,
+  onSelectDeviceFiles,
+  deviceUploadDisabled,
   projectId,
   projectCatalog,
   onReferenceExternalPath,
@@ -127,7 +132,7 @@ export function ChatComposerAddMenu({
           }>
           <ChatComposerCategoryLayout label="内容类型" categories={CATEGORIES}
             activeCategory={activeCategory} onSelect={setActiveCategory}>
-              {activeCategory === "file" ? (
+              {activeCategory === "file" ? (<>
                 <button
                   className="chat-composer-add-menu__option"
                   type="button"
@@ -138,12 +143,21 @@ export function ChatComposerAddMenu({
                 >
                   <FilePlus size={18} weight="regular" aria-hidden="true" />
                   <span className="chat-composer-add-menu__option-copy">
-                    <strong>从资源管理器中选择文件</strong>
-                    <span>选择一个或多个本机文件，添加到当前输入内容</span>
+                    <strong>{onSelectDeviceFiles ? "从天策所在电脑选择文件" : "从资源管理器中选择文件"}</strong>
+                    <span>引用天策所在电脑上的文件</span>
                   </span>
                   <span className="chat-composer-add-menu__badge">多选</span>
                 </button>
-              ) : null}
+                {onSelectDeviceFiles && <button className="chat-composer-add-menu__option" type="button"
+                  disabled={deviceUploadDisabled} onClick={() => { onSelectDeviceFiles(); onOpenChange(false); }}>
+                  <UploadSimple size={18} aria-hidden="true" />
+                  <span className="chat-composer-add-menu__option-copy">
+                    <strong>从当前设备上传文件</strong>
+                    <span>上传到当前项目，添加到这条消息</span>
+                  </span>
+                  <span className="chat-composer-add-menu__badge">多选</span>
+                </button>}
+              </>) : null}
               {activeCategory === "project" ? (
                 categoryProjects.length > 0 ? categoryProjects.map((project) => (
                   <button

@@ -26,16 +26,19 @@ body {
   inset: 0 0 auto;
   z-index: 2;
   height: 40px;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 14px;
-  border-bottom: 1px solid var(--startup-border-separator);
-  background: var(--startup-surface-titlebar);
   user-select: none;
 }
 
-body[data-titlebar-visible="true"] .titlebar { display: flex; }
+body:has(.loader[data-state="error"]) .titlebar {
+  border-bottom: 1px solid var(--startup-border-separator);
+  background: var(--startup-surface-titlebar);
+}
+
+body:not(:has(.loader[data-state="error"])) .titlebar__title { color: transparent; }
 
 .titlebar__title {
   display: flex;

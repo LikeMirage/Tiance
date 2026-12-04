@@ -5,7 +5,7 @@ import { normalizeWebAddress } from "../../../shared/desktop/editorBrowser";
 import { webKey } from "../../document-tabs/model/workspaceTabEntries";
 import { DocumentRevealError, parseDocumentRevealTarget, type DocumentRevealResult, type DocumentRevealTarget } from "../../../entities/editor/model/documentReveal";
 import {
-  isPinnedDocumentTab,
+  tabCloseBlockReason,
   isProjectConversationOverviewTab,
   isProjectMemoryDashboardTab,
   normalizeWorkspacePath,
@@ -14,12 +14,12 @@ import type {
   ClientToolExecutionResult,
   ClientToolRegistration,
 } from "./clientToolBridge";
-import { executeBackgroundEditorTabsClientTool, serializeWebTab } from "./backgroundEditorTabsClientTool";
+import { executeBackgroundEditorTabsClientTool, finishTabClose, serializeWebTab } from "./backgroundEditorTabsClientTool";
 
 export const EDITOR_TABS_TOOL_NAME = "editor_tabs_manager";
 export const EDITOR_TABS_CAPABILITY = Object.freeze({
   name: "editor.tabs",
-  version: 4,
+  version: 5,
 });
 
 type EditorTabsClientToolOptions = {
@@ -28,6 +28,7 @@ type EditorTabsClientToolOptions = {
 };
 
 export type EditorTabsCapability = {
+  releaseClosedWebTabs: (projectId: string, keys: string[]) => void;
   closeTab: (tabId: string) => void;
   getSnapshot: () => EditorTabsSnapshot;
   canOpenWebTab: () => boolean;
@@ -69,6 +70,11 @@ async function executeEditorTabsClientTool(
   if (!action) return fail("缺少 action 参数。");
   const requestedPath = readPath(args.value.path);
   const requestedPaths = readPathList(args.value.paths);
+  const webTabIds = Array.isArray(args.value.web_tab_ids) ? args.value.web_tab_ids.map(readString).filter(Boolean) : [];
+  if (action === "close_clean_tabs" && ((args.value.paths !== undefined && !requestedPaths.length)
+    || (args.value.web_tab_ids !== undefined && !webTabIds.length) || args.value.path !== undefined || args.value.tab_id !== undefined)) {
+    return fail("请用非空 paths 或 web_tab_ids 指定要关闭的标签。", { action });
+  }
   let url = "";
   const tabId = readString(args.value.tab_id);
   if (action === "open_url") {
@@ -114,6 +120,8 @@ async function executeEditorTabsClientTool(
       projectId,
       url,
       tabId,
+      webTabIds,
+      releaseClosedWebTabs: options.getEditorTabs().releaseClosedWebTabs,
     });
   }
 
@@ -198,8 +206,8 @@ async function executeEditorTabsClientTool(
   }
 
   if (action === "close_clean_tabs") {
-    const targetTabs = requestedPaths.length > 0
-      ? projectTabs.filter((tab) => requestedPaths.includes(tabPath(tab) ?? ""))
+    const targetTabs = requestedPaths.length || webTabIds.length
+      ? projectTabs.filter(tab => tab.kind === "web" ? webTabIds.includes(webKey(tab)) : requestedPaths.includes(tabPath(tab) ?? ""))
       : projectTabs;
     const closeResult = closeCleanTabs(documentTabs, targetTabs);
     const latestDocumentTabs = documentTabs.getSnapshot();
@@ -215,7 +223,7 @@ async function executeEditorTabsClientTool(
         still_open: stillOpen,
       });
     }
-    return ok({
+    return finishTabClose({
       action,
       ...closeResult,
     });
@@ -223,7 +231,7 @@ async function executeEditorTabsClientTool(
 
   if (action === "close_others_clean") {
     const keepPath = requestedPath;
-    const keepTab = keepPath
+    const keepTab = tabId ? projectTabs.find(tab => tab.kind === "web" && webKey(tab) === tabId) : keepPath
       ? findProjectTabByPath(projectTabs, keepPath)
       : projectTabs.find((tab) => tab.id === initialSnapshot.activeTabId) ?? null;
     if (!keepTab) {
@@ -263,7 +271,7 @@ async function executeEditorTabsClientTool(
         still_open: stillOpen,
       });
     }
-    return ok({
+    return finishTabClose({
       action,
       kept_tab: serializeTab(latestKeepTab, latestDocumentTabs.activeTabId),
       ...closeResult,
@@ -290,13 +298,19 @@ function closeCleanTabs(
   const closed: ReturnType<typeof serializeTab>[] = [];
   const skippedDirty: ReturnType<typeof serializeTab>[] = [];
   const skippedPinned: ReturnType<typeof serializeTab>[] = [];
+  const skippedLocked: ReturnType<typeof serializeTab>[] = [];
   for (const tab of tabs) {
     const serialized = serializeTab(tab, activeTabId);
+    const reason = tabCloseBlockReason(tab);
+    if (reason === "locked") {
+      skippedLocked.push(serialized);
+      continue;
+    }
     if (tab.isDirty) {
       skippedDirty.push(serialized);
       continue;
     }
-    if (isPinnedDocumentTab(tab)) {
+    if (reason === "pinned") {
       skippedPinned.push(serialized);
       continue;
     }
@@ -305,11 +319,9 @@ function closeCleanTabs(
   }
   return {
     closed,
-    closed_count: closed.length,
+    skipped_locked: skippedLocked,
     skipped_dirty: skippedDirty,
-    skipped_dirty_count: skippedDirty.length,
     skipped_pinned: skippedPinned,
-    skipped_pinned_count: skippedPinned.length,
   };
 }
 
@@ -330,7 +342,7 @@ function findProjectTabByPath(tabs: DocumentTab[], path: string) {
 
 function serializeTab(tab: DocumentTab, activeTabId: string | null) {
   if (tab.kind === "web") {
-    return serializeWebTab({ kind: "web", id: webKey(tab), title: tab.title, url: tab.displayPath, active: tab.id === activeTabId });
+    return serializeWebTab({ kind: "web", id: webKey(tab), title: tab.title, url: tab.displayPath, locked: tab.locked, active: tab.id === activeTabId });
   }
   return {
     id: tab.id,
@@ -339,6 +351,7 @@ function serializeTab(tab: DocumentTab, activeTabId: string | null) {
     kind: tab.kind,
     is_active: tab.id === activeTabId,
     is_dirty: tab.isDirty,
+    is_locked: !!tab.locked,
     is_missing: tab.isMissing,
     save_state: tab.saveState,
   };

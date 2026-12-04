@@ -105,7 +105,7 @@
 .access-security__hint { margin: -4px 0 0; color: var(--color-text-muted); font-size: .74rem; }
 .access-security__actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 2px; }
 
-.access-security button {
+.access-security button:where(:not([role="switch"])) {
   min-height: 34px;
   padding: 0 14px;
   border: 1px solid var(--color-border-soft);
@@ -115,7 +115,7 @@
   cursor: pointer;
 }
 
-.access-security button:hover:not(:disabled) { background: var(--color-surface-muted); }
+.access-security button:not([role="switch"]):hover:not(:disabled) { background: var(--color-surface-muted); }
 .access-security button:disabled { cursor: default; opacity: .45; }
 
 .access-security .access-security__primary {

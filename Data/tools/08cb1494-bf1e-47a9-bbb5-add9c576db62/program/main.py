@@ -134,6 +134,11 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         if os.name != "nt":
             raise ToolError("PLATFORM_NOT_SUPPORTED", "GUI工具目前只支持Windows。")
         workspace, state = context_and_state()
+        if "viewport_percent" in payload and not state.get("viewport_scroll"):
+            raise ToolError("GUI_RUNTIME_UPDATE_REQUIRED", "按可视高度滚动需要 gui_runtime 8.4 或更新版本，请更新并重新建立界面锁。")
+        if "call_summary" in payload and not state.get("supports_activity_notice"):
+            # Older runtimes validate execute_preview against its exact action fields.
+            payload = {key: value for key, value in payload.items() if key != "call_summary"}
         response = call_helper(state, payload)
         # 失败结果也可能包含部分执行信息和最新截图，必须完整保留。
         try:

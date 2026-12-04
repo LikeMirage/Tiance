@@ -225,6 +225,56 @@ def test_shell_routes_window_tray_and_bridge_to_one_request(harness, monkeypatch
         api.dispose()
 
 
+def test_committed_exit_reports_real_stages_and_retries_only_failed_step(harness):
+    from app.api import ShellApi
+    from app.desktop_shutdown import DesktopShutdown
+    events = []
+    manager = SimpleNamespace(exit_stage="commits", cancel_exit_preparation=Mock())
+    def record(expected):
+        assert api.get_window_close_stage(request) == expected
+        events.append(expected)
+    manager.prepare_exit = lambda: record("commits")
+    manager.stop = lambda: record("backend")
+    def gateway_stop():
+        record("gateway")
+        if events.count("gateway") == 1:
+            raise OSError("temporary stop failure")
+    shutdown = DesktopShutdown(SimpleNamespace(stop=gateway_stop), manager, lambda: events.append("commit"))
+    api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False),
+                   manager, shutdown=shutdown)
+    api._window = SimpleNamespace(url="http://127.0.0.1:18100", destroy=lambda: record("window"))
+    api._close_coordinator._prompt = Mock(return_value="retry")
+    request = api.request_window_close("exit")
+    assert api.get_window_close_stage(request) == "workspace"
+    assert api.get_window_close_stage("stale") is None
+    assert api.close_window(request)
+    harness.advance(.02)
+    api._close_coordinator._prompt.assert_called_once_with("shutdown_failed", "temporary stop failure")
+    shutdown.stop()  # main's finalizer
+    assert events == ["commits", "commit", "gateway", "gateway", "backend", "window"]
+    manager.cancel_exit_preparation.assert_not_called()
+
+
+def test_startup_close_settles_without_gateway_or_renderer(harness, monkeypatch):
+    from app import api as api_module
+    monkeypatch.setattr(api_module.sys, "platform", "win32")
+    manager = Mock()
+    api = api_module.ShellApi(SimpleNamespace(), manager)
+    window = SimpleNamespace(url="about:blank", evaluate_js=Mock(), destroy=Mock())
+    api._window = window
+    api._host_document_loaded()
+    try:
+        assert api.request_window_close("close")
+        assert api._handle_window_closing() is False
+        assert len(harness.workers) == 1
+        harness.workers.pop()()
+        manager.prepare_exit.assert_called_once()
+        window.evaluate_js.assert_not_called()
+        window.destroy.assert_called_once()
+    finally:
+        api.dispose()
+
+
 def test_tray_exit_uses_exit_intent_and_dispose_invalidates_timers(harness, monkeypatch):
     from app.api import ShellApi
     api = ShellApi(SimpleNamespace(app_url="http://127.0.0.1:18100", dev_url="", allow_remote_shell_api=False), SimpleNamespace())

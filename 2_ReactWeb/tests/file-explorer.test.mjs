@@ -30,6 +30,7 @@ function fixture(bridge, fetchError) {
     vm.runInNewContext(code, {
       ...context, exports,
       require: (name) => name.endsWith("/httpClient") ? { fetchNoContent }
+        : name.endsWith("/config/env") ? { env: { apiBaseUrl: "https://remote.example" } }
         : load(path.resolve(path.dirname(filename), name)),
     });
     return exports;
@@ -51,7 +52,7 @@ test("foreground grant completes before exactly one reveal request", async () =>
 });
 
 for (const [label, bridge] of [
-  ["browser/old shell", undefined],
+  ["old desktop bridge", null],
   ["denied permission", () => false],
   ["rejected bridge", () => Promise.reject(new Error("unavailable"))],
   ["throwing bridge", () => { throw new Error("unavailable"); }],
@@ -63,6 +64,26 @@ for (const [label, bridge] of [
     assert.equal(app.timers.size, 0);
   });
 }
+
+test("ordinary browsers reveal every target in the internal explorer without a native launch request", async () => {
+  const app = fixture(undefined);
+  const explorer = app.load("services/desktop/browserFileExplorer");
+  const seen = [];
+  const unsubscribe = explorer.subscribeExplorer(() => seen.push(explorer.currentExplorerRequest()?.target));
+  await app.load("services/desktop/localPathApi").revealDesktopLocalPath("C:/资料/a.md");
+  await app.load("services/project/revealProjectFile").revealProjectFile("p", { path: "note.txt" });
+  await app.load("services/tools/revealToolFolder").revealToolFolder("t", "f");
+  await app.load("services/tools/toolFolderFileWorkspaceApi").revealToolFolderFile("t", "f", { path: "docs" });
+  await app.load("services/llm/revealProviderCatalogEntry").revealProviderCatalogEntry("example");
+  unsubscribe();
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [
+    { kind: "local", path: "C:/资料/a.md" }, { kind: "project", project_id: "p", path: "note.txt" },
+    { kind: "tool", category_id: "t", project_id: "f", path: "" },
+    { kind: "tool", category_id: "t", project_id: "f", path: "docs" },
+    { kind: "provider", provider_id: "example" },
+  ]);
+  assert.equal(app.requests.length, 0);
+});
 
 test("unresponsive bridge is bounded and a late response never opens twice", async () => {
   let grant;

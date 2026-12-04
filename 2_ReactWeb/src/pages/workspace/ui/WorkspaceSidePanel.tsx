@@ -149,11 +149,11 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
   const shouldShowAccessManagementSearchResult =
     !isSearchingSettings
     || normalizeSettingsSearchText(
-      `${t("workspace.settings.accessManagement")} remote external tianceapp mobile wechat feishu telegram 访问管理 外部访问 手机 微信 飞书`,
+      `${t("workspace.settings.accessManagement")} ${t("accessManagement.tabs.external")} remote external lan tianceapp tianceweb mobile browser wechat feishu telegram 访问管理 外部访问 网页 浏览器 手机 微信 飞书`,
     ).includes(normalizedSettingsSearchKeyword);
   const shouldShowAccessSecuritySearchResult =
     !isSearchingSettings
-    || normalizeSettingsSearchText(`${t("workspace.settings.accessSecurity")} 密码 登录 会话 security password login`)
+    || normalizeSettingsSearchText(`${t("workspace.settings.accessSecurity")} ${t("accessSecurity.localBypass")} 免密 登录 会话 security password login`)
       .includes(normalizedSettingsSearchKeyword);
   const shouldShowLanguageSettingsSearchResult =
     !isSearchingSettings
@@ -310,7 +310,7 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
                   {t("workspace.settings.accessManagement")}
                 </span>
                 <span className="workspace-settings-panel__search-result-meta">
-                  {t("accessManagement.tabs.external")}
+                  {t("accessManagement.tabs.web")} · {t("accessManagement.tabs.external")}
                 </span>
               </button>
             ) : null}

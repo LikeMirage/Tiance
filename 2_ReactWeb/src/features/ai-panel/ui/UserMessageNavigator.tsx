@@ -38,6 +38,7 @@ export function UserMessageNavigator({
   const trackRef = useRef<HTMLDivElement>(null);
   const marksRef = useRef<HTMLDivElement>(null);
   const pointerClientYRef = useRef<number | null>(null);
+  const touchPointer = useRef<number | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [previewPosition, setPreviewPosition] = useState<{
@@ -48,6 +49,7 @@ export function UserMessageNavigator({
   useEffect(() => {
     if (!isExpanded) return undefined;
     const collapseOutsideNavigator = (event: globalThis.PointerEvent) => {
+      if (event.pointerId === touchPointer.current) return;
       const navigator = navigatorRef.current;
       if (!navigator) return;
       const bounds = navigator.getBoundingClientRect();
@@ -165,6 +167,16 @@ export function UserMessageNavigator({
     onSelect(items[nearestIndex]);
   };
 
+  const finishTouch = (event: ReactPointerEvent<HTMLElement>, select: boolean) => {
+    if (event.pointerId !== touchPointer.current) return;
+    touchPointer.current = null;
+    const index = resolveNearestIndex(event.clientY);
+    pointerClientYRef.current = null;
+    setHoveredIndex(null);
+    setIsExpanded(false);
+    if (select && index !== null) onSelect(items[index]);
+  };
+
   return (
     <nav
       className={[
@@ -187,6 +199,19 @@ export function UserMessageNavigator({
         setIsExpanded(true);
       }}
       onPointerMove={handlePointerMove}
+      onPointerDown={event => {
+        if (event.pointerType !== "touch" || !event.isPrimary) return;
+        event.preventDefault();
+        touchPointer.current = event.pointerId;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        handlePointerMove(event);
+      }}
+      onPointerUp={event => finishTouch(event, true)}
+      onPointerCancel={event => finishTouch(event, false)}
+      onClickCapture={event => {
+        // Touch commits the row under the finger on release, including after a drag.
+        if ((event.nativeEvent as PointerEvent).pointerType === "touch") event.stopPropagation();
+      }}
       onClick={handleNavigatorClick}
     >
       <div

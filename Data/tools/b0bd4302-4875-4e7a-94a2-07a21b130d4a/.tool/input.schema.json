@@ -5,6 +5,11 @@
     "action"
   ],
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「查看当前工作区的改动」。",
+      "permission_type": "none"
+    },
     "action": {
       "permission_type": "program_execute",
       "type": "string",

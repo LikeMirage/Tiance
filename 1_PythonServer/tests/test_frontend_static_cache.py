@@ -1,3 +1,5 @@
+import gzip
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -11,6 +13,7 @@ def client(tmp_path):
     for name in ("index.html", "favicon.svg", "startup-background.png", "assets/plain.js",
                  "assets/index-AbCd1234.js", "assets/index-ZyxW5678.css", "assets/font-AB_c-123.woff2"):
         (tmp_path / name).write_text("test", encoding="utf-8")
+    (tmp_path / "assets/index-AbCd1234.js.gz").write_bytes(gzip.compress(b"test"))
     app = FastAPI()
     app.mount("/app", FrontendStaticFiles(directory=str(tmp_path), html=True))
     with TestClient(app) as result:
@@ -36,3 +39,19 @@ def test_versioned_assets_allow_reuse_including_head_and_conditional_requests(cl
         assert "expires" not in response.headers
     assert client.get(path, headers={"If-None-Match": first.headers["etag"]}).status_code == 304
     assert client.get("/app/assets/missing-ABCDEFGH.js").status_code == 404
+
+
+def test_precompressed_script_negotiation(client):
+    path = "/app/assets/index-AbCd1234.js"
+    compressed = client.get(path, headers={"Accept-Encoding": "br, gzip"})
+    assert compressed.content == b"test"
+    assert compressed.headers["content-encoding"] == "gzip"
+    assert "javascript" in compressed.headers["content-type"]
+    assert "Accept-Encoding" in compressed.headers["vary"]
+    for headers in ({"Accept-Encoding": "*;q=1, gzip;q=0"}, {"Accept-Encoding": "identity"}):
+        identity = client.get(path, headers=headers)
+        assert identity.content == b"test"
+        assert "content-encoding" not in identity.headers
+        assert compressed.headers["etag"] != identity.headers["etag"]
+    partial = client.get(path, headers={"Range": "bytes=0-1", "Accept-Encoding": "gzip"})
+    assert partial.status_code == 206 and partial.content == b"te"

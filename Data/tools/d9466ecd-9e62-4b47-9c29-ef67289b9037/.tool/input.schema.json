@@ -56,6 +56,11 @@
   ],
   "description": "操作运行天策的 Windows 电脑。仅 open_with 指定 application_id/application_path，且二选一。打开动作只提交请求，不等待应用关闭、不改变默认关联。",
   "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题，可优先填写。例如「在资源管理器中定位报告」。",
+      "permission_type": "none"
+    },
     "action": {
       "description": "reveal 在文件夹中选中文件或直接打开目录；get_default_app 查询默认应用；list_apps 列出系统登记的打开方式（含推荐标记，不保证每个候选能正确解析内容）；open_default 按系统默认关联打开文件；open_with 用指定应用打开文件一次。",
       "enum": [

@@ -24,6 +24,7 @@ export type ConfirmModalProps = {
   secondaryDisabled?: boolean;
   secondaryLabel?: string;
   showCancel?: boolean;
+  showActions?: boolean;
   showHeader?: boolean;
   title: string;
 };
@@ -49,6 +50,7 @@ export function ConfirmModal({
   secondaryDisabled = false,
   secondaryLabel,
   showCancel = true,
+  showActions = true,
   showHeader = true,
   title,
 }: ConfirmModalProps) {
@@ -109,11 +111,11 @@ export function ConfirmModal({
         {showHeader ? (
           <>
             <h3 className="confirm-modal__title">{title}</h3>
-            <p className="confirm-modal__message">{message}</p>
+            {message && <p className="confirm-modal__message">{message}</p>}
           </>
         ) : null}
         {children}
-        <div className="confirm-modal__actions">
+        {showActions && <div className="confirm-modal__actions">
           {showCancel ? (
             <button
               ref={cancelRef}
@@ -152,7 +154,7 @@ export function ConfirmModal({
           >
             {confirmLabel}
           </button>
-        </div>
+        </div>}
       </div>
     </div>,
     portalTarget ?? document.body,

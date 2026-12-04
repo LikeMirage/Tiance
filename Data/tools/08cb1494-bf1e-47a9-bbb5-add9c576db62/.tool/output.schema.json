@@ -43,9 +43,10 @@
           "enum": [
             "not_started",
             "partial",
-            "completed"
+            "completed",
+            "unknown"
           ],
-          "description": "输入执行状态，不保证应用业务成功。completed表示动作已执行，后续截图失败也不会改成未执行。"
+          "description": "输入执行状态，不保证应用业务成功。completed表示动作已执行，后续截图失败也不会改成未执行。 unknown 表示请求已发出且结果未确认，须先观察。"
         },
         "performed": {
           "type": "boolean",
@@ -79,6 +80,10 @@
         },
         "foreground_changed": {
           "type": "boolean"
+        },
+        "action": {
+          "type": "object",
+          "description": "滚动回执中 viewport_percent 是请求的可视高度百分比，observed_viewport_percent 是控件报告的实际移动（向下为正），at_boundary 表示到达顶端或底端。批量回执见 actions 内对应步骤。"
         }
       }
     },

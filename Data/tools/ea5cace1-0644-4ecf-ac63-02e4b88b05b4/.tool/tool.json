@@ -14,7 +14,7 @@
     "output": "stdout_json"
   },
   "loading": {
-    "dynamic": false
+    "dynamic": true
   },
   "name": "structured_database_search",
   "registration_name": "结构化数据库检索",

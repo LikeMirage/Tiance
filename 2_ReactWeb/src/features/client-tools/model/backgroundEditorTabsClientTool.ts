@@ -21,6 +21,8 @@ type ExecuteBackgroundEditorTabsOptions = {
   projectId: string;
   url: string;
   tabId: string;
+  webTabIds: string[];
+  releaseClosedWebTabs: (projectId: string, keys: string[]) => void;
 };
 
 export async function executeBackgroundEditorTabsClientTool({
@@ -30,6 +32,8 @@ export async function executeBackgroundEditorTabsClientTool({
   projectId,
   url,
   tabId,
+  webTabIds,
+  releaseClosedWebTabs,
 }: ExecuteBackgroundEditorTabsOptions): Promise<ClientToolExecutionResult> {
   if (!isProjectWorkspaceTabsAction(action)) {
     return fail(`不支持的标签页操作：${action}`);
@@ -44,8 +48,11 @@ export async function executeBackgroundEditorTabsClientTool({
       ...(path ? { path } : {}),
       ...(paths.length > 0 ? { paths } : {}),
       ...(url ? { url } : {}),
+      ...(webTabIds.length ? { web_tab_ids: webTabIds } : {}),
       ...(tabId ? { tab_id: tabId } : {}),
     });
+    const closedWebKeys = response.closed_tabs?.flatMap(tab => tab.kind === "web" ? [tab.id] : []) ?? [];
+    if (closedWebKeys.length) releaseClosedWebTabs(projectId, closedWebKeys);
     return buildToolResult(projectId, response);
   } catch (error) {
     return fail(
@@ -60,8 +67,9 @@ function buildToolResult(
   response: ProjectWorkspaceTabsActionResponse,
 ): ClientToolExecutionResult {
   const entries: WorkspaceTabEntry[] = response.open_tabs ?? response.open_file_paths.map(path => ({ kind: "file", path }));
-  const tabs = entries.map(entry => entry.kind === "web" ? serializeWebTab(entry)
-    : serializeBackgroundTab(projectId, entry.path, response.active_file_path, response.missing_file_paths));
+  const serialize = (entry: WorkspaceTabEntry) => entry.kind === "web" ? serializeWebTab(entry)
+    : serializeBackgroundTab(projectId, entry.path, response.active_file_path, response.missing_file_paths, !!entry.locked);
+  const tabs = entries.map(serialize);
   const active = tabs.find(tab => tab.is_active) ?? null;
   const common = {
     action: response.action,
@@ -87,31 +95,34 @@ function buildToolResult(
     return ok({ ...common, focused_tab: focusedTab });
   }
 
-  const closed = response.closed_file_paths.map((path) => serializeBackgroundTab(
-    projectId,
-    path,
-    null,
-    response.missing_file_paths,
-  ));
-  const closeResult = {
-    closed,
-    closed_count: closed.length,
+  return finishTabClose({
+    ...common,
+    ...(response.action === "close_others_clean" && { kept_tab: active }),
+    closed: response.closed_tabs.map(serialize),
+    skipped_locked: response.skipped_locked.map(serialize),
+    skipped_pinned: response.skipped_pinned.map(serialize),
     skipped_dirty: [],
-    skipped_dirty_count: 0,
-    skipped_pinned: [],
-    skipped_pinned_count: 0,
+  });
+}
+
+export function finishTabClose<T extends { title: string; path: string | null }>(
+  result: { closed: T[]; skipped_locked: T[]; skipped_dirty: T[]; skipped_pinned: T[]; [key: string]: unknown },
+): ClientToolExecutionResult {
+  const content = {
+    ...result, closed_count: result.closed.length, skipped_locked_count: result.skipped_locked.length,
+    skipped_dirty_count: result.skipped_dirty.length, skipped_pinned_count: result.skipped_pinned.length,
   };
-  if (response.action === "close_others_clean") {
-    const keptTab = tabs.find((tab) => tab.is_active) ?? null;
-    return ok({ ...common, kept_tab: keptTab, ...closeResult });
+  if (!result.closed.length && result.skipped_locked.length) {
+    const names = result.skipped_locked.map(tab => tab.path ?? tab.title).join("、");
+    return fail(`标签页已锁定，无法关闭：${names}。请由用户在右键菜单中解锁。`, { ...content, error_code: "TAB_LOCKED" });
   }
-  return ok({ ...common, ...closeResult });
+  return ok(content);
 }
 
 export function serializeWebTab(tab: Extract<WorkspaceTabEntry, { kind: "web" }>) {
   return {
     id: tab.id, kind: tab.kind, url: tab.url, title: webTabTitle(tab.url, tab.title),
-    path: null, is_active: tab.active, is_dirty: false, is_missing: false, save_state: "idle",
+    path: null, is_locked: !!tab.locked, is_active: tab.active, is_dirty: false, is_missing: false, save_state: "idle",
   };
 }
 
@@ -120,6 +131,7 @@ function serializeBackgroundTab(
   path: string,
   activeFilePath: string | null,
   missingFilePaths: string[],
+  locked: boolean,
 ) {
   const name = getPathName(path);
   const preview = resolveDocumentPreview({
@@ -136,6 +148,7 @@ function serializeBackgroundTab(
     kind: preview.kind,
     is_active: path === activeFilePath,
     is_dirty: false,
+    is_locked: locked,
     is_missing: isMissing,
     save_state: isMissing ? "error" : "idle",
   };

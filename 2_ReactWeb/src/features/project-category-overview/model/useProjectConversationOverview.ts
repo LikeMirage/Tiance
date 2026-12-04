@@ -46,11 +46,11 @@ export function useProjectConversationOverview(
     const hasCurrentOverview =
       overviewRef.current?.project.project_id === projectId;
     if (!hasCurrentOverview) {
-      overviewRef.current = null;
-      setOverview(null);
+      overviewRef.current = getOverviewSelectionPreview(projectId);
+      setOverview(overviewRef.current);
     }
     setError(null);
-    setState(hasCurrentOverview ? "ready" : "loading");
+    setState(overviewRef.current ? "ready" : "loading");
 
     try {
       const response = initial

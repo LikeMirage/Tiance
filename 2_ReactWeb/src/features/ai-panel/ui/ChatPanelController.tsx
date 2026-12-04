@@ -58,6 +58,7 @@ import type { CodeBlockSavePayload } from "../../markdown-preview/model/codeBloc
 import type { ClientToolRegistration } from "../../client-tools/model/clientToolBridge";
 import type { ConversationExportRequest } from "../../conversation-export/model/conversationExport";
 import { ConversationExportDialog } from "../../conversation-export/ui/ConversationExportDialog";
+import { ServerDirectoryPicker } from "../../server-directory-picker/ui/ServerDirectoryPicker";
 import {
   isNotFoundRequestError,
 } from "../model/chatPanelRequestErrors";
@@ -73,11 +74,15 @@ import type { ChatSettingsPanel } from "./ChatSettingsView";
 
 type Props = {
   projectReferenceCatalog?: ChatProjectReferenceCatalog;
+  onOpenSessionNavigator?: () => void;
+  onOpenProjectFiles?: () => void;
   projectId: string | null;
   activeConversationDataFile?: ConversationDataFileName | null;
   clientToolRegistrations?: readonly ClientToolRegistration[];
+  serveMobileDesktopBridge?: boolean;
   composerInitialHeight?: number;
   isActive?: boolean;
+  keepSessionSelectionActive?: boolean;
   isImageReferenceUploadPending?: boolean;
   references?: ConversationMessageReferences;
   onActiveUserMessageChange?: (
@@ -115,11 +120,15 @@ const EMPTY_CLIENT_TOOL_REGISTRATIONS: readonly ClientToolRegistration[] = [];
 
 export function ChatPanelController({
   projectReferenceCatalog,
+  onOpenSessionNavigator,
+  onOpenProjectFiles,
   projectId,
   activeConversationDataFile,
   clientToolRegistrations = EMPTY_CLIENT_TOOL_REGISTRATIONS,
+  serveMobileDesktopBridge = false,
   composerInitialHeight,
   isActive = true,
+  keepSessionSelectionActive = false,
   isImageReferenceUploadPending = false,
   references = [],
   onActiveUserMessageChange,
@@ -265,7 +274,7 @@ export function ChatPanelController({
     abortProjectStreams,
     activeProjectIdRef,
     activeSessionIdRef,
-    isActive,
+    isActive: isActive || keepSessionSelectionActive,
     preferredSessionId,
     projectId,
     showChatView,
@@ -275,6 +284,7 @@ export function ChatPanelController({
     clientToolCapabilities,
     clientToolExecutor: combinedClientToolExecutor,
   } = useChatPanelClientToolRegistry({
+    serveMobileDesktopBridge,
     activateSession,
     activeProjectIdRef,
     clientToolRegistrations,
@@ -322,7 +332,11 @@ export function ChatPanelController({
     handleDropProjectFile,
     handleExternalFileDrop,
     handlePasteFiles,
+    handleDeviceFiles,
     handleSelectExternalFiles,
+    isServerFilePickerOpen,
+    closeServerFilePicker,
+    selectServerFiles,
     uploadStatus,
   } = useChatComposerReferences({
     activeProjectIdRef,
@@ -396,6 +410,10 @@ export function ChatPanelController({
     setSessions,
   });
   const activeSessionKey = projectId && activeSessionId ? buildSessionKey(projectId, activeSessionId) : null;
+  // An explicit selection already identifies the history while settings and draft load.
+  // Publication and live subscriptions still follow the confirmed active session.
+  const historySessionId = sessionSelectionRequest && sessionSelectionRequest.projectId === projectId
+    ? sessionSelectionRequest.sessionId : activeSessionId;
   const isStreamPresentationVisible = isActive && activeView === "chat";
   const isActiveSessionStreaming = activeSessionKey ? streamingSessionKeys.has(activeSessionKey) : false;
   const supportsImageInput = runtimeCapabilities?.inputModalities.includes("image") ?? false;
@@ -448,6 +466,7 @@ export function ChatPanelController({
     const retainedSessionKeys = new Set([
       ...processedStreamEventSequencesRef.current.keys(),
     ]);
+    if (projectId && historySessionId) retainedSessionKeys.add(buildSessionKey(projectId, historySessionId));
     pruneSessionMessages({
       activeProjectId: projectId,
       activeSessionId,
@@ -456,6 +475,7 @@ export function ChatPanelController({
     });
   }, [
     activeSessionId,
+    historySessionId,
     projectId,
     pruneSessionMessages,
     streamingSessionKeys,
@@ -604,7 +624,7 @@ export function ChatPanelController({
   });
 
   useActiveSessionMessagesLoader({
-    activeSessionId,
+    activeSessionId: historySessionId,
     isActive,
     isSessionStreaming,
     isNotFoundRequestError,
@@ -773,7 +793,7 @@ export function ChatPanelController({
       references.length,
   );
   const isImageUploadPending = uploadStatus.kind === "saving" || isImageReferenceUploadPending;
-  const composerUploadStatus = isImageUploadPending
+  const composerUploadStatus = isImageReferenceUploadPending && uploadStatus.kind === "idle"
     ? { kind: "saving" as const, message: null }
     : uploadStatus;
   const handleActiveUserMessageChange = useCallback((messageId: string | null) => {
@@ -785,6 +805,8 @@ export function ChatPanelController({
   return (
     <>
       <ChatHeader
+        onOpenSessionNavigator={onOpenSessionNavigator}
+        onOpenProjectFiles={onOpenProjectFiles}
         activeSession={activeSession}
         displaySequence={activeSessionId ? displaySequenceBySession.get(activeSessionId) ?? null : null}
         activeView={activeView}
@@ -933,6 +955,7 @@ export function ChatPanelController({
             onDropProjectFile: handleDropProjectFile,
             onOpenReference,
             onPasteFiles: handlePasteFiles,
+            onDeviceFiles: isActive && activeSessionId && onReferenceProjectFile ? handleDeviceFiles : undefined,
             onSelectExternalFiles: handleSelectExternalFiles,
             onRemoveFileReference,
             onRemoveImageReference,
@@ -975,12 +998,16 @@ export function ChatPanelController({
           }}
         />
       ) : null}
+      {isServerFilePickerOpen && (
+        <ServerDirectoryPicker mode="files" initialPath={projectRootPath || undefined}
+          onSelect={selectServerFiles} onCancel={closeServerFilePicker} />
+      )}
       {exportRequest ? (
         <ConversationExportDialog
           key={`${exportRequest.sessionId}:${exportRequest.messageId ?? "conversation"}`}
           request={exportRequest}
           onClose={() => setExportRequest(null)}
-          onSelectDirectory={onSelectExportDirectory ?? (async () => null)}
+          onSelectDirectory={onSelectExportDirectory}
         />
       ) : null}
     </>

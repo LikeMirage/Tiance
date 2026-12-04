@@ -296,14 +296,16 @@ def read_project_file_asset(
     project_id: str,
     path: str = Query(..., description="媒体文件路径"),
     preview_version: str | None = Query(default=None),
+    download: bool = False,
 ) -> FileResponse:
     service = get_project_file_service()
     file_path = service.get_file_path(project_id, target_path=path)
     validate_asset_version(file_path, preview_version)
-    media_type = _asset_media_type(file_path)
+    media_type = "application/octet-stream" if download else _asset_media_type(file_path)
     return FileResponse(
         file_path,
         media_type=media_type,
+        filename=file_path.name if download else None,
         headers={"Cache-Control": "no-store"},
     )
 

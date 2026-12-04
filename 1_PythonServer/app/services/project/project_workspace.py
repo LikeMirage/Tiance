@@ -129,6 +129,7 @@ class ProjectWorkspaceService:
         paths: list[str] | None = None,
         url: str | None = None,
         tab_id: str | None = None,
+        web_tab_ids: list[str] | None = None,
     ) -> dict:
         with self._state_lock:
             current = self.get_state(project_id) or {}
@@ -181,34 +182,11 @@ class ProjectWorkspaceService:
                     raise BadRequestError("目标文件当前没有打开。")
                 active_file_path = target_path
                 current["active_dashboard"] = None
-            elif action == "close_clean_tabs":
-                target_paths = set(requested_paths or open_file_paths)
-                closed_file_paths = [
-                    file_path for file_path in open_file_paths if file_path in target_paths
-                ]
-                active_index = (
-                    open_file_paths.index(active_file_path)
-                    if active_file_path in open_file_paths
-                    else 0
+            elif action in {"close_clean_tabs", "close_others_clean"}:
+                return self._close_workspace_tabs(
+                    project_id, current, action, open_file_paths, active_file_path, target_path, tab_id,
+                    requested_paths if paths is not None else None, web_tab_ids,
                 )
-                open_file_paths = [
-                    file_path for file_path in open_file_paths if file_path not in target_paths
-                ]
-                if active_file_path in closed_file_paths:
-                    active_file_path = (
-                        open_file_paths[min(active_index, len(open_file_paths) - 1)]
-                        if open_file_paths
-                        else None
-                    )
-            elif action == "close_others_clean":
-                keep_path = target_path or active_file_path
-                if not keep_path or keep_path not in open_file_paths:
-                    raise BadRequestError("没有找到需要保留的当前项目标签页。")
-                closed_file_paths = [
-                    file_path for file_path in open_file_paths if file_path != keep_path
-                ]
-                open_file_paths = [keep_path]
-                active_file_path = keep_path
             else:
                 raise BadRequestError(f"不支持的标签页操作：{action}")
 
@@ -226,6 +204,59 @@ class ProjectWorkspaceService:
                 active_file_path=active_file_path,
                 closed_file_paths=closed_file_paths,
             )
+
+    def _close_workspace_tabs(
+        self, project_id: str, current: dict, action: str, open_file_paths: list[str], active_file_path: str | None,
+        keep_path: str | None, keep_id: str | None, paths: list[str] | None, web_ids: list[str] | None,
+    ) -> dict:
+        entries = current.get("open_tabs")
+        if entries is None:
+            entries = [{"kind": "file", "path": item} for item in open_file_paths]
+        active = next((tab for tab in entries if tab.get("active") or
+                       (tab["kind"] == "file" and tab["path"] == active_file_path)), None)
+        keep = None
+        if action == "close_others_clean":
+            if keep_id:
+                keep = next((tab for tab in entries if tab.get("id") == keep_id), None)
+            elif keep_path:
+                keep = next((tab for tab in entries if tab.get("path") == keep_path), None)
+            else:
+                keep = active
+            if keep is None:
+                raise BadRequestError("没有找到需要保留的当前项目标签页。")
+
+        file_targets, web_targets = set(paths or []), set(web_ids or [])
+        targeted = paths is not None or bool(web_targets)
+        closed, locked, pinned, remaining = [], [], [], []
+        for tab in entries:
+            is_target = not targeted or tab.get("path") in file_targets or tab.get("id") in web_targets
+            if tab is not keep and is_target:
+                if tab.get("id") == "00000000-0000-0000-0000-000000000000":
+                    pinned.append(tab)
+                elif tab.get("locked"):
+                    locked.append(tab)
+                else:
+                    closed.append(tab)
+                    continue
+            remaining.append(tab)
+
+        selected = keep or active
+        if selected in closed:
+            selected = remaining[min(entries.index(selected), len(remaining) - 1)] if remaining else None
+        active_file_path = selected.get("path") if selected else None
+        survivors = [{**tab, "active": tab is selected} if tab["kind"] == "web" else tab for tab in remaining]
+        state = self.save_state(
+            project_id, expanded_paths=current.get("expanded_paths", []), open_tabs=survivors,
+            open_file_paths=[], active_file_path=active_file_path,
+            active_dashboard=None if selected else current.get("active_dashboard"),
+        )
+        return {
+            **_editor_tabs_action_result(
+                state, action=action, open_file_paths=state["open_file_paths"], active_file_path=active_file_path,
+                closed_file_paths=[tab["path"] for tab in closed if tab["kind"] == "file"],
+            ),
+            "closed_tabs": closed, "skipped_locked": locked, "skipped_pinned": pinned,
+        }
 
     def _require_project(self, project_id: str):
         project = self._repository.get_project(project_id)
@@ -267,15 +298,16 @@ def _web_tab_hostname(url: str) -> str:
 def _update_file_tabs(tabs: list[dict], paths: list[str]) -> list[dict]:
     """File-only clients can open or close files while web entries retain their positions."""
     requested = set(paths)
-    ordered = iter(paths)
+    by_path = {tab["path"]: tab for tab in tabs if tab["kind"] == "file"}
+    ordered = iter(by_path.get(path, {"kind": "file", "path": path}) for path in paths)
     result = []
     for tab in tabs:
         if tab["kind"] == "web":
             result.append(tab)
         elif tab["path"] in requested:
             requested.remove(tab["path"])
-            result.append({"kind": "file", "path": next(ordered)})
-    result.extend({"kind": "file", "path": path} for path in ordered)
+            result.append(next(ordered))
+    result.extend(ordered)
     return result
 
 

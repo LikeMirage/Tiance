@@ -1,6 +1,8 @@
 import {
   ArrowRight,
   ArrowUp,
+  DownloadSimple,
+  File,
   Folder,
   HardDrive,
   X,
@@ -8,9 +10,13 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { HttpRequestError } from "../../../services/http/httpClient";
+import { downloadBrowserFile, localAssetUrl } from "../../../services/editor/fileAssetUrls";
+import { ContextMenu, ContextMenuItem } from "../../../shared/ui/context-menu";
 
 import {
   listServerDirectories,
+  type ServerDirectoryEntry,
   type ServerDirectoryListing,
 } from "../../../services/workspace/serverDirectoryBrowser";
 import { useI18n } from "../../../shared/i18n";
@@ -18,12 +24,26 @@ import "./server-directory-picker.css";
 
 type ServerDirectoryPickerProps = {
   onCancel: () => void;
-  onSelect: (path: string) => Promise<void>;
-};
+  initialPath?: string;
+} & (
+  | { mode?: "directory"; onSelect: (path: string) => Promise<void> }
+  | { mode: "files"; onSelect: (files: ServerDirectoryEntry[]) => void }
+  | { mode: "explore"; locate: (signal: AbortSignal) => Promise<ServerDirectoryListing>;
+      onOpenFile?: (path: string) => Promise<void> }
+);
 
-export function ServerDirectoryPicker({ onCancel, onSelect }: ServerDirectoryPickerProps) {
+export function ServerDirectoryPicker(props: ServerDirectoryPickerProps) {
+  const { onCancel, initialPath } = props;
+  const filesMode = props.mode === "files";
+  const explore = props.mode === "explore";
+  const locate = explore ? props.locate : undefined;
   const { t } = useI18n();
   const [listing, setListing] = useState<ServerDirectoryListing | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<Map<string, ServerDirectoryEntry>>(() => new Map());
+  const [activeFile, setActiveFile] = useState<string | null>(null);
+  const revealedRow = useRef<HTMLButtonElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const [fileMenu, setFileMenu] = useState<{ file: ServerDirectoryEntry; x: number; y: number } | null>(null);
   const [pathInput, setPathInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -32,49 +52,84 @@ export function ServerDirectoryPicker({ onCancel, onSelect }: ServerDirectoryPic
 
   const loadDirectory = useCallback(async (path?: string) => {
     requestRef.current?.abort();
+    setFileMenu(null);
     const request = new AbortController();
     requestRef.current = request;
     setIsLoading(true);
     setError(null);
     try {
-      const nextListing = await listServerDirectories(path, request.signal);
+      const nextListing = locate && path === undefined
+        ? await locate(request.signal)
+        : await listServerDirectories(path, request.signal, filesMode || explore);
       if (request.signal.aborted || requestRef.current !== request) return;
       setListing(nextListing);
+      setActiveFile(nextListing.selected_path ?? null);
       setPathInput(nextListing.path);
+      if ((filesMode || explore) && !Array.isArray(nextListing.files)) setError(t("workspace.directoryPicker.updateRequired"));
     } catch (loadError) {
       if (request.signal.aborted) return;
-      setError(loadError instanceof Error ? loadError.message : t("workspace.directoryPicker.loadFailed"));
+      if (locate && path === undefined && loadError instanceof HttpRequestError
+        && loadError.status === 404 && loadError.message === "Not Found") {
+        setError(t("workspace.directoryPicker.updateRequired"));
+      } else {
+        setError(loadError instanceof Error ? loadError.message : t("workspace.directoryPicker.loadFailed"));
+      }
     } finally {
       if (requestRef.current === request) {
         setIsLoading(false);
       }
     }
-  }, [t]);
+  }, [filesMode, explore, locate, t]);
 
   useEffect(() => {
-    void loadDirectory();
+    if (listing?.selected_path) revealedRow.current?.scrollIntoView({ block: "nearest" });
+  }, [listing]);
+
+  useEffect(() => {
+    void loadDirectory(initialPath);
     return () => requestRef.current?.abort();
-  }, [loadDirectory]);
+  }, [initialPath, loadDirectory]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isSubmitting) onCancel();
+      if (event.key === "Escape" && !fileMenu && !isSubmitting) onCancel();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSubmitting, onCancel]);
+  }, [fileMenu, isSubmitting, onCancel]);
 
   const handlePathSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (pathInput.trim()) void loadDirectory(pathInput);
   };
 
-  const handleSelect = async () => {
-    if (!listing || isSubmitting) return;
+  const openFile = async (path: string) => {
+    if (props.mode !== "explore" || !props.onOpenFile || isLoading || isSubmitting) return;
     setIsSubmitting(true);
     setError(null);
     try {
-      await onSelect(listing.path);
+      await props.onOpenFile(path);
+      onCancel();
+    } catch (openError) {
+      setError(openError instanceof Error ? openError.message : t("workspace.directoryPicker.openFailed"));
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSelect = async () => {
+    if (!listing || isLoading || isSubmitting) return;
+    if (props.mode === "explore") {
+      if (activeFile) await openFile(activeFile);
+      return;
+    }
+    if (props.mode === "files") {
+      if (selectedFiles.size) props.onSelect(Array.from(selectedFiles.values()));
+      return;
+    }
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await props.onSelect(listing.path);
     } catch (selectError) {
       setError(selectError instanceof Error ? selectError.message : t("workspace.directoryPicker.importFailed"));
       setIsSubmitting(false);
@@ -82,7 +137,7 @@ export function ServerDirectoryPicker({ onCancel, onSelect }: ServerDirectoryPic
   };
 
   return createPortal(
-    <div className="server-directory-picker__backdrop" role="presentation">
+    <div ref={backdrop} className="server-directory-picker__backdrop" role="presentation">
       <section
         className="server-directory-picker"
         role="dialog"
@@ -90,7 +145,8 @@ export function ServerDirectoryPicker({ onCancel, onSelect }: ServerDirectoryPic
         aria-labelledby="server-directory-picker-title"
       >
         <header className="server-directory-picker__header">
-          <h3 id="server-directory-picker-title">{t("workspace.directoryPicker.title")}</h3>
+          <h3 id="server-directory-picker-title">{t(explore ? "workspace.directoryPicker.explorerTitle"
+            : filesMode ? "workspace.directoryPicker.filesTitle" : "workspace.directoryPicker.title")}</h3>
           <button
             type="button"
             aria-label={t("common.actions.close")}
@@ -148,8 +204,8 @@ export function ServerDirectoryPicker({ onCancel, onSelect }: ServerDirectoryPic
               </button>
             ) : null}
             <div className="server-directory-picker__directories">
-              {!isLoading && listing?.directories.length === 0 ? (
-                <p className="server-directory-picker__empty">{t("workspace.directoryPicker.empty")}</p>
+              {!isLoading && !error && listing?.directories.length === 0 && ((!filesMode && !explore) || listing.files?.length === 0) ? (
+                <p className="server-directory-picker__empty">{t(filesMode || explore ? "workspace.directoryPicker.emptyDirectory" : "workspace.directoryPicker.empty")}</p>
               ) : null}
               {listing?.directories.map((directory) => (
                 <button
@@ -164,6 +220,37 @@ export function ServerDirectoryPicker({ onCancel, onSelect }: ServerDirectoryPic
                   <span>{directory.name}</span>
                 </button>
               ))}
+              {filesMode && listing?.files?.map((file) => (
+                <label className="server-directory-picker__directory" key={file.path} title={file.path}>
+                  <input type="checkbox" checked={selectedFiles.has(file.path)} disabled={isLoading}
+                    onChange={() => setSelectedFiles((previous) => {
+                      const next = new Map(previous);
+                      if (next.has(file.path)) next.delete(file.path);
+                      else next.set(file.path, file);
+                      return next;
+                    })}
+                  />
+                  <File size={16} />
+                  <span>{file.name}</span>
+                </label>
+              ))}
+              {explore && listing?.files?.map(file => (
+                <button className="server-directory-picker__directory" type="button" key={file.path}
+                  ref={file.path === listing.selected_path ? revealedRow : undefined}
+                  title={file.path} aria-pressed={activeFile === file.path} disabled={isLoading || isSubmitting}
+                  onClick={() => setActiveFile(file.path)} onDoubleClick={() => void openFile(file.path)}
+                  onContextMenu={event => {
+                    if (window.pywebview?.api) return;
+                    event.preventDefault();
+                    setActiveFile(file.path);
+                    setFileMenu({ file, x: event.clientX, y: event.clientY });
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" && props.onOpenFile) { event.preventDefault(); void openFile(file.path); }
+                  }}>
+                  <File size={16} /><span>{file.name}</span>
+                </button>
+              ))}
               {isLoading ? (
                 <p className="server-directory-picker__empty">{t("common.status.loading")}</p>
               ) : null}
@@ -173,26 +260,40 @@ export function ServerDirectoryPicker({ onCancel, onSelect }: ServerDirectoryPic
 
         <footer className="server-directory-picker__footer">
           <div className="server-directory-picker__selection">
-            <span>{t("workspace.directoryPicker.selected")}</span>
-            <strong title={listing?.path}>{listing?.path ?? "—"}</strong>
+            {explore ? <input className="server-directory-picker__selected-path" readOnly
+              aria-label={t("workspace.directoryPicker.location")} value={activeFile ?? listing?.path ?? ""}
+              onFocus={event => event.currentTarget.select()} /> : filesMode ? <span>{t("workspace.directoryPicker.fileCount", { count: selectedFiles.size })}</span> : <>
+              <span>{t("workspace.directoryPicker.selected")}</span>
+              <strong title={listing?.path}>{listing?.path ?? "—"}</strong>
+            </>}
           </div>
           {error ? <p role="alert">{error}</p> : null}
           <div className="server-directory-picker__actions">
             <button type="button" disabled={isSubmitting} onClick={onCancel}>
-              {t("common.actions.cancel")}
+              {t(explore ? "common.actions.close" : "common.actions.cancel")}
             </button>
-            <button
+            {(!explore || props.onOpenFile) && <button
               className="server-directory-picker__primary"
               type="button"
-              disabled={!listing || isLoading || isSubmitting}
+              disabled={!listing || isLoading || isSubmitting || (filesMode && selectedFiles.size === 0) || (explore && !activeFile)}
               onClick={() => void handleSelect()}
             >
-              {isSubmitting
+              {explore ? t("workspace.directoryPicker.openInEditor") : isSubmitting
                 ? t("workspace.directoryPicker.importing")
-                : t("workspace.directoryPicker.import")}
-            </button>
+                : t(filesMode ? "workspace.directoryPicker.addFiles" : "workspace.directoryPicker.import")}
+            </button>}
           </div>
         </footer>
+        {fileMenu && (
+          <ContextMenu withIcons portalTarget={backdrop.current} position={fileMenu} onClose={() => setFileMenu(null)}>
+            <ContextMenuItem icon={<DownloadSimple size={16} />} activation="click" onSelect={() => {
+              downloadBrowserFile(localAssetUrl(fileMenu.file.path), fileMenu.file.name);
+              setFileMenu(null);
+            }}>
+              {t("fileWorkspace.context.download")}
+            </ContextMenuItem>
+          </ContextMenu>
+        )}
       </section>
     </div>,
     document.body,

@@ -1,0 +1,33 @@
+.access-management__web > .web-visitors {
+  flex: 1 0 min(45%, 12rem);
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 0 0;
+  border-bottom: 0;
+}
+
+.web-visitors__content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.web-visitors__row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 0; font-size: .82rem; }
+.web-visitors__group { border-bottom: 1px solid var(--color-border-soft); }
+.web-visitors__info { flex: 1 1 210px; min-width: 0; text-align: start; }
+.web-visitors__summary { position: relative; display: flex; align-items: center; gap: 8px; }
+.web-visitors__expand { display: flex; align-items: center; padding: 0; border: 0; background: transparent; color: var(--color-text-primary); cursor: pointer; font: inherit; }
+.web-visitors__expand::after { content: ""; position: absolute; inset: 0; }
+.web-visitors__expand svg { flex: none; }
+.web-visitors strong, .web-visitors small { display: block; overflow-wrap: anywhere; }
+.web-visitors__location { margin-inline-start: .7em; font-weight: 400; color: var(--color-text-secondary); }
+a.web-visitors__location { position: relative; text-decoration: none; }
+a.web-visitors__location:is(:hover, :focus-visible) { text-decoration: underline; }
+.web-visitors small, .web-visitors p { color: var(--color-text-muted); }
+.web-visitors p[role=alert] { color: var(--color-danger-text); }
+.web-visitors small { font-size: .76rem; margin-top: 3px; }
+.web-visitors .web-visitors__online { color: var(--color-success-text); }
+.web-visitors__details { border-inline-start: 2px solid var(--color-border-soft); margin: 0 0 12px 6px; padding-inline-start: 18px; }
+.web-visitors__details .web-visitors__row + .web-visitors__row { border-top: 1px solid var(--color-border-soft); }
+.web-visitors__pager { display: flex; align-items: center; gap: 12px; font-size: .8rem; }
+.web-visitors__pager button { background: transparent; color: var(--color-text-secondary); border: 0; padding: 4px; cursor: pointer; }
+.web-visitors__pager button:disabled { opacity: .45; cursor: default; }

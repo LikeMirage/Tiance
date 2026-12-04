@@ -35,6 +35,39 @@ def _schema(name: str) -> dict:
     return loads((_tool_root(name) / ".tool" / "input.schema.json").read_text(encoding="utf-8"))
 
 
+@pytest.mark.parametrize("name", list(_TOOL_IDS))
+def test_gui_call_passes_optional_title_over_its_existing_connection(name, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    module = _load_program(name)
+    connection = Mock()
+    connection.recv.return_value = b'{"ok":true}\n'
+    monkeypatch.setattr(module.socket, "create_connection", lambda *args, **kwargs: nullcontext(connection))
+    payload = {"action": "status", "call_summary": "核对当前窗口"}
+    state = {"port": 1234, "token": "token", "project_id": "project", "session_id": "session"}
+    if name == "gui_runtime":
+        response = module.rpc_call(state, "status", payload)
+    else:
+        response = module.call_helper(state, payload)
+    assert response["ok"]
+    request = loads(connection.sendall.call_args.args[0])
+    assert request["payload"] == payload
+
+
+@pytest.mark.parametrize("supports_notice", [True, False])
+def test_mouse_preview_title_is_compatible_with_older_lock_helpers(tmp_path, monkeypatch, supports_notice):
+    mouse = _load_program("gui_mouse")
+    state = {"supports_activity_notice": True} if supports_notice else {}
+    monkeypatch.setattr(mouse, "context_and_state", lambda: (tmp_path, state))
+    received = []
+    monkeypatch.setattr(mouse, "call_helper", lambda state, args: received.append(args) or {"ok": True})
+    action = {"action": "execute_preview", "preview_id": "preview-1"}
+    call = {**action, "call_summary": "点击导出按钮"}
+    assert mouse.run(call)["ok"]
+    assert received == [call if supports_notice else action]
+
+
 def test_gui_visual_only_contract():
     context = {"gui_session_id": "gui_" + "a" * 32, "frame_id": 0}
     point = {**context, "view_id": "root", "cell_id": 1, "x": 0.5, "y": 0.5}
@@ -515,10 +548,13 @@ def test_coordinate_preview_marks_point_without_creating_frame(tmp_path: Path) -
     assert result["data"]["performed"] is False
     assert result["data"]["previewed"] is True
     assert result["data"]["selected_coordinate"]["screen_x"] == 125
+    marker = result["data"]["marker"]
+    assert (marker["coordinate_space"], marker["center_x"], marker["center_y"]) == ("image_top_left", 25, 50)
     preview_path = Path(result["image_path"])
     assert preview_path.parent == frame_folder
     with helper.Image.open(preview_path) as preview:
-        assert preview.getpixel((25, 50)) == helper.COORDINATE_PREVIEW_COLOR
+        assert preview.getpixel((25, 50)) == (20, 30, 40)
+        assert preview.getpixel((30, 50)) == helper.COORDINATE_PREVIEW_COLOR
 
 
 @pytest.mark.skipif(os.name != "nt", reason="GUI工具只支持Windows")
@@ -571,7 +607,9 @@ def test_nested_zoom_preview_and_input_share_physical_point(tmp_path: Path, firs
         assert marked.width <= first_view["image_size"]["width"]
         assert marked.height <= first_view["image_size"]["height"]
         marker = preview["data"]["marker"]
-        assert marked.getpixel((marker["center_x"], marker["center_y"])) == helper.COORDINATE_PREVIEW_COLOR
+        center = (marker["center_x"], marker["center_y"])
+        with helper.Image.open(folder / view["overlay_image"]) as before:
+            assert marked.getpixel(center) == before.getpixel(center)
         assert int(marker["center_x"] * 201 / marked.width) + 101 == x
         assert int(marker["center_y"] * 150 / marked.height) + 1 == y
     sent = []
@@ -686,6 +724,52 @@ def mouse_preview_service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         service.server_socket.close()
 
 
+def test_zoom_click_and_typing_review_fresh_pixels_in_same_region(mouse_preview_service):
+    helper, service, point, inputs, raw, _ = mouse_preview_service
+    gui_id = point["gui_session_id"]
+    inspect = {"gui_session_id": gui_id, "frame_id": 0, "action": "zoom", "cell_id": 1,
+               "grid_mode": "fixed", "grid_rows": 2, "grid_cols": 2, "overlay": "none"}
+    service.inspect({**inspect, "view_id": "root"})
+    zoom = service.inspect({**inspect, "view_id": "1"})
+    assert not zoom["data"]["performed"]
+    raw.paste((220, 30, 40), (0, 0, *raw.size))
+    preview = service.mouse({**point, "action": "preview", "preview_action": "click", "view_id": "1/1"})
+    click = service.mouse({"action": "execute_preview", "preview_id": preview["data"]["preview_id"]})
+    assert click["data"]["performed"] and click["data"]["frame_id"] == 1 and len(inputs) == 1
+    assert click["data"]["view_id"] == "1/1"
+    assert click["data"]["source_rect_absolute"] == zoom["data"]["source_rect_absolute"]
+    assert click["data"]["available_view_ids"] == ["root", "1", "1/1"]
+    with helper.Image.open(click["image_path"]) as image:
+        assert image.getpixel((2, 2)) == (220, 30, 40)
+    with pytest.raises(helper.GuiError, match="最新"):
+        service.mouse({**point, "action": "click", "view_id": "1/1"})
+    typed = service.keyboard({"gui_session_id": gui_id, "frame_id": 1, "action": "type_text", "text": "A"})
+    assert typed["data"]["view_id"] == "1/1" and typed["data"]["focus"]["control_status"] == "not_checked"
+    service.inspect({"gui_session_id": gui_id, "frame_id": 2, "action": "view", "view_id": "root"})
+    typed = service.keyboard({"gui_session_id": gui_id, "frame_id": 2, "action": "type_text", "text": "B"})
+    assert typed["data"]["view_id"] == "root"
+
+
+def test_zoom_click_returns_whole_window_after_resize(mouse_preview_service, monkeypatch):
+    _, service, point, _, raw, rect = mouse_preview_service
+    service.inspect({**point, "action": "zoom"})
+    updated = {**rect, "width": rect["width"] + 12}
+    monkeypatch.setattr(service, "_capture_target", lambda target: (raw.resize((updated["width"], updated["height"])), updated))
+    click = service.mouse({**point, "view_id": "1", "action": "click"})
+    assert click["data"]["view_id"] == "root" and click["data"]["available_view_ids"] == ["root"]
+
+
+def test_zoom_click_returns_whole_screen_when_foreground_changes(mouse_preview_service, monkeypatch):
+    helper, service, point, _, raw, rect = mouse_preview_service
+    service.inspect({**point, "action": "zoom"})
+    def capture_after_switch(target):
+        monkeypatch.setattr(helper, "foreground_window", lambda: {"hwnd": 456, "process_id": 8, "exists": True})
+        return raw, rect
+    monkeypatch.setattr(service, "_capture_target", capture_after_switch)
+    result = service.mouse({**point, "view_id": "1", "action": "click"})
+    assert result["data"]["foreground_changed"] and result["data"]["view_id"] == "root"
+
+
 @pytest.mark.parametrize("tool", ["gui_mouse", "gui_keyboard", "gui_batch"])
 def test_screenshot_delay_schema(tool) -> None:
     field = _schema(tool)["properties"]["screenshot_delay_seconds"]
@@ -760,11 +844,67 @@ def test_escape_cancels_screenshot_wait_without_capturing(mouse_preview_service,
         helper.GuiService._interruptible_sleep(service, 0)
 
 
+@pytest.mark.parametrize("percent", [25, 50, 75, 100])
+@pytest.mark.parametrize("direction", ["up", "down"])
+def test_viewport_scroll_uses_same_measured_action_for_mouse_preview_and_batch(mouse_preview_service, monkeypatch, percent, direction):
+    helper, service, point, inputs, _, _ = mouse_preview_service
+    calls = []
+    def scroll(window, x, y, requested_direction, amount, *, require_foreground):
+        calls.append((window["hwnd"], x, y, requested_direction, amount, require_foreground))
+        return {"moved": True, "at_boundary": False, "observed_viewport_percent": amount if direction == "down" else -amount}
+
+    monkeypatch.setattr(helper, "window_info", lambda hwnd: {"hwnd": hwnd, "process_id": 7})
+    monkeypatch.setattr(service, "_uia", lambda: SimpleNamespace(scroll_viewport=scroll))
+    request = {**point, "action": "scroll", "viewport_percent": percent, "direction": direction}
+    assert not validate_tool_arguments(request, _schema("gui_mouse"))
+    first = service.mouse(request)["data"]
+    preview = service.mouse({**request, "frame_id": first["frame_id"], "action": "preview", "preview_action": "scroll"})["data"]
+    assert len(calls) == 1
+    assert preview["operation"]["viewport_percent"] == percent and "notches" not in preview["operation"]
+    execute = {"action": "execute_preview", "preview_id": preview["preview_id"]}
+    second = service.mouse(execute)["data"]
+    assert service.mouse(execute)["data"]["preview_reused"] and len(calls) == 2
+    step = {k: v for k, v in request.items() if k not in ("gui_session_id", "action")}
+    batch = {"gui_session_id": point["gui_session_id"], "frame_id": second["frame_id"], "actions": [{**step, "frame_id": second["frame_id"], "type": "scroll"}]}
+    assert not validate_tool_arguments(batch, _schema("gui_batch"))
+    third = service.batch(batch)["data"]
+    for receipt in (first["action"], second["action"], third["action"]["actions"][0]):
+        assert receipt["viewport_percent"] == percent
+        assert receipt["observed_viewport_percent"] == (percent if direction == "down" else -percent)
+    assert calls == [calls[0]] * 3 and calls[0][-3:] == (direction, percent, False)
+    assert not inputs
+
+
+@pytest.mark.parametrize("changes", [{"notches": 1}, {"interval_ms": 0}, {"direction": "left"}, {"modifiers": ["ctrl"]}, {"viewport_percent": 42}])
+def test_invalid_viewport_scroll_rejected_before_batch_sends_input(mouse_preview_service, changes):
+    helper, service, point, inputs, _, _ = mouse_preview_service
+    step = {k: v for k, v in point.items() if k != "gui_session_id"}
+    scroll = {**step, "type": "scroll", "viewport_percent": 25, **changes}
+    batch = {"gui_session_id": point["gui_session_id"], "frame_id": point["frame_id"], "actions": [{**step, "type": "click"}, scroll]}
+    assert validate_tool_arguments(batch, _schema("gui_batch"))
+    with pytest.raises(helper.GuiError) as error:
+        service.batch(batch)
+    assert error.value.code == "INVALID_ARGUMENT" and not inputs
+
+
+def test_unavailable_scroll_never_sends_estimated_wheel_input(mouse_preview_service, monkeypatch):
+    helper, service, point, inputs, _, _ = mouse_preview_service
+    def unsupported(*args, **kwargs):
+        raise helper.GuiError("SCROLL_VIEWPORT_UNAVAILABLE", "Scrollbar is unavailable")
+    monkeypatch.setattr(helper, "window_info", lambda hwnd: {"hwnd": hwnd, "process_id": 7})
+    monkeypatch.setattr(service, "_uia", lambda: SimpleNamespace(scroll_viewport=unsupported))
+    with pytest.raises(helper.GuiError) as error:
+        service.mouse({**point, "action": "scroll", "direction": "down", "viewport_percent": 100})
+    assert error.value.code == "SCROLL_VIEWPORT_UNAVAILABLE" and not inputs
+
+
 def test_mouse_preview_schema_and_examples_are_explicit() -> None:
     schema = _schema("gui_mouse")
     point = {"gui_session_id": "gui_" + "a" * 32, "frame_id": 0, "view_id": "root", "cell_id": 1, "x": 0.5, "y": 0.5}
     execute = {"action": "execute_preview", "preview_id": "preview_" + "a" * 32 + "_" + "b" * 32}
     assert not validate_tool_arguments(execute, schema)
+    assert not validate_tool_arguments({**execute, "call_summary": "点击导出按钮"}, schema)
+    assert validate_tool_arguments({**execute, "call_summary": "点击导出按钮", "x": 0.1}, schema)
     assert validate_tool_arguments({**execute, "x": 0.1}, schema)
     assert validate_tool_arguments({"action": "preview", **point}, schema)
     assert validate_tool_arguments({"action": "preview", "preview_action": "drag", **point}, schema)
@@ -788,6 +928,8 @@ def test_preview_freezes_full_mouse_action_and_retries_do_not_execute_again(mous
     preview = service.mouse({"action": "preview", "preview_action": action, **point, **options})
     data = preview["data"]
     assert data["preview_status"] == "pending"
+    if action == "click":
+        assert "gui_inspect zoom" in preview["summary"]
     assert data["frame_id"] == 0 and not data["performed"] and inputs == []
     assert data["operation"]["action"] == action
     for key in helper.MOUSE_ACTION_OPTIONS[action]:
@@ -819,9 +961,11 @@ def test_preview_drag_between_zoom_views_shows_both_endpoints(mouse_preview_serv
     assert "change_check_scope" not in result["data"]["operation"]
     with helper.Image.open(result["image_path"]) as image:
         start = result["data"]["marker"]
-        assert image.getpixel((start["center_x"], start["center_y"])) == helper.COORDINATE_PREVIEW_COLOR
         marker = result["data"]["end_marker"]
-        assert image.getpixel((marker["center_x"], marker["center_y"])) == (0, 220, 255)
+        with helper.Image.open(Path(result["image_path"]).with_name("root_overlay.png")) as before:
+            for point_marker in (start, marker):
+                center = (point_marker["center_x"], point_marker["center_y"])
+                assert image.getpixel(center) == before.getpixel(center)
 
 
 @pytest.mark.parametrize("mode", ["direct", "preview", "batch"])
@@ -1189,7 +1333,8 @@ def test_lock_overlay_uploads_to_hidden_native_window_and_releases_gdi(monkeypat
                        "valid": True, "source_rect_absolute": rect, "grid": {"rows": 2, "columns": 2},
                        "cells": helper.build_cells(rect, 2, 2)}
         service._publish_activity(observation=observation, pointer={"x": -650, "y": -350, "phase": "pressed"},
-                                  action={"tool": "mouse", "name": "click", "phase": "completed"})
+                                  action={"tool": "mouse", "name": "click", "phase": "completed"},
+                                  call_summary="选择报表的导出格式")
         message = helper.wintypes.MSG()
         assert helper.user32.PeekMessageW(ctypes.byref(message), hwnd, helper.WM_APP_ACTIVITY, helper.WM_APP_ACTIVITY, 1)
         helper.user32.DispatchMessageW(ctypes.byref(message))
@@ -1202,12 +1347,21 @@ def test_lock_overlay_uploads_to_hidden_native_window_and_releases_gdi(monkeypat
         assert (pointer_bounds.left + pad, pointer_bounds.top + pad) == (-650, -350)
         assert helper.user32.GetAncestor(pointer, 2) == hwnd
         assert not helper.user32.IsWindowVisible(pointer)
+        assert service.view_transition is not None
+        deadline = helper.time.monotonic() + 3
+        while service.view_transition and not stops and helper.time.monotonic() < deadline:
+            if helper.user32.PeekMessageW(ctypes.byref(message), hwnd, helper.WM_TIMER, helper.WM_TIMER, 1):
+                helper.user32.DispatchMessageW(ctypes.byref(message))
+            else:
+                threading.Event().wait(0.01)
+        assert not stops and service.view_transition is None and service.displayed_aperture == helper.rect_ltrb(rect)
         service._exclude_window_from_capture(hwnd)
+        deletes_before_failure = len(deleted)
         monkeypatch.setattr(helper.user32, "UpdateLayeredWindow", lambda *args: False)
         with pytest.raises(helper.GuiError) as failure:
             service._update_overlay(child, {"left": 0, "top": 0, "width": 640, "height": 400})
         assert failure.value.code == "OVERLAY_RENDER_FAILED"
-        assert len(deleted) == 7
+        assert len(deleted) == deletes_before_failure + 1
     finally:
         service._destroy_windows()
         assert not service.overlay_windows
@@ -1244,6 +1398,9 @@ def test_gui_examples_match_current_input_contracts():
     for name in _TOOL_IDS:
         loaded = load_tool(str(_tool_root(name)))
         for _, example in loaded.examples:
+            if example["title"] == "操作流程与注意事项":
+                assert example["content"].strip()
+                continue
             assert validate_tool_arguments(loads(example["content"]), loaded.input_schema) == [], (name, example["title"])
 
 

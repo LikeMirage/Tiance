@@ -235,3 +235,49 @@ export function normalizeWorkspaceLayoutValue(
   const candidate = Number.isFinite(value) ? Number(value) : fallback;
   return Math.min(Math.max(Math.round(candidate), min), max);
 }
+
+export function applyWorkspaceLayoutUpdate(
+  current: WorkspaceLayoutPreferences,
+  normalizedUpdate: WorkspaceLayoutPreferenceUpdate,
+): WorkspaceLayoutPreferences {
+  const projectOverviewMaximizedProjectIds = {
+    ...current.projectOverviewMaximizedProjectIds,
+  };
+  const projectOverviewViews = {
+    ...current.projectOverviewViews,
+  };
+  const toolOverviewViews = {
+    ...current.toolOverviewViews,
+  };
+  const collectionOverviewViews = {
+    ...current.collectionOverviewViews,
+  };
+  if (normalizedUpdate.projectOverviewMaximized) {
+    const { categoryId, projectId } = normalizedUpdate.projectOverviewMaximized;
+    if (projectId) {
+      projectOverviewMaximizedProjectIds[categoryId] = projectId;
+    } else {
+      delete projectOverviewMaximizedProjectIds[categoryId];
+    }
+  }
+  if (normalizedUpdate.projectOverviewView) {
+    projectOverviewViews[normalizedUpdate.projectOverviewView.categoryId] =
+      normalizedUpdate.projectOverviewView.view;
+  }
+  if (normalizedUpdate.toolOverviewView) {
+    toolOverviewViews[normalizedUpdate.toolOverviewView.categoryId] =
+      normalizedUpdate.toolOverviewView.view;
+  }
+  if (normalizedUpdate.collectionOverviewView) {
+    collectionOverviewViews[normalizedUpdate.collectionOverviewView.categoryId] =
+      normalizedUpdate.collectionOverviewView.view;
+  }
+  return normalizeWorkspaceLayoutPreferences({
+    ...current,
+    ...normalizedUpdate,
+    projectOverviewMaximizedProjectIds,
+    projectOverviewViews,
+    toolOverviewViews,
+    collectionOverviewViews,
+  });
+}

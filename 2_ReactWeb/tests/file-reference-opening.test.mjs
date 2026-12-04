@@ -64,6 +64,31 @@ async function mount(options = {}) {
   };
 }
 
+test("打开慢速文本并激活或再次点击同一文件时，只读取一次正文", async () => {
+  const pending = [];
+  globalThis.fileReferenceFetch = (url, { signal }) => {
+    assert.match(url, /\/files\/content\?path=notes\.txt$/);
+    return new Promise(resolve => pending.push({ resolve, signal }));
+  };
+  const app = await mount();
+  try {
+    const open = () => app.state.tabs.openNode(node("notes.txt"), { projectId: "p" });
+    let firstOpen;
+    await act(async () => { firstOpen = open(); });
+    await act(async () => { await open(); });
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].signal.aborted, false);
+    await act(async () => {
+      pending[0].resolve({ path: "notes.txt", content: "first line", mtime_ms: 1 });
+      await firstOpen;
+    });
+    assert.equal(app.state.tabs.activeTab.content, "first line");
+    assert.equal(app.state.tabs.activeTab.textContentLoaded, true);
+  } finally {
+    await app.close();
+  }
+});
+
 test("网页切换到文件时保留实例，关闭、批量关闭和卸载时分别释放对应实例", async () => {
   const closed = [];
   const original = window.pywebview;
@@ -141,7 +166,7 @@ test("切换项目保留原网页、当前标签和导航地址，批量关闭�
     await act(async () => tabs.selectTab(overview));
     await change("b");
     assert.equal(tabs.activeTabId, other);
-    await act(async () => tabs.closeAllTabs({ preservePinned: true }));
+    await act(async () => tabs.closeAllTabs());
     assert.deepEqual(closed, [other]);
     await change("a");
     assert.equal(tabs.activeTabId, overview);
@@ -156,6 +181,24 @@ test("切换项目保留原网页、当前标签和导航地址，批量关闭�
   }
   assert.equal(new Set(closed).size, 4);
   assert.equal(closed.length, 4);
+});
+
+test("后台关闭的网页立即释放，切回项目只恢复保留的网页", async () => {
+  const view = await mount();
+  const run = callback => act(async () => callback(view.state.tabs));
+  try {
+    await run(tabs => tabs.openWebTab("https://example.test/", "p"));
+    const locked = view.state.tabs.activeTabId;
+    await run(tabs => tabs.toggleTabLock(locked));
+    await run(tabs => tabs.openWebTab("https://example.test/", "p"));
+    const closed = view.state.tabs.activeTabId;
+    await view.change({projectId: "elsewhere"});
+    await run(tabs => tabs.releaseClosedWebTabs("p", [closed.split(":").at(-1)]));
+    assert.equal(view.state.tabs.findOpenWebPage("p", closed.split(":").at(-1)), null);
+    await view.change({projectId: "p"});
+    assert.equal(view.state.tabs.tabs.some(tab => tab.id === closed), false);
+    assert.equal(view.state.tabs.tabs.find(tab => tab.id === locked).locked, true);
+  } finally { await view.close(); }
 });
 
 for (const group of ["projects", "tools"]) {
@@ -192,6 +235,8 @@ for (const group of ["projects", "tools"]) {
       await act(async () => tabs.openNode(node("b.pdf"), group === "tools" ? { fileSource: source } : { projectId }));
       await act(async () => tabs.openWebTab("", projectId));
       const second = tabs.activeTabId;
+      const lockedFile = tabs.tabs.find(tab => tab.filePath === "a.pdf").id;
+      await act(async () => { tabs.toggleTabLock(second); tabs.toggleTabLock(lockedFile); });
       await act(async () => tabs.updateWebTab(second, "https://example.test/", "第二个窗口"));
       assert.deepEqual(disk.open_tabs.map(t => t.kind), ["file", "web", "file", "web"]);
       await stop();
@@ -201,16 +246,24 @@ for (const group of ["projects", "tools"]) {
         [first, "https://example.test/"], [second, "https://example.test/"],
       ]);
       assert.equal(tabs.activeTab.title, "第二个窗口");
+      assert.equal(tabs.activeTab.locked, true);
+      assert.equal(tabs.tabs.find(tab => tab.id === lockedFile).locked, true);
+      await act(async () => tabs.closeTab(second));
+      assert.equal(tabs.activeTabId, second);
       const ordered = userOpenedTabs(tabs.tabs).filter(t => t.kind === "web" || t.filePath).map(t => t.filePath || t.id);
       assert.deepEqual(ordered, ["a.pdf", first, "b.pdf", second]);
-      await act(async () => tabs.closeTab(second));
+      await act(async () => { tabs.toggleTabLock(second); tabs.closeTab(second); });
       await stop();
       folderExpanded = true;
       await start();
       assert.equal(tabs.activeTab.filePath, "b.pdf");
       assert.deepEqual(userOpenedTabs(tabs.tabs).filter(t => t.kind === "web").map(t => t.id), [first]);
-      await act(async () => tabs.closeAllTabs({ preservePinned: true, webOnly: true }));
+      await act(async () => tabs.closeAllTabs({ webOnly: true }));
       assert.deepEqual(disk.open_tabs.map(t => t.path), ["a.pdf", "b.pdf"]);
+      await act(async () => tabs.closeOtherTabs(tabs.activeTabId));
+      assert.ok(tabs.tabs.some(tab => tab.id === lockedFile));
+      await act(async () => tabs.closeAllTabs());
+      assert.deepEqual(disk.open_tabs.filter(t => t.kind === "file"), [{kind: "file", path: "a.pdf", locked: true}]);
     } finally { await stop(); }
   });
 }

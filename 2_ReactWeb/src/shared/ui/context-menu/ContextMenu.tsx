@@ -18,6 +18,7 @@ type ContextMenuProps = {
   withIcons?: boolean;
   onClose: () => void;
   position: ContextMenuPosition;
+  portalTarget?: HTMLElement | null;
 };
 
 type ContextMenuItemProps = {
@@ -50,6 +51,7 @@ export function ContextMenu({
   withIcons = false,
   onClose,
   position,
+  portalTarget,
 }: ContextMenuProps) {
   const menuRef = useDismissableLayer<HTMLDivElement>({ onDismiss: onClose });
   const [resolvedPosition, setResolvedPosition] = useState(position);
@@ -113,7 +115,7 @@ export function ContextMenu({
         {children}
       </div>
     </>,
-    document.body,
+    portalTarget ?? document.body,
   );
 }
 

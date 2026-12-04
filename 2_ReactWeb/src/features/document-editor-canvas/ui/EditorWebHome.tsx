@@ -1,6 +1,7 @@
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { normalizeWebAddress } from "../../../shared/desktop/editorBrowser";
+import startupWordmark from "../../../shared/assets/tiance-startup-wordmark.svg?url";
 import "./editor-web-page.css";
 
 export function EditorWebHome({ visible, onNavigate }: { visible: boolean; onNavigate: (url: string) => void }) {
@@ -34,7 +35,7 @@ export function EditorWebHome({ visible, onNavigate }: { visible: boolean; onNav
     <div className="editor-web-home__content">
       <h1 className="editor-web-home__brand" aria-label="Tiance">
         <svg viewBox="206 304 1269 299" aria-hidden="true">
-          <use href={`${import.meta.env.BASE_URL}tiance-startup-wordmark.svg#wordmark-art`} />
+          <use href={`${startupWordmark}#wordmark-art`} />
         </svg>
       </h1>
       <form className="editor-web-home__search" role="search" aria-label="搜索网页" onSubmit={submit}>
