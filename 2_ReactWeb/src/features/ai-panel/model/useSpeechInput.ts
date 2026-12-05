@@ -1,13 +1,13 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { SpeechCapture } from "./speechCapture";
-import type { SpeechDraftOrigin } from "./speechDraft";
+import { SpeechCapture, type RecordingOrigin } from "./speechCapture";
+import type { ProjectFileDragData } from "../../../entities/project/model/projectFileDragData";
 
 export function useSpeechInput(projectId: string | null, sessionId: string | null,
-  draft: string, insert: (origin: SpeechDraftOrigin, text: string) => void, isActive = true) {
-  const insertRef = useRef(insert);
-  insertRef.current = insert;
+  attach: (origin: RecordingOrigin, file: ProjectFileDragData) => void, isActive = true) {
+  const attachRef = useRef(attach);
+  attachRef.current = attach;
   const managerRef = useRef<SpeechCapture | null>(null);
-  if (!managerRef.current) managerRef.current = new SpeechCapture((origin, text) => insertRef.current(origin, text));
+  if (!managerRef.current) managerRef.current = new SpeechCapture((origin, file) => attachRef.current(origin, file));
   const manager = managerRef.current;
   const view = useSyncExternalStore(manager.subscribe, () => manager.get(projectId, sessionId));
   useEffect(() => { manager.leave(isActive ? projectId : null, isActive ? sessionId : null); }, [manager, projectId, sessionId, isActive]);
@@ -15,12 +15,13 @@ export function useSpeechInput(projectId: string | null, sessionId: string | nul
   return {
     view,
     available: !!projectId && !!sessionId && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined",
-    start: (caret: number | null) => {
-      if (projectId && sessionId) void manager.start({ projectId, sessionId, draft, caret });
+    start: () => {
+      if (projectId && sessionId) void manager.start({ projectId, sessionId });
     },
     stop: () => { if (projectId && sessionId) manager.stop(projectId, sessionId); },
     allowMicrophone: () => { if (projectId && sessionId) void manager.allowMicrophone(projectId, sessionId); },
-    cancel: () => { if (projectId && sessionId) void manager.cancel(projectId, sessionId); },
+    cancel: () => { if (projectId && sessionId) manager.cancel(projectId, sessionId); },
+    retry: () => { if (projectId && sessionId) manager.retry(projectId, sessionId); },
   };
 }
 

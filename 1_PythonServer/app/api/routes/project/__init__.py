@@ -1,5 +1,4 @@
 from fastapi import APIRouter
-from app.api.routes.project.speech import router as speech_router
 
 from app.api.routes.project.conversation_exports import router as conversation_exports_router
 from app.api.routes.project.conversations import router as project_conversations_router
@@ -16,7 +15,6 @@ from app.api.routes.project.document_marks import router as document_marks_route
 
 router = APIRouter()
 router.include_router(document_marks_router)
-router.include_router(speech_router)
 router.include_router(project_core_router)
 router.include_router(project_market_router)
 router.include_router(knowledge_market_router)

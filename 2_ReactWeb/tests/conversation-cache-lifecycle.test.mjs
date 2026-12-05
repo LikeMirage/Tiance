@@ -18,7 +18,7 @@ after(async () => {
 });
 
 test("草稿保存后仍保护在途旧读取，读取结束后释放副本", () => {
-  const store = new ConversationDraftProtectionStore();
+  const store = new ConversationDraftProtectionStore("draft");
   store.rememberPendingDraft("project-1", "session-1", "最新草稿");
   const request = store.snapshotRequest("project-1");
   store.clearPendingDraft("project-1", "session-1", "最新草稿");
@@ -42,7 +42,7 @@ test("草稿保存后仍保护在途旧读取，读取结束后释放副本", ()
 });
 
 test("保存旧版本完成时不会清掉随后输入的新草稿", () => {
-  const store = new ConversationDraftProtectionStore();
+  const store = new ConversationDraftProtectionStore("draft");
   store.rememberPendingDraft("project-1", "session-1", "版本一");
   const request = store.snapshotRequest("project-1");
   store.rememberPendingDraft("project-1", "session-1", "版本二");

@@ -214,10 +214,9 @@ export function ChatComposer({
             disabled={input.uploadStatus?.kind === "saving"} />}
           {speech && <button type="button" className="ai-panel__speech-start"
             disabled={!speech.available}
-            title={speech.available ? "语音输入（录音将上传云端识别）" : "语音输入需要麦克风权限及 HTTPS 或本机访问"}
-            aria-label="语音输入"
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => speech.start(document.activeElement === inputRef.current ? inputRef.current?.selectionEnd ?? null : null)}>
+            title={speech.available ? "录音并引用到对话" : "录音需要麦克风权限及 HTTPS 或本机访问"}
+            aria-label="录音"
+            onClick={speech.start}>
             <Microphone size={18} aria-hidden="true" />
           </button>}
           <ComposerSubmitButton generation={generation} input={input} />

@@ -209,8 +209,6 @@
 }
 .ai-panel__speech-processing-cancel:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .ai-panel__speech-processing-cancel:disabled { cursor: default; opacity: .55; }
-.ai-panel__speech-processing--cancelling .ai-panel__speech-processing-visual { opacity: .5; }
-.ai-panel__speech-processing--cancelling .ai-panel__speech-processing-wave > i { animation: none; }
 .ai-panel__speech-error { padding: 0 16px; max-height: 65%; overflow: auto; }
 .ai-panel__speech-cancel { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; }
 .ai-panel__speech-cancel:hover { color: var(--color-accent); }

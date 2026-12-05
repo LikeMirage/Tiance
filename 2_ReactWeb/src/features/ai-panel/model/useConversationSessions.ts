@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { insertSpeechText, type SpeechDraftOrigin } from "./speechDraft";
+import { createProjectFileReference, type ProjectFileDragData } from "../../../entities/project/model/projectFileDragData";
 import { conversationRuntime } from "../../../entities/llm-chat/model/conversationRuntime";
 import { useConversationRuntimeVersion } from "../../../entities/llm-chat/model/useConversationRuntime";
 import type { MutableRefObject } from "react";
@@ -333,21 +333,13 @@ export function useConversationSessions({
     return () => selectionRequestRef.current?.abort();
   }, [projectId]);
 
-  const insertSpeechDraft = useCallback((origin: SpeechDraftOrigin, text: string) => {
-    const { projectId: pid, sessionId } = origin;
-    const snapshot = projectSessionSnapshotsRef.current.get(pid);
-    const current = latestDraftRef.current;
-    const isCurrent = activeProjectIdRef.current === pid && activeSessionIdRef.current === sessionId
-      && current.projectId === pid && current.activeSessionId === sessionId;
-    const existing = isCurrent ? current.draft
-      : snapshot?.activeSessionId === sessionId ? snapshot.draft : snapshot?.sessionStates[sessionId]?.draft ?? origin.draft;
-    const next = insertSpeechText(existing, origin, text);
-    if (isCurrent) {
-      latestDraftRef.current = { ...current, draft: next };
-      setDraft(next);
-    }
-    saveSessionState(pid, sessionId, { draft: next });
-  }, [activeProjectIdRef, activeSessionIdRef, saveSessionState]);
+  const appendSessionFileReference = useCallback((sessionId: string, file: ProjectFileDragData) => {
+    const state = projectSessionSnapshotsRef.current.get(file.projectId)?.sessionStates[sessionId];
+    const references = state?.references ?? [];
+    saveSessionState(file.projectId, sessionId, {
+      references: [...references, { type: "file", reference: createProjectFileReference(file) }],
+    });
+  }, [saveSessionState]);
 
   const activateSession = useCallback(async (sessionId: string) => {
     if (!projectId) return false;
@@ -788,7 +780,7 @@ export function useConversationSessions({
     saveConversationState,
     saveSessionState,
     restoreUnsentInput,
-    insertSpeechDraft,
+    appendSessionFileReference,
     settledDraft: presentedSettledDraft,
     sessionStates: presentedSessionStates,
     sessionLoadError: selectionLoadError ?? sessionLoadError,

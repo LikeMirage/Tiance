@@ -6,19 +6,20 @@ export type ConversationDraftRequestSnapshot = {
   revisions: ReadonlyMap<string, number>;
 };
 
-export class ConversationDraftProtectionStore {
+export class ConversationDraftProtectionStore<K extends "draft" | "references" = "draft"> {
+  constructor(private readonly field: K) {}
   private readonly activeRequestIds = new Map<string, Set<number>>();
-  private readonly localDrafts = new Map<string, Map<string, string>>();
-  private readonly pendingDrafts = new Map<string, Map<string, string>>();
+  private readonly localDrafts = new Map<string, Map<string, NonNullable<ConversationSessionState[K]>>>();
+  private readonly pendingDrafts = new Map<string, Map<string, NonNullable<ConversationSessionState[K]>>>();
   private readonly revisions = new Map<string, Map<string, number>>();
   private requestSerial = 0;
 
-  rememberPendingDraft(projectId: string, sessionId: string, draft: string) {
-    const projectDrafts = this.pendingDrafts.get(projectId) ?? new Map<string, string>();
+  rememberPendingDraft(projectId: string, sessionId: string, draft: NonNullable<ConversationSessionState[K]>) {
+    const projectDrafts = this.pendingDrafts.get(projectId) ?? new Map<string, NonNullable<ConversationSessionState[K]>>();
     projectDrafts.set(sessionId, draft);
     this.pendingDrafts.set(projectId, projectDrafts);
 
-    const localProjectDrafts = this.localDrafts.get(projectId) ?? new Map<string, string>();
+    const localProjectDrafts = this.localDrafts.get(projectId) ?? new Map<string, NonNullable<ConversationSessionState[K]>>();
     if (localProjectDrafts.get(sessionId) !== draft) {
       const projectRevisions = this.revisions.get(projectId) ?? new Map<string, number>();
       projectRevisions.set(sessionId, (projectRevisions.get(sessionId) ?? 0) + 1);
@@ -28,7 +29,7 @@ export class ConversationDraftProtectionStore {
     this.localDrafts.set(projectId, localProjectDrafts);
   }
 
-  clearPendingDraft(projectId: string, sessionId: string, savedDraft?: string) {
+  clearPendingDraft(projectId: string, sessionId: string, savedDraft?: NonNullable<ConversationSessionState[K]>) {
     const projectDrafts = this.pendingDrafts.get(projectId);
     if (!projectDrafts) return;
     if (savedDraft !== undefined && projectDrafts.get(sessionId) !== savedDraft) return;
@@ -93,7 +94,7 @@ export class ConversationDraftProtectionStore {
       const state = merged[sessionId];
       const localDraft = localProjectDrafts?.get(sessionId);
       if (!state || localDraft === undefined) return;
-      merged[sessionId] = { ...state, draft: localDraft };
+      merged[sessionId] = { ...state, [this.field]: localDraft };
     });
     return merged;
   }

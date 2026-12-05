@@ -49,7 +49,6 @@ try {
             "LICENSE"
             "scripts\package-providers.json"
             "scripts\gateway-build-integrity.ps1"
-            "scripts\sync-speech-core.py"
             ".gitattributes"
         )
         $env:GIT_INDEX_FILE = $index
@@ -86,11 +85,8 @@ try {
 
     Assert-PackageThemeSelection -Treeish $treeish
     $packageTree = New-PackageProviderTree -Treeish $treeish -TemporaryDirectory $work
-    # These inputs are needed only while verifying the selected Git snapshot.
-    $verificationPaths = @(& git ls-tree --name-only $packageTree -- scripts/sync-speech-core.py)
-    if ($LASTEXITCODE -ne 0) { throw "Cannot read runtime verification inputs." }
     & git archive --format=tar --output=$archive $packageTree -- `
-        Tiance.exe LICENSE system runtime Data 1_PythonServer 2_ReactWeb/dist 3_PyWebView @verificationPaths
+        Tiance.exe LICENSE system runtime Data 1_PythonServer 2_ReactWeb/dist 3_PyWebView
     if ($LASTEXITCODE -ne 0) {
         throw "无法从当前提交提取测试包。"
     }
@@ -100,12 +96,6 @@ try {
         throw "测试包解压失败。"
     }
     Assert-GatewayBuild -Root $stage
-    if (Test-Path -LiteralPath (Join-Path $stage "scripts/sync-speech-core.py")) {
-        & (Join-Path $stage "runtime/python/py313/python.exe") -B (Join-Path $stage "scripts/sync-speech-core.py") --check
-        if ($LASTEXITCODE -ne 0) { throw "Speech runtime verification failed in the test snapshot." }
-    }
-    foreach ($relativePath in $verificationPaths) { Remove-Item -LiteralPath (Join-Path $stage $relativePath) }
-    if ($verificationPaths.Count) { Remove-Item -LiteralPath (Join-Path $stage "scripts") }
 
     $requiredFiles = @(
         "Tiance.exe",

@@ -1,19 +1,19 @@
-import { conversationSpeech, speechEndpoint } from "../../../services/project/conversationSpeech";
-import type { SpeechDraftOrigin } from "./speechDraft";
+import type { ProjectFileDragData } from "../../../entities/project/model/projectFileDragData";
+import { uploadProjectUserFile } from "../../../services/project/uploadProjectUserFile";
 import { openSpeechMicrophone, type MicrophonePermissionAnswer } from "../../desktop-shell/model/desktopMicrophone";
 
-export type SpeechPhase = "starting" | "permission" | "recording" | "recognizing" | "cancelling" | "error";
-export type SpeechView = { phase: SpeechPhase; startedAt: number; error?: string; stream?: MediaStream };
+export type RecordingOrigin = { projectId: string; sessionId: string };
+export type SpeechPhase = "starting" | "permission" | "recording" | "saving" | "error";
+export type SpeechView = { phase: SpeechPhase; startedAt: number; error?: string; stream?: MediaStream; canRetry?: boolean };
 type Capture = {
-  origin: SpeechDraftOrigin;
+  origin: RecordingOrigin;
   view: SpeechView;
   cancelled: boolean;
   stopped: boolean;
   recorder?: MediaRecorder;
   stream?: MediaStream;
   request: AbortController;
-  path?: string;
-  saved?: boolean;
+  recording?: File;
   permission?: MicrophonePermissionAnswer;
 };
 const key = (project: string, session: string) => JSON.stringify([project, session]);
@@ -23,8 +23,8 @@ export class SpeechCapture {
   private captures = new Map<string, Capture>();
   private listeners = new Set<() => void>();
   constructor(
-    private deliver: (origin: SpeechDraftOrigin, text: string) => void,
-    private api = conversationSpeech,
+    private deliver: (origin: RecordingOrigin, file: ProjectFileDragData) => void,
+    private upload = uploadProjectUserFile,
     private media = openSpeechMicrophone,
     private makeRecorder = (stream: MediaStream) => {
       const mimeType = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
@@ -39,7 +39,8 @@ export class SpeechCapture {
     return project && session ? this.captures.get(key(project, session))?.view ?? null : null;
   }
   private set(capture: Capture, phase: SpeechPhase, error?: string) {
-    capture.view = { ...capture.view, phase, error, stream: phase === "recording" ? capture.stream : undefined };
+    capture.view = { ...capture.view, phase, error, stream: phase === "recording" ? capture.stream : undefined,
+      canRetry: phase === "error" && !!capture.recording };
     this.notify();
   }
   private remove(capture: Capture) {
@@ -51,10 +52,10 @@ export class SpeechCapture {
     capture.stream?.getTracks().forEach((track) => track.stop());
   }
 
-  async start(origin: SpeechDraftOrigin) {
+  async start(origin: RecordingOrigin) {
     const id = key(origin.projectId, origin.sessionId);
     if (this.captures.has(id)) return;
-    // Only one microphone capture; older recognitions may continue independently.
+    // Release the previous microphone while its completed file is being saved.
     this.leave(null, null);
     const capture: Capture = { origin, view: { phase: "starting", startedAt: Date.now() },
       cancelled: false, stopped: false, request: new AbortController() };
@@ -76,14 +77,27 @@ export class SpeechCapture {
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
       recorder.onerror = () => {
+        if (capture.cancelled) return;
         capture.cancelled = true;
         this.closeMicrophone(capture);
-        this.set(capture, "error", "录音失败，请检查麦克风权限和设备。 ");
+        this.set(capture, "error", "录音失败，请检查麦克风权限和设备。");
       };
       recorder.onstop = () => {
         this.closeMicrophone(capture);
         if (capture.cancelled) return;
-        void this.recognize(capture, new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || "audio/webm" }));
+        if (!chunks.length) {
+          this.set(capture, "error", "没有录到声音，请检查麦克风。");
+          return;
+        }
+        const mime = (recorder.mimeType || chunks[0].type || "audio/webm").split(";")[0].toLowerCase();
+        const extension = recordingExtensions[mime];
+        if (!extension) {
+          this.set(capture, "error", `不支持此录音格式：${mime}`);
+          return;
+        }
+        const timestamp = new Date(capture.view.startedAt).toISOString().replace(/[:.]/g, "-");
+        capture.recording = new File(chunks, `录音-${timestamp}-${crypto.randomUUID().slice(0, 8)}.${extension}`, { type: mime });
+        void this.save(capture);
       };
       recorder.start(1000);
       capture.view.startedAt = Date.now();
@@ -105,7 +119,7 @@ export class SpeechCapture {
       return;
     }
     if (capture.recorder?.state === "recording") {
-      this.set(capture, "recognizing");
+      this.set(capture, "saving");
       capture.recorder.stop();
     }
   }
@@ -132,59 +146,36 @@ export class SpeechCapture {
     }
   }
 
-  async cancel(project: string, session: string) {
+  cancel(project: string, session: string) {
     const capture = this.captures.get(key(project, session));
-    if (!capture) return;
-    capture.cancelled = true; // Must precede abort and asynchronous DELETE.
+    if (!capture || capture.view.phase === "saving") return;
+    capture.cancelled = true;
     capture.request.abort();
-    this.set(capture, "cancelling");
     if (capture.recorder?.state === "recording") capture.recorder.stop();
     this.closeMicrophone(capture);
-    try {
-      if (capture.path && capture.saved) await this.api.cancel(capture.path);
-      this.remove(capture);
-    } catch {
-      this.set(capture, "error", "未能确认后端停止，请重试取消。本次识别文字不会填入。 ");
-    }
+    this.remove(capture);
   }
 
-  private async recognize(capture: Capture, blob: Blob) {
-    this.set(capture, "recognizing");
-    const { projectId, sessionId } = capture.origin;
+  retry(project: string, session: string) {
+    const capture = this.captures.get(key(project, session));
+    if (capture?.view.phase === "error" && capture.recording) void this.save(capture);
+  }
+
+  private async save(capture: Capture) {
+    if (!capture.recording) return;
+    this.set(capture, "saving");
+    const { projectId } = capture.origin;
     try {
-      if (!blob.size) throw new Error("没有录到声音，请检查麦克风。");
-      const base = speechEndpoint(projectId, sessionId);
-      // Keep create alive so even a cancellation racing creation gets a job ID
-      // that can be explicitly cancelled on the backend.
-      const created = await this.api.create(base);
-      capture.path = `${base}/${created.id}`;
-      // Saving the finished recording is independent of recognition. Cancelling
-      // while it is being saved must not leave a truncated source recording.
-      await this.api.upload(capture.path, blob);
-      capture.saved = true;
-      if (capture.cancelled) { await this.api.cancel(capture.path); return; }
-      await this.api.start(capture.path, capture.request.signal);
-      while (!capture.cancelled) {
-        const state = await this.api.status(capture.path, capture.request.signal);
-        if (capture.cancelled) return;
-        if (state.status === "completed") {
-          if (state.text) this.deliver(capture.origin, state.text);
-          else throw new Error("未识别到文字，录音已保留。 ");
-          this.remove(capture);
-          return;
-        }
-        if (state.status === "failed") throw new Error(state.error || "语音识别失败，录音已保留。 ");
-        if (state.status === "cancelled") { this.remove(capture); return; }
-        await new Promise((resolve) => setTimeout(resolve, 750));
-      }
+      const uploaded = await this.upload(projectId, capture.recording);
+      this.deliver(capture.origin, { projectId, kind: "file", name: uploaded.original_filename, path: uploaded.path });
+      this.remove(capture);
     } catch (error) {
-      if (capture.cancelled) return;
-      // A transport failure is not proof that server work stopped.
-      if (capture.path) {
-        try { await this.api.cancel(capture.path); }
-        catch { /* Keep the job ID so the user can retry cancellation. */ }
-      }
-      this.set(capture, "error", error instanceof Error ? error.message : "语音识别失败，录音已保留。");
+      this.set(capture, "error", error instanceof Error ? error.message : "录音保存失败。");
     }
   }
 }
+
+const recordingExtensions: Record<string, string> = {
+  "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav",
+  "video/mp4": "mp4", "video/webm": "webm",
+};

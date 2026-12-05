@@ -1,4 +1,5 @@
 import type { ProjectFileKind } from "./project";
+import type { EditorFileReference } from "../../editor/model/editorReference";
 
 export const PROJECT_FILE_DRAG_MIME_TYPE = "application/x-tiance-project-file";
 
@@ -12,6 +13,13 @@ export type ProjectFileDragData = {
 export type ProjectFileReferenceRequest = ProjectFileDragData & {
   requestId: number;
 };
+
+export function createProjectFileReference(file: ProjectFileDragData): EditorFileReference {
+  return {
+    id: `file-ref-${Date.now()}-${Math.random().toString(16).slice(2)}`, source: "project_file",
+    projectId: file.projectId, kind: file.kind, fileName: file.name, filePath: file.path, displayPath: file.path,
+  };
+}
 
 export function serializeProjectFileDragData(data: ProjectFileDragData): string {
   return JSON.stringify(data);

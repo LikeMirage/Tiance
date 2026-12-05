@@ -1,9 +1,9 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import type { MutableRefObject } from "react";
 
 import {
   ConversationDraftProtectionStore,
-  type ConversationDraftRequestSnapshot,
+  type ConversationDraftRequestSnapshot as FieldSnapshot,
 } from "./conversationDraftProtectionStore";
 import type { ConversationSessionState } from "../../../entities/llm-chat/model/conversation";
 import {
@@ -11,7 +11,7 @@ import {
   type SaveProjectConversationStateInput,
 } from "../../../services/project/saveProjectConversationState";
 
-export type { ConversationDraftRequestSnapshot } from "./conversationDraftProtectionStore";
+type ConversationDraftRequestSnapshot = { draft: FieldSnapshot; references: FieldSnapshot };
 
 export type ConversationSessionStatePatch = Partial<Pick<
   ConversationSessionState,
@@ -26,11 +26,8 @@ export function useConversationStatePersistence({
   unavailableProjectIdRef,
 }: UseConversationStatePersistenceInput) {
   const saveQueuesRef = useRef(new Map<string, Promise<void>>());
-  const draftProtectionStoreRef = useRef<ConversationDraftProtectionStore | null>(null);
-  if (draftProtectionStoreRef.current === null) {
-    draftProtectionStoreRef.current = new ConversationDraftProtectionStore();
-  }
-  const draftProtectionStore = draftProtectionStoreRef.current;
+  const draftProtectionStore = useMemo(() => new ConversationDraftProtectionStore("draft"), []);
+  const referenceProtection = useMemo(() => new ConversationDraftProtectionStore("references"), []);
 
   const saveConversationState = useCallback((
     projectId: string,
@@ -69,32 +66,35 @@ export function useConversationStatePersistence({
 
   const forgetDraft = useCallback((projectId: string, sessionId: string) => {
     draftProtectionStore.forgetDraft(projectId, sessionId);
-  }, [draftProtectionStore]);
+    referenceProtection.forgetDraft(projectId, sessionId);
+  }, [draftProtectionStore, referenceProtection]);
 
   const clearProjectDrafts = useCallback((projectId: string) => {
     draftProtectionStore.clearProject(projectId);
-  }, [draftProtectionStore]);
+    referenceProtection.clearProject(projectId);
+  }, [draftProtectionStore, referenceProtection]);
 
-  const snapshotDraftRequest = useCallback((projectId: string) => (
-    draftProtectionStore.snapshotRequest(projectId)
-  ), [draftProtectionStore]);
+  const snapshotDraftRequest = useCallback((projectId: string) => ({
+    draft: draftProtectionStore.snapshotRequest(projectId),
+    references: referenceProtection.snapshotRequest(projectId),
+  }), [draftProtectionStore, referenceProtection]);
 
   const releaseDraftRequest = useCallback((
     projectId: string,
     snapshot: ConversationDraftRequestSnapshot,
   ) => {
-    draftProtectionStore.releaseRequest(projectId, snapshot);
-  }, [draftProtectionStore]);
+    draftProtectionStore.releaseRequest(projectId, snapshot.draft);
+    referenceProtection.releaseRequest(projectId, snapshot.references);
+  }, [draftProtectionStore, referenceProtection]);
 
   const mergeProtectedDrafts = useCallback((
     projectId: string,
     states: Record<string, ConversationSessionState>,
     requestSnapshot?: ConversationDraftRequestSnapshot,
-  ) => draftProtectionStore.mergeProtectedDrafts(
-    projectId,
-    states,
-    requestSnapshot,
-  ), [draftProtectionStore]);
+  ) => {
+    const drafts = draftProtectionStore.mergeProtectedDrafts(projectId, states, requestSnapshot?.draft);
+    return referenceProtection.mergeProtectedDrafts(projectId, drafts, requestSnapshot?.references);
+  }, [draftProtectionStore, referenceProtection]);
 
   const persistSessionState = useCallback((
     projectId: string,
@@ -111,14 +111,16 @@ export function useConversationStatePersistence({
       input.session_drafts = { [sessionId]: patch.draft };
     }
     if (patch.references !== undefined) {
+      referenceProtection.rememberPendingDraft(projectId, sessionId, patch.references);
       input.session_references = { [sessionId]: patch.references };
     }
     void saveConversationState(projectId, {
       ...input,
     }).then(() => {
       if (savedDraft !== undefined) clearPendingDraft(projectId, sessionId, savedDraft);
+      if (patch.references !== undefined) referenceProtection.clearPendingDraft(projectId, sessionId, patch.references);
     }).catch(() => undefined);
-  }, [clearPendingDraft, rememberPendingDraft, saveConversationState]);
+  }, [clearPendingDraft, rememberPendingDraft, referenceProtection, saveConversationState]);
 
   return {
     clearProjectDrafts,

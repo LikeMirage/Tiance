@@ -12,7 +12,7 @@ import type {
   EditorTextReference,
   EditorTextReferenceDraft,
 } from "../../../entities/editor/model/editorReference";
-import type { ProjectFileDragData } from "../../../entities/project/model/projectFileDragData";
+import { createProjectFileReference, type ProjectFileDragData } from "../../../entities/project/model/projectFileDragData";
 import type {
   ConversationMessageReference,
   ConversationMessageReferences,
@@ -162,15 +162,7 @@ export function useWorkspaceEditorReferences({
       }
       return [
         ...current,
-        { type: "file", reference: {
-          displayPath: file.path,
-          fileName: file.name,
-          filePath: file.path,
-          id: createReferenceId("file-ref"),
-          kind: file.kind,
-          projectId: file.projectId,
-          source: "project_file",
-        } },
+        { type: "file", reference: createProjectFileReference(file) },
       ];
     });
   }, []);

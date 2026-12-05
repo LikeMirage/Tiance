@@ -257,7 +257,7 @@ export function ChatPanelController({
     saveConversationState,
     saveSessionState,
     restoreUnsentInput,
-    insertSpeechDraft,
+    appendSessionFileReference,
     settledDraft,
     sessionStates,
     sessionLoadError,
@@ -292,7 +292,13 @@ export function ChatPanelController({
     setSessionRuntimeStatus,
   });
   const activeSession = sessions.find((session) => session.session_id === activeSessionId && session.settings) ?? null;
-  const speech = useSpeechInput(projectId, activeSessionId, draft, insertSpeechDraft, isActive);
+  const speech = useSpeechInput(projectId, activeSessionId, (origin, file) => {
+    if (onReferenceProjectFile && activeProjectIdRef.current === origin.projectId && activeSessionIdRef.current === origin.sessionId) {
+      onReferenceProjectFile(file);
+    } else {
+      appendSessionFileReference(origin.sessionId, file);
+    }
+  }, isActive);
   const displaySequenceBySession = useMemo(
     () => buildConversationSessionTree(sessions, branchNodes).displaySequenceBySession,
     [sessions, branchNodes],

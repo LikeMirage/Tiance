@@ -1,193 +1,111 @@
-import assert from 'node:assert/strict';
-import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
-import { createServer as createHttpServer } from 'node:http';
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
 
-const vite = await createServer({ appType: 'custom', logLevel: 'silent',
-  root: fileURLToPath(new URL('../', import.meta.url)), server: { middlewareMode: true } });
-const { SpeechCapture } = await vite.ssrLoadModule('/src/features/ai-panel/model/speechCapture.ts');
-const { insertSpeechText } = await vite.ssrLoadModule('/src/features/ai-panel/model/speechDraft.ts');
-const { conversationSpeech, speechEndpoint } = await vite.ssrLoadModule('/src/services/project/conversationSpeech.ts');
-const { env } = await vite.ssrLoadModule('/src/shared/config/env.ts');
+const vite = await createServer({ appType: "custom", logLevel: "silent",
+  root: fileURLToPath(new URL("../", import.meta.url)), server: { middlewareMode: true } });
+const { SpeechCapture } = await vite.ssrLoadModule("/src/features/ai-panel/model/speechCapture.ts");
 after(() => vite.close());
-const origin = { projectId: 'p', sessionId: 'a', draft: '前后', caret: 1 };
-const tick = () => new Promise(resolve => setImmediate(resolve));
-const deferred = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve }; };
-
-function setup(overrides = {}, mediaOverride) {
-  const delivered = [], cancelled = [], uploads = [], recorders = [];
-  let closed = 0;
-  const stream = { getTracks: () => [{ stop: () => closed++ }] };
-  const api = {
-    create: async () => ({ id: 'job' }),
-    upload: async (path, blob) => { uploads.push({ path, blob }); },
-    start: async () => {},
-    status: async () => ({ status: 'completed', text: '中间' }),
-    cancel: async path => { cancelled.push(path); }, ...overrides,
-  };
-  const manager = new SpeechCapture((...args) => delivered.push(args), api,
-    mediaOverride ?? (async () => stream), () => {
-      const recorder = { state: 'inactive', mimeType: 'audio/webm;codecs=opus',
-        start() { this.state = 'recording'; },
-        stop() { this.state = 'inactive'; this.ondataavailable({ data: new Blob(['audio']) }); this.onstop(); },
-      };
-      recorders.push(recorder);
-      return recorder;
-    });
-  return { manager, stream, delivered, cancelled, uploads, recorders, closed: () => closed };
+const origin = { projectId: "p", sessionId: "a" };
+const settle = () => new Promise(resolve => setImmediate(resolve));
+function pending() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
 }
 
-test('focused caret inserts, blurred or changed drafts append without replacing content', () => {
-  assert.equal(insertSpeechText('前后', origin, '语音'), '前语音后');
-  assert.equal(insertSpeechText('前后', { ...origin, caret: null }, '语音'), '前后语音');
-  assert.equal(insertSpeechText('用户新内容', origin, '语音'), '用户新内容语音');
-});
+function setup({ upload, media, mime = "audio/webm;codecs=opus", data = "recorded bytes" } = {}) {
+  const deliveries = [], files = [];
+  let closed = false;
+  const stream = { getTracks: () => [{ stop: () => { closed = true; } }] };
+  const manager = new SpeechCapture((...args) => deliveries.push(args),
+    async (project, file) => {
+      files.push(file);
+      assert.equal(project, origin.projectId);
+      if (upload) await upload();
+      return { path: ".Tiance/conversation_references/files/" + file.name, original_filename: file.name };
+    },
+    media ?? (async () => stream),
+    () => ({
+      state: "inactive", mimeType: mime,
+      start() { this.state = "recording"; },
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable({ data: new Blob([data], { type: mime }) });
+        this.onstop();
+      },
+    }));
+  return { manager, deliveries, files, stream, closed: () => closed };
+}
 
-test('recording lifecycle uses the /api prefix over HTTP, including upload and cancellation', async () => {
-  const requests = [];
-  const base = '/api/projects/project-a/conversations/session-a/recordings';
-  const server = createHttpServer(async (req, res) => {
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    requests.push({ method: req.method, path: req.url, body: Buffer.concat(chunks).toString(), type: req.headers['content-type'] });
-    if (!req.url.startsWith(base)) { res.writeHead(404); res.end('Not Found'); return; }
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ id: 'job', status: 'ready' }));
+for (const [mime, extension] of [["audio/webm;codecs=opus", "webm"], ["audio/mp4", "m4a"], ["audio/ogg;codecs=opus", "ogg"]]) {
+  test(`stopping records a ${extension} file and delivers one project-file reference`, async () => {
+    const ctx = setup({ mime });
+    await ctx.manager.start(origin);
+    ctx.manager.stop("p", "a"); ctx.manager.stop("p", "a"); await settle();
+    assert.ok(ctx.closed());
+    assert.equal(ctx.files.length, 1);
+    const [file] = ctx.files;
+    assert.ok(file.name.endsWith("." + extension));
+    assert.equal(await file.text(), "recorded bytes");
+    assert.deepEqual(ctx.deliveries, [[origin, { projectId: "p", kind: "file", name: file.name,
+      path: ".Tiance/conversation_references/files/" + file.name }]]);
+    assert.equal(ctx.manager.get("p", "a"), null);
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const previousBase = env.apiBaseUrl;
-  env.apiBaseUrl = `http://127.0.0.1:${server.address().port}`;
-  try {
-    const endpoint = speechEndpoint('project-a', 'session-a');
-    const { id } = await conversationSpeech.create(endpoint);
-    const path = `${endpoint}/${id}`;
-    const signal = new AbortController().signal;
-    await conversationSpeech.upload(path, new Blob(['recorded bytes'], { type: 'audio/webm' }));
-    await conversationSpeech.start(path, signal);
-    await conversationSpeech.status(path, signal);
-    await conversationSpeech.cancel(path);
-    assert.deepEqual(requests.map(({ method, path }) => [method, path]), [
-      ['POST', base], ['PUT', `${base}/job/audio`], ['POST', `${base}/job/recognize`],
-      ['GET', `${base}/job`], ['DELETE', `${base}/job`],
-    ]);
-    assert.equal(requests[1].body, 'recorded bytes');
-    assert.equal(requests[1].type, 'audio/webm');
-  } finally {
-    env.apiBaseUrl = previousBase;
-    server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-  }
-});
+}
 
-test('switching conversation stops recording and delivers only to its origin', async () => {
-  const ctx = setup();
+test("switching projects stops the mic and a slow save attaches only to its original conversation", async () => {
+  const saved = pending(), ctx = setup({ upload: () => saved.promise });
   await ctx.manager.start(origin);
-  assert.equal(ctx.manager.get('p', 'a').stream, ctx.stream);
-  ctx.manager.leave('p', 'b');
-  await tick();
-  assert.equal(ctx.recorders[0].state, 'inactive');
+  ctx.manager.leave("other", "a");
+  assert.equal(ctx.manager.get("p", "a").phase, "saving");
+  assert.equal(ctx.manager.get("other", "a"), null);
+  ctx.manager.leave(null, null);
   assert.ok(ctx.closed());
-  assert.deepEqual(ctx.delivered, [[origin, '中间']]);
-  assert.match(ctx.uploads[0].path, /conversations\/a\/recordings\/job$/);
-  assert.equal(ctx.manager.get('p', 'b'), null);
-  assert.equal(ctx.manager.get('p', 'a'), null);
+  saved.resolve(); await settle();
+  assert.equal(ctx.deliveries.length, 1);
+  assert.deepEqual(ctx.deliveries[0][0], origin);
 });
 
-test('cancelled recognition cannot insert a late completed response', async () => {
-  const pending = deferred();
-  const ctx = setup({ status: () => pending.promise });
-  await ctx.manager.start(origin);
-  ctx.manager.stop('p', 'a');
-  await tick();
-  await ctx.manager.cancel('p', 'a');
-  pending.resolve({ status: 'completed', text: 'late' });
-  await tick();
-  assert.equal(ctx.delivered.length, 0);
-  assert.equal(ctx.cancelled.length, 1);
-  assert.equal(ctx.manager.get('p', 'a'), null);
+test("failed save can retry the same file without recording again or adding a duplicate reference", async () => {
+  let attempts = 0;
+  const ctx = setup({ upload: async () => { if (++attempts === 1) throw new Error("network offline"); } });
+  await ctx.manager.start(origin); ctx.manager.stop("p", "a"); await settle();
+  assert.equal(ctx.manager.get("p", "a").error, "network offline");
+  assert.ok(ctx.manager.get("p", "a").canRetry);
+  assert.deepEqual(ctx.deliveries, []);
+  ctx.manager.retry("p", "a"); ctx.manager.retry("p", "a"); await settle();
+  assert.equal(ctx.files[0], ctx.files[1]);
+  assert.equal(ctx.deliveries.length, 1);
 });
 
-test('cancel racing creation saves the original recording without starting recognition', async () => {
-  const pending = deferred();
-  let started = 0;
-  const ctx = setup({ create: () => pending.promise, start: async () => { started++; } });
-  await ctx.manager.start(origin);
-  ctx.manager.stop('p', 'a');
-  await ctx.manager.cancel('p', 'a');
-  pending.resolve({ id: 'created-late' });
-  await tick();
-  assert.equal(ctx.delivered.length, 0);
-  assert.equal(ctx.uploads.length, 1);
-  assert.equal(started, 0);
-  assert.match(ctx.cancelled[0], /created-late$/);
+test("empty audio is never uploaded or referenced", async () => {
+  const ctx = setup({ data: "" });
+  await ctx.manager.start(origin); ctx.manager.stop("p", "a"); await settle();
+  assert.equal(ctx.manager.get("p", "a").phase, "error");
+  assert.equal(ctx.files.length, 0);
+  assert.equal(ctx.deliveries.length, 0);
 });
 
-test('cancel during saving keeps the whole source but never submits it for recognition', async () => {
-  const pending = deferred();
-  let started = 0;
-  const ctx = setup({ upload: () => pending.promise, start: async () => { started++; } });
-  await ctx.manager.start(origin);
-  ctx.manager.stop('p', 'a');
-  await tick();
-  await ctx.manager.cancel('p', 'a');
-  assert.equal(ctx.cancelled.length, 0);
-  pending.resolve();
-  await tick();
-  assert.equal(started, 0);
-  assert.equal(ctx.cancelled.length, 1);
-  assert.equal(ctx.delivered.length, 0);
+test("leaving during permission cancels the request and releases a late stream", async () => {
+  const answer = pending();
+  let signal;
+  const ctx = setup({ media: (s, prompt) => { signal = s; prompt(() => {}); return answer.promise; } });
+  const starting = ctx.manager.start(origin);
+  assert.equal(ctx.manager.get("p", "a").phase, "permission");
+  ctx.manager.leave("p", "b"); assert.ok(signal.aborted);
+  answer.resolve(ctx.stream); await starting;
+  assert.ok(ctx.closed()); assert.equal(ctx.files.length, 0);
 });
 
-test('leaving while permission dialog is open closes the late microphone', async () => {
-  const permission = deferred();
-  const ctx = setup({}, () => permission.promise);
-  const start = ctx.manager.start(origin);
-  ctx.manager.leave('p', 'b');
-  permission.resolve(ctx.stream);
-  await start;
-  assert.ok(ctx.closed());
-  assert.equal(ctx.recorders.length, 0);
-  assert.equal(ctx.manager.get('p', 'a'), null);
-});
-
-test('network error cancels remote work and preserves a visible error', async () => {
-  const ctx = setup({ status: async () => { throw new Error('network down'); } });
-  await ctx.manager.start(origin);
-  ctx.manager.stop('p', 'a');
-  await tick();
-  assert.equal(ctx.cancelled.length, 1);
-  assert.equal(ctx.manager.get('p', 'a').phase, 'error');
-  assert.equal(ctx.delivered.length, 0);
-});
-
-test('inline permission switches to recording only after approval', async () => {
-  const permission = deferred(); let grants = 0;
-  const ctx = setup({}, (_signal, show) => {
-    show(async allow => { if (allow) { grants++; permission.resolve(ctx.stream); } });
-    return permission.promise;
-  });
-  const started = ctx.manager.start(origin);
-  assert.equal(ctx.manager.get('p', 'a').phase, 'permission');
-  assert.equal(ctx.recorders.length, 0);
-  await ctx.manager.allowMicrophone('p', 'a'); await started;
-  assert.equal(grants, 1);
-  assert.equal(ctx.manager.get('p', 'a').phase, 'recording');
-  await ctx.manager.cancel('p', 'a');
-});
-
-test('switching away from inline permission cancels without recording or recognition', async () => {
-  const permission = deferred(); let aborted = false;
-  const ctx = setup({}, (signal, show) => {
-    signal.addEventListener('abort', () => { aborted = true; permission.resolve(ctx.stream); });
-    show(async () => assert.fail('must not grant after switch'));
-    return permission.promise;
-  });
-  const started = ctx.manager.start(origin);
-  ctx.manager.leave('p', 'b');
-  await ctx.manager.allowMicrophone('p', 'a'); await started;
-  assert.equal(aborted, true);
-  assert.equal(ctx.recorders.length, 0);
-  assert.equal(ctx.uploads.length, 0);
-  assert.equal(ctx.manager.get('p', 'a'), null);
+test("granting inline permission starts the microphone; discarding it produces no attachment", async () => {
+  const answer = pending();
+  const ctx = setup({ media: (_s, prompt) => { prompt(async () => answer.resolve(ctx.stream)); return answer.promise; } });
+  const starting = ctx.manager.start(origin);
+  await ctx.manager.allowMicrophone("p", "a"); await starting;
+  assert.equal(ctx.manager.get("p", "a").phase, "recording");
+  ctx.manager.cancel("p", "a");
+  assert.ok(ctx.closed()); assert.equal(ctx.manager.get("p", "a"), null);
+  assert.equal(ctx.files.length, 0);
 });
