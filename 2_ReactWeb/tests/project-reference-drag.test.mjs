@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import React, { act } from "react";
 import { create } from "react-test-renderer";
@@ -31,6 +31,12 @@ const projects = ["a", "b", "c"].map(id => ({ project_id: id, name: `项目 ${id
   created_at: "2026-11-10T08:00:00Z", updated_at: "2026-11-10T08:00:00Z", sort_order: 0 }));
 const categories = [{ category_id: "category", name: "日常项目", category_kind: "project" }];
 const previous = {};
+// Each scenario starts after the previous scenario's in-memory previews expire.
+let scenarioTime = Date.now();
+beforeEach(t => {
+  scenarioTime += 60_000;
+  t.mock.method(Date, "now", () => scenarioTime);
+});
 before(() => {
   for (const key of ["window", "document", "IS_REACT_ACT_ENVIRONMENT"]) previous[key] = Object.getOwnPropertyDescriptor(globalThis, key);
   const window = Object.assign(new EventTarget(), { innerWidth: 1200, innerHeight: 900, setTimeout, clearTimeout });
@@ -153,8 +159,6 @@ test("只收回自动展开的项目；手动展开跨切换、列表重挂载�
 });
 
 test("展开非当前项目及其会话层级只读总览，点击子会话才请求切换", async t => {
-  const now = Date.now() + 60_000;
-  t.mock.method(Date, "now", () => now);
   const reads = [], selected = [];
   t.mock.method(globalThis, "fetch", async url => {
     reads.push(String(url));
@@ -198,8 +202,6 @@ test("展开非当前项目及其会话层级只读总览，点击子会话才�
 });
 
 test("总览切到子会话时，接管悬浮预加载并展开选中路径，等待期间没有加载文字", async t => {
-  const now = Date.now() + 120_000;
-  t.mock.method(Date, "now", () => now);
   const reads = [];
   let finish;
   t.mock.method(globalThis, "fetch", async url => {
