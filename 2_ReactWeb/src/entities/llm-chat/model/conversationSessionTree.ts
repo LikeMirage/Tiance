@@ -1,4 +1,4 @@
-import type { ConversationBranchNode, ConversationSession } from "./conversation";
+import type { ChildSessionFolder, ConversationBranchNode, ConversationSession } from "./conversation";
 
 // Display grouping is shared by the tree, chat header and usage list. It never
 // writes to the API session object or uses expansion/pinning as an identity.
@@ -7,6 +7,8 @@ type SessionIdentity = Pick<ConversationSession, "session_id" | "created_at" | "
 export type ConversationSessionTreeNode<T extends SessionIdentity> = {
   session: T;
   displaySequence: number;
+  childFolders: readonly ChildSessionFolder[];
+  folderId: string | null;
   childrenByGroup: Record<
     ConversationSessionLeafGroup,
     ConversationSessionTreeNode<T>[]
@@ -15,6 +17,7 @@ export type ConversationSessionTreeNode<T extends SessionIdentity> = {
 
 export type ConversationSessionTree<T extends SessionIdentity> = {
   roots: ConversationSessionTreeNode<T>[];
+  folderBySession: ReadonlyMap<string, string>;
   displaySequenceBySession: ReadonlyMap<string, number>;
   parentSessionIdBySession: ReadonlyMap<string, string>;
   parentGroupBySession: ReadonlyMap<string, ConversationSessionLeafGroup>;
@@ -83,12 +86,21 @@ export function buildConversationSessionTree<T extends SessionIdentity>(
 
   removeCyclicParentLinks(parentSessionIdBySession);
 
+  const folderBySession = new Map<string, string>();
+  for (const relation of liveRelationsBySessionId.values()) {
+    if (relation.folder_id && parentSessionIdBySession.get(relation.session_id) === relation.parent_session_id) {
+      folderBySession.set(relation.session_id, relation.folder_id);
+    }
+  }
+
   const nodeBySessionId = new Map<string, ConversationSessionTreeNode<T>>(
     sessions.map((session) => [
       session.session_id,
       {
         session,
         displaySequence: 0,
+        childFolders: liveRelationsBySessionId.get(session.session_id)?.child_folders ?? [],
+        folderId: folderBySession.get(session.session_id) ?? null,
         childrenByGroup: {
           branch: [],
           child: [],
@@ -142,6 +154,7 @@ export function buildConversationSessionTree<T extends SessionIdentity>(
 
   return {
     roots,
+    folderBySession,
     displaySequenceBySession,
     parentSessionIdBySession,
     parentGroupBySession,

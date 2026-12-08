@@ -1,3 +1,5 @@
+import json
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -7,7 +9,9 @@ from fastapi.testclient import TestClient
 from app.api.routes.project import conversations as conversation_routes
 from app.core.errors import BadRequestError, NotFoundError, register_exception_handlers
 from app.domain.project import Project
+from app.domain.llm.chat import ChatToolCall
 from app.domain.project.project_conversation import ProjectConversationMessage
+from app.schemas.project.project_conversations import ProjectConversationMessageListResponse
 from app.repositories.project import conversation_stores
 from app.repositories.project.conversation_database import write_session
 from app.repositories.project.conversation_repository import ProjectConversationRepository
@@ -228,6 +232,66 @@ def test_message_turn_api_returns_exact_user_identity_and_stable_missing_error(
         "message": "Conversation user message 'missing-user' was not found.",
         "details": {"parameter": "user_message_id"},
     }
+
+
+def test_folded_history_only_defers_finished_processes_and_exact_reads_remain_complete(tmp_path, monkeypatch):
+    repo = ProjectConversationRepository(FakeProjectRepository(str(tmp_path)))
+    session = repo.create_session(PROJECT_ID, title="Detail", provider_id="p", model_id="m", reasoning_mode="off")
+    sid = session.session_id
+    args = {"arguments": {"call_summary": "核对清单", "script": "private arguments"}}
+    result = json.dumps({"tool": "lookup", "call_id": "c", "arguments": args, "ok": False,
+                         "error": "private error", "result": "private result"})
+    def append(mid, role, content, **extra):
+        repo.append_message(PROJECT_ID, sid, message_id=mid, role=role, content=content, **extra)
+    append("u", "user", "question")
+    append("a", "assistant", "intro", thinking_content="private thinking",
+           tool_calls=(ChatToolCall("c", "lookup", json.dumps(args)),))
+    append("t", "tool", result, tool_call_id="c")
+    append("legacy", "tool", "unknown historical format")
+    append("final", "assistant", "answer")
+    append("live-user", "user", "next question")
+    append("recent-a", "assistant", "intro", thinking_content="private recent thinking",
+           tool_calls=(ChatToolCall("c2", "lookup", json.dumps(args)),))
+    recent_result = json.dumps({"tool": "lookup", "call_id": "c2", "ok": True, "result": "private recent result"})
+    append("recent-t", "tool", recent_result, tool_call_id="c2")
+    append("live", "assistant", "streaming", thinking_content="live thinking", status="running")
+    monkeypatch.setattr(conversation_routes, "get_project_conversation_service", lambda: ProjectConversationService(repo))
+    app = FastAPI()
+    app.include_router(conversation_routes.router)
+    client = TestClient(app)
+    url = f"/projects/{PROJECT_ID}/conversations/{sid}/messages"
+    def read(suffix):
+        response = client.get(url + suffix)
+        assert response.status_code == 200, response.text
+        return response.json()
+    full = read("?turn_limit=30")
+    brief = read("?turn_limit=30&process_details=on_expand")
+    assert [r["message_id"] for r in brief["items"]] == [r["message_id"] for r in full["items"]]
+    assert "private" not in json.dumps(brief)
+    items = {r["message_id"]: r for r in brief["items"]}
+    assert items["a"]["content"] == "intro" and items["final"]["content"] == "answer"
+    assert items["a"]["deferred_process"]["thinking"]
+    assert items["a"]["deferred_process"]["call_titles"] == ["核对清单"]
+    assert items["t"]["deferred_process"]["tool"] == {"name":"lookup", "call_id":"c", "ok":False, "title":"核对清单"}
+    assert items["legacy"]["content"] == "unknown historical format"
+    assert items["recent-a"]["deferred_process"]["thinking"]
+    assert items["recent-a"]["tool_calls"][0]["arguments"] == ""
+    assert items["recent-t"]["deferred_process"]["tool"]["ok"] is True
+    assert items["live"]["thinking_content"] == "live thinking"
+    tail = read("?turn_limit=30&after_message_id=recent-a&process_details=on_expand")
+    assert tail["items"] == [items["recent-t"], items["live"]]
+    assert read("/recent-t")["content"] == recent_result
+    assert read("/t")["content"] == result and read("/a")["thinking_content"] == "private thinking"
+    assert read("/u/turn")["items"] == full["items"][:5]
+
+
+def test_folded_history_needs_only_the_message_status_even_without_a_finish_reason():
+    for status in ("done", "cancelled", "error", "running"):
+        reply = replace(_message("a", role="assistant", status=status), thinking_content="thought")
+        brief, = ProjectConversationMessageListResponse.history_items((reply,), on_expand=True)
+        assert brief.thinking_content == ("thought" if status == "running" else "")
+        full, = ProjectConversationMessageListResponse.history_items((reply,), on_expand=False)
+        assert full.thinking_content == "thought"
 
 
 def test_repository_cancels_existing_assistant_message_without_appending_duplicate(

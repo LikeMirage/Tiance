@@ -49,6 +49,8 @@ class WorkspaceLastOpenedResponse(BaseModel):
 
 
 class WorkspaceLastOpenedSaveRequest(BaseModel):
+    session_id: str | None = Field(default=None, max_length=160)
+    origin: str | None = Field(default=None, max_length=80)
     category_id: str | None = None
     project_id: str | None = None
 

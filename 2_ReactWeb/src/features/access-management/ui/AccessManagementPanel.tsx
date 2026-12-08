@@ -18,15 +18,17 @@ import { AccessSwitchControl as SwitchControl } from "./AccessSwitchControl";
 import "./access-management.css";
 import { TelegramAccessPanel } from "../../mobile-access/ui/TelegramAccessPanel";
 import { PlatformAccessPanel } from "../../mobile-access/ui/PlatformAccessPanel";
+import { AccessSecurityPanel } from "../../access-security/ui/AccessSecurityPanel";
 import { TianceWebPanel } from "./TianceWebPanel";
 
 type AccessManagementPanelProps = {
   onReady?: () => void;
 };
 
-type AccessManagementView = "external" | "app" | "web" | "wechat" | "feishu" | "telegram";
+type AccessManagementView = "password" | "external" | "app" | "web" | "wechat" | "feishu" | "telegram";
 
 const ACCESS_MANAGEMENT_VIEWS: readonly AccessManagementView[] = [
+  "password",
   "web",
   "app",
   "wechat",
@@ -94,7 +96,7 @@ export function AccessManagementPanel({ onReady }: AccessManagementPanelProps) {
         tabs={tabs}
       />
       <div className="access-management__stage" key={activeView}>
-        {activeView === "external" ? (
+        {activeView === "password" ? <AccessSecurityPanel /> : activeView === "external" ? (
           <ExternalAccessView
             error={error}
             isLoading={isLoading}

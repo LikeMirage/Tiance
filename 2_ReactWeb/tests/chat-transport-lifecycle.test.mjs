@@ -20,6 +20,7 @@ const mockStream = (_request, handlers, { signal }) => {
 };
 const mocks = {
   react: React,
+  "../../../services/workspace/sharedWorkspaceSelection": { shareWorkspaceSelection: noop },
   "../../../entities/llm-usage/model/usageRefreshEvents": { emitLlmUsageChanged: noop },
   "../../../entities/llm-chat/model/projectConversationEvents": { dispatchProjectConversationUpdated: noop },
   "../../../services/project/createProjectConversation": {},

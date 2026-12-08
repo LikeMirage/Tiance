@@ -4,6 +4,6 @@ import { fetchJson } from "../http/httpClient";
 export function getProjectConversations(projectId: string, signal?: AbortSignal) {
   return fetchJson<ConversationSessionListResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/conversations`,
-    { cache: "no-store", signal },
+    { cache: "no-store", signal, priority: "high" },
   );
 }

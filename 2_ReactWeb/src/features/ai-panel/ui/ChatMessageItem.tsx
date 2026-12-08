@@ -47,6 +47,7 @@ import { AssistantProcessTimeline } from "./ChatAssistantProcessTimeline";
 import {
   formatToolPayload,
   ToolProcessBlock,
+  ToolProcessCard,
   toolProcessEntriesFromTools,
 } from "./ChatToolProcessBlock";
 import type { ChatMessageItemInteractions } from "./chatMessageItemTypes";
@@ -411,6 +412,7 @@ function messageHasActiveToolTimer(message: ChatMessage) {
 function ToolMessageBody({ message }: { message: ChatMessage }) {
   const detail = useMemo(() => readToolProcessItemFromMessage(message), [message]);
   if (!detail) return null;
+  if (detail.detailSource) return <ToolProcessCard clockTick={message.createdAt ?? 0} item={detail} />;
   return (
     <div className="chat-msg__tool">
       <div className="chat-msg__tool-head">

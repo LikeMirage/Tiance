@@ -213,6 +213,9 @@
 }
 
 .project-category-overview__session-rows {
+  --session-action-width: 22px;
+  --session-action-gap: 2px;
+  --session-end-padding: calc(var(--project-category-overview-card-padding-x) + 4px);
   display: flex;
   flex-direction: column;
 }
@@ -222,14 +225,14 @@
   box-sizing: border-box;
   display: grid;
   flex: 0 0 var(--project-session-row-height);
-  grid-template-columns: minmax(0, 1fr) 22px;
+  grid-template-columns: minmax(0, 1fr) var(--session-action-width);
   align-items: center;
-  gap: 2px;
+  gap: var(--session-action-gap);
   height: var(--project-session-row-height);
   min-width: 0;
   min-height: 0;
   padding:
-    0 calc(var(--project-category-overview-card-padding-x) + 4px)
+    0 var(--session-end-padding)
     0 calc(
       var(--project-category-overview-card-padding-x) +
       9px +
@@ -274,7 +277,7 @@ button.project-category-overview__session-main {
 .project-category-overview__session-toggle {
   display: grid;
   place-items: center;
-  width: 22px;
+  width: 100%;
   height: 22px;
   padding: 0;
   border: 0;
@@ -324,6 +327,7 @@ button.project-category-overview__session-main {
 }
 
 .project-category-overview__session-group {
+  padding-right: calc(var(--session-end-padding) + var(--session-action-width) + var(--session-action-gap));
   display: flex;
   flex: 0 0 24px;
   align-items: center;
@@ -342,7 +346,82 @@ button.project-category-overview__session-main {
   text-align: left;
 }
 
-.project-category-overview__session-group:hover {
+.child-session-directory__row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--session-action-gap);
+  padding-right: var(--session-end-padding);
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 56%, transparent);
+}
+
+.child-session-directory__row > .project-category-overview__session-group {
+  flex: 1 1 0;
+  border-top: 0;
+  padding-right: 0;
+}
+
+.child-session-directory__row > .project-category-overview__card-action {
+  flex-basis: var(--session-action-width);
+}
+
+.project-category-overview__session-group-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.child-session-directory__form {
+  justify-content: flex-start;
+  gap: 4px;
+  margin: 0;
+  cursor: default;
+}
+
+.child-session-directory__rename-caret {
+  flex: 0 0 12px;
+}
+
+.child-session-directory__form[data-expanded="true"] .child-session-directory__rename-caret {
+  transform: rotate(90deg);
+}
+
+.child-session-directory__form input {
+  box-sizing: border-box;
+  field-sizing: content;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 16em;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  box-shadow: inset 0 -1px var(--color-accent);
+}
+
+@supports (field-sizing: content) {
+  .child-session-directory__form input {
+    /* Leave typing room for short names while allowing narrow sidebars to shrink. */
+    flex-basis: max-content;
+    min-width: min(7em, 40%);
+  }
+}
+
+.child-session-directory__form button[type="submit"] {
+  color: var(--color-accent);
+}
+
+.child-session-directory__error {
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+
+button.project-category-overview__session-group:hover {
   background: color-mix(in srgb, var(--color-surface-item-hover) 76%, transparent);
   color: var(--color-text-primary);
 }
@@ -521,8 +600,21 @@ button.project-category-overview__session-main {
   box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 18%, transparent);
 }
 
-.project-category-overview__status-dot--running {
+.project-category-overview__status-dot--running,
+.project-category-overview__status-dot--unread {
   color: var(--color-success);
+}
+
+.project-category-overview__status-dot--unread {
+  display: inline-grid;
+  place-content: center;
+  height: 12px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .project-category-overview__status-dot--idle {

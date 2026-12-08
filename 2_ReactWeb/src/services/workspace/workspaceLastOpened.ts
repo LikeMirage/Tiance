@@ -14,6 +14,8 @@ export type WorkspaceCategorySelection = {
 };
 
 export type WorkspaceLastOpenedSaveInput = {
+  origin?: string;
+  session_id?: string | null;
   category_id?: string | null;
   project_id?: string | null;
 };
@@ -21,7 +23,7 @@ export type WorkspaceLastOpenedSaveInput = {
 let workspaceLastOpenedSaveQueue: Promise<void> = Promise.resolve();
 
 export function getWorkspaceLastOpened() {
-  return fetchJson<WorkspaceLastOpenedResponse>("/api/workspace/last-opened");
+  return fetchJson<WorkspaceLastOpenedResponse>("/api/workspace/last-opened", { priority: "high" });
 }
 
 export function saveWorkspaceLastOpened(input: WorkspaceLastOpenedSaveInput) {

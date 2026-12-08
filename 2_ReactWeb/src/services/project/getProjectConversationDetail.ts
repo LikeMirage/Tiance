@@ -11,6 +11,6 @@ export type ConversationDetail = {
 export function getProjectConversationDetail(projectId: string, sessionId: string, signal?: AbortSignal) {
   return fetchJson<ConversationDetail>(
     `/api/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(sessionId)}/detail`,
-    { cache: "no-store", signal },
+    { cache: "no-store", signal, priority: "high" },
   );
 }

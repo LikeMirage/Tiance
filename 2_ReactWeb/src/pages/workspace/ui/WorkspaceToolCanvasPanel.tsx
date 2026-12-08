@@ -21,6 +21,8 @@ import {
   toolFoldersToProjects,
   toolsetsToProjectCategories,
 } from "../model/toolProjectCollectionAdapters";
+import { shareWorkspaceSelection } from "../../../services/workspace/sharedWorkspaceSelection";
+import type { ProjectNavigationOptions } from "../../../entities/project/model/project";
 import { useWorkspaceConversationSelection } from "../model/useWorkspaceConversationSelection";
 import { useWorkspaceDocumentActions } from "../model/useWorkspaceDocumentActions";
 import { useWorkspaceEditorReferences } from "../model/useWorkspaceEditorReferences";
@@ -108,17 +110,19 @@ export const WorkspaceToolCanvasPanel = memo(function WorkspaceToolCanvasPanel({
       folders.find((folder) => folder.project_id === targetProjectId) ?? null,
     [folders],
   );
-  const handleSelectToolProject = useCallback((targetProjectId: string) => {
+  const handleSelectToolProject = useCallback((targetProjectId: string, options?: ProjectNavigationOptions) => {
     const folder = findFolderByProjectId(targetProjectId);
     if (!folder) return false;
     onSelectFolder(folder.project_id);
+    if (options?.sessionId) shareWorkspaceSelection(folder.project_id, options.sessionId);
     return true;
   }, [findFolderByProjectId, onSelectFolder]);
-  const handleExpandToolProject = useCallback((targetProjectId: string) => {
+  const handleExpandToolProject = useCallback((targetProjectId: string, options?: ProjectNavigationOptions) => {
     const folder = findFolderByProjectId(targetProjectId);
     if (!folder) return false;
     onSelectFolder(folder.project_id);
     onOpenFolder(folder.project_id);
+    if (options?.sessionId) shareWorkspaceSelection(folder.project_id, options.sessionId);
     return true;
   }, [findFolderByProjectId, onOpenFolder, onSelectFolder]);
   const handlePrepareToolProject = useCallback((targetProjectId: string) => {
@@ -143,6 +147,7 @@ export const WorkspaceToolCanvasPanel = memo(function WorkspaceToolCanvasPanel({
     sessionSelectionError,
     visibleChatSession,
   } = useWorkspaceConversationSelection({
+    isActive,
     onConfirmProjectSession: handleConfirmToolSession,
     onExpandProject: handleExpandToolProject,
     onSelectProject: handleSelectToolProject,

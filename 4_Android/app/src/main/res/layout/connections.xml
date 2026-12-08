@@ -1,0 +1,29 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/connections" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="@color/mobile_surface">
+    <LinearLayout android:id="@+id/connection_form" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal" android:paddingStart="28dp" android:paddingEnd="28dp"
+        android:paddingTop="56dp" android:paddingBottom="24dp">
+        <ImageView android:layout_width="176dp" android:layout_height="44dp" android:scaleType="fitStart"
+            android:src="@drawable/tiance_wordmark" android:contentDescription="天策 Tiance" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="44dp" android:text="连接工作区" android:textSize="28sp"
+            android:fontFamily="sans-serif-medium" android:textColor="@color/mobile_text" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:text="打开桌面天策的「设定集 → 远程访问 → TianceWeb」，扫描专属二维码。"
+            android:textColor="@color/mobile_muted" android:textSize="15sp" android:lineSpacingExtra="3dp" />
+        <Button android:id="@+id/scan" style="@style/ConnectionAction"
+            android:layout_marginTop="26dp" android:text="扫码连接" android:textColor="#21190E"
+            android:background="@drawable/connect_primary" android:drawableStart="@drawable/ic_scan" />
+        <Button android:id="@+id/paste" style="@style/ConnectionAction"
+            android:layout_marginTop="10dp" android:text="使用专属链接" android:textColor="@color/mobile_text"
+            android:background="@drawable/connect_secondary" android:drawableStart="@drawable/ic_link" />
+        <LinearLayout android:id="@+id/saved_devices" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="32dp" android:orientation="vertical"
+            android:visibility="gone">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="已保存的设备"
+                android:layout_marginBottom="6dp" android:textColor="@color/mobile_muted" android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

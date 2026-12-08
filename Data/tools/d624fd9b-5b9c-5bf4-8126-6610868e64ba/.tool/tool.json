@@ -1,5 +1,5 @@
 {
-  "description": "查看和管理可递归的会话层级，创建空白或复刻的 AI 子会话，选择角色并覆盖配置，预览及删除指定会话。",
+  "description": "按分组新建、复刻或批量新建子会话，查询组内会话的状态和时间，移动子会话、管理或删除分组。",
   "execution": {
     "parallel": true
   },
@@ -20,7 +20,7 @@
   "registration_name": "AI 会话管理",
   "runtime": {
     "client_capability": {
-      "min_version": 3,
+      "min_version": 5,
       "name": "conversation.management"
     },
     "timeout_seconds": 600,

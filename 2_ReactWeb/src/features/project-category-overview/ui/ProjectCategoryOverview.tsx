@@ -400,6 +400,7 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
       )}
       {isActive && sessionContextMenu && contextMenuSession ? (
         <ProjectOverviewSessionContextMenu
+          relations={projects.find(item => item.project.project_id === sessionContextMenu.projectId)?.session_relations ?? []}
           busy={sessionActionBusy}
           contextMenu={sessionContextMenu}
           onClose={() => setSessionContextMenu(null)}

@@ -1,0 +1,32 @@
+<resources>
+    <string name="scan_shortcut">扫码连接</string>
+    <string name="devices_shortcut">切换设备</string>
+    <color name="mobile_surface">#191918</color>
+    <color name="mobile_text">#F4F2ED</color>
+    <color name="mobile_muted">#B2AEA6</color>
+    <color name="mobile_accent">#E9A448</color>
+    <color name="wordmark_accent">#DEA059</color>
+    <color name="wordmark_ink">#F3F4F7</color>
+    <style name="TianceMobile" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mobile_surface</item>
+        <item name="android:colorAccent">@color/mobile_accent</item>
+        <item name="android:colorControlHighlight">#22DEA059</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="ConnectionAction" parent="@android:style/Widget.Material.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">54dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:drawablePadding">14dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:backgroundTint">@null</item>
+    </style>
+</resources>

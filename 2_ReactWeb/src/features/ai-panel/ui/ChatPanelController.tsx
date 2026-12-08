@@ -29,6 +29,7 @@ import { useSessionMessages } from "../model/useSessionMessages";
 import { useSessionSettingsEditor } from "../model/useSessionSettingsEditor";
 import { useChatGeneration } from "../model/useChatGeneration";
 import { useDetachedConversationStream } from "../model/useDetachedConversationStream";
+import { shareWorkspaceSelection } from "../../../services/workspace/sharedWorkspaceSelection";
 import { useConversationSessions } from "../model/useConversationSessions";
 import { useConversationReasoning } from "../model/useConversationReasoning";
 import { useChatConversationCreator } from "../model/useChatConversationCreator";
@@ -83,6 +84,7 @@ type Props = {
   composerInitialHeight?: number;
   isActive?: boolean;
   keepSessionSelectionActive?: boolean;
+  isChatCovered?: boolean;
   isImageReferenceUploadPending?: boolean;
   references?: ConversationMessageReferences;
   onActiveUserMessageChange?: (
@@ -129,6 +131,7 @@ export function ChatPanelController({
   composerInitialHeight,
   isActive = true,
   keepSessionSelectionActive = false,
+  isChatCovered = false,
   isImageReferenceUploadPending = false,
   references = [],
   onActiveUserMessageChange,
@@ -244,6 +247,7 @@ export function ChatPanelController({
     activeSessionId,
     branchNodes,
     draft,
+    editDraft,
     isLoadingSessions,
     isSessionStreaming,
     markConversationProjectUnavailable,
@@ -284,6 +288,8 @@ export function ChatPanelController({
     clientToolCapabilities,
     clientToolExecutor: combinedClientToolExecutor,
   } = useChatPanelClientToolRegistry({
+    isActive,
+    projectId,
     serveMobileDesktopBridge,
     activateSession,
     activeProjectIdRef,
@@ -559,7 +565,11 @@ export function ChatPanelController({
     applyForkResult,
     isActiveSessionBusy,
     messageVariants,
-    onActivateSession: activateSession,
+    onActivateSession: async sid => {
+      const selected = await activateSession(sid);
+      if (selected && projectId) shareWorkspaceSelection(projectId, sid);
+      return selected;
+    },
     onDraftReferencesChange: (references) => {
       onDraftReferencesChange?.(fromConversationDraftReferences(references));
     },
@@ -852,6 +862,7 @@ export function ChatPanelController({
       )}
 
       <ChatPanelBodyFrame
+        unreadReplyId={isStreamPresentationVisible && !isChatCovered ? activeSessionState?.unread_reply_id : null}
         navigation={userMessageNavigation}
         onSelectUserMessage={selectUserMessage}
         isFollowingBottom={isFollowingBottom}
@@ -956,7 +967,7 @@ export function ChatPanelController({
             projectId,
             projectReferenceCatalog,
             onReferenceExternalPath: projectId ? onReferenceExternalPath : undefined,
-            onDraftChange: setDraft,
+            onDraftChange: editDraft,
             onExternalFileDrop: handleExternalFileDrop,
             onDropProjectFile: handleDropProjectFile,
             onOpenReference,

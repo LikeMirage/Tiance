@@ -103,7 +103,7 @@ def test_tool_call_record_service_ignores_unresolved_tool_project(tmp_path):
     assert service.get_total_call_count() == 0
 
 
-def test_tool_call_record_service_summarizes_current_category(tmp_path):
+def test_tool_call_record_service_summarizes_current_category(tmp_path, monkeypatch):
     repository = ToolCallRecordRepository()
     fixtures = _FakeToolProjects(tmp_path)
     for project_id, ok, elapsed_ms, dynamic in (
@@ -124,6 +124,10 @@ def test_tool_call_record_service_summarizes_current_category(tmp_path):
         )
     service = _service(repository, fixtures)
 
+    def reject_detail_read(*args):
+        pytest.fail("Category statistics must not load full call records")
+
+    monkeypatch.setattr(repository, "list_all", reject_detail_read)
     summary = service.summarize_category_records("category-1")
 
     assert summary.total_call_count == 3
@@ -138,6 +142,14 @@ def test_tool_call_record_service_summarizes_current_category(tmp_path):
     overview = service.summarize_global_records()
     assert overview.total_call_count == 3
     assert overview.top_tools[0].display_name == "文本读取"
+    repository.append(fixtures.projects["tool-1"].root_path, _draft(
+        call_id="new", elapsed_ms=None, dynamic=None, ok=False,
+    ))
+    refreshed = service.summarize_category_records("category-1")
+    assert refreshed.total_call_count == 4
+    item = refreshed.items[0]
+    assert (item.call_count, item.success_count, item.failure_count) == (3, 2, 1)
+    assert (item.dynamic_count, item.full_load_count, item.average_elapsed_ms) == (1, 1, 200)
 
 
 def _draft(
@@ -217,9 +229,9 @@ class _FakeToolProjects:
             ),
         )
 
-    def list_tool_folders(self, category_id: str):
-        assert category_id == "category-1"
-        return tuple(self.folder_for_project(project) for project in self.projects.values())
+    def list_tool_folders(self, category_id: str | None = None):
+        return tuple(self.folder_for_project(project) for project in self.projects.values()
+                     if category_id is None or project.category_id == category_id)
 
     @staticmethod
     def folder_for_project(project: Project):

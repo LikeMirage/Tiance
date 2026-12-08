@@ -47,7 +47,10 @@ export type ConversationSessionIndex = ReturnType<typeof buildConversationSessio
 export function conversationSessionLocation(index: ConversationSessionIndex, sessionId: string) {
   const relation = index.relations.get(sessionId);
   const group = index.parentGroupBySession.get(sessionId);
+  const folderId = index.folderBySession.get(sessionId);
+  const owner = relation?.parent_session_id && index.relations.get(relation.parent_session_id);
   return {
+    ...(folderId && owner ? { folder_id: folderId, folder_name: owner.child_folders?.find(f => f.folder_id === folderId)?.name } : {}),
     parent_session_id: index.parentSessionIdBySession.get(sessionId) ?? null,
     group: group ? GROUP_NAMES[group] : "root",
     depth: index.depths.get(sessionId) ?? 0,

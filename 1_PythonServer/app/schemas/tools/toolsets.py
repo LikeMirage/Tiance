@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 
-from app.domain.tools import ToolFolder, Toolset
+from app.domain.tools import ToolFolder, ToolRegistryEntry, Toolset
 
 
 class ToolsetResponse(BaseModel):
@@ -38,6 +38,12 @@ class ToolsetRenameRequest(BaseModel):
     name: str
 
 
+class ToolRuntimeSwitches(BaseModel):
+    enabled: bool
+    dynamic: bool
+    parallel: bool
+
+
 class ToolFolderResponse(BaseModel):
     project_id: str
     category_id: str
@@ -45,9 +51,10 @@ class ToolFolderResponse(BaseModel):
     root_path: str
     created_at: str
     updated_at: str
+    runtime_settings: ToolRuntimeSwitches | None = None
 
     @classmethod
-    def from_domain(cls, folder: ToolFolder) -> "ToolFolderResponse":
+    def from_domain(cls, folder: ToolFolder, entry: ToolRegistryEntry | None = None) -> "ToolFolderResponse":
         return cls(
             project_id=folder.project_id,
             category_id=folder.category_id,
@@ -55,6 +62,10 @@ class ToolFolderResponse(BaseModel):
             root_path=folder.root_path,
             created_at=folder.created_at,
             updated_at=folder.updated_at,
+            runtime_settings=(
+                ToolRuntimeSwitches(enabled=entry.enabled, dynamic=entry.dynamic, parallel=entry.parallel)
+                if entry is not None else None
+            ),
         )
 
 
@@ -81,10 +92,7 @@ class ToolFolderRuntimeSettingsRequest(BaseModel):
     parallel: bool | None = None
 
 
-class ToolFolderRuntimeSettingsResponse(BaseModel):
+class ToolFolderRuntimeSettingsResponse(ToolRuntimeSwitches):
     category_id: str
     project_id: str
-    enabled: bool
-    dynamic: bool
-    parallel: bool
     updated_at: str

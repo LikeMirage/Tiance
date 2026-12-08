@@ -51,7 +51,12 @@ if (isTianceWebOrigin()) {
       });
       if ([401, 403, 404].includes(response.status)) {
         const replaced = response.headers.get("X-Tiance-Access-Ended") === "replaced";
-        window.location.replace("/_tiance/access-ended" + (replaced ? "?reason=replaced" : ""));
+        if (replaced) {
+          try { sessionStorage.setItem("tiance-replaced-notice", "1"); } catch { /* Storage can be disabled. */ }
+          window.location.reload();
+        } else {
+          window.location.replace("/_tiance/access-ended");
+        }
         return;
       }
       if (response.ok) delay = Math.max(0, 35_000 - (Date.now() - started));

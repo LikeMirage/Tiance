@@ -34,6 +34,23 @@
         },
         "action": {
           "const": "list_sessions"
+        },
+        "sessions": {
+          "items": {
+            "required": [
+              "session_id",
+              "title",
+              "runtime_status",
+              "parent_session_id",
+              "group",
+              "depth",
+              "display_number",
+              "relation_kind",
+              "function_type",
+              "created_by",
+              "child_count"
+            ]
+          }
         }
       },
       "required": [
@@ -163,6 +180,23 @@
         },
         "action": {
           "const": "preview_delete"
+        },
+        "sessions": {
+          "items": {
+            "required": [
+              "session_id",
+              "title",
+              "runtime_status",
+              "parent_session_id",
+              "group",
+              "depth",
+              "display_number",
+              "relation_kind",
+              "function_type",
+              "created_by",
+              "child_count"
+            ]
+          }
         }
       },
       "required": [
@@ -173,6 +207,198 @@
         "count",
         "sessions",
         "reparented_sessions"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "clone_session"
+        }
+      },
+      "required": [
+        "project_id",
+        "session",
+        "branch",
+        "state",
+        "folder_name",
+        "source_message_id"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "list_folders"
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folders",
+        "count"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "move_sessions"
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folder_id",
+        "moved_session_ids",
+        "count"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "rename_folder"
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folder_id",
+        "folder_name"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "preview_delete_folder"
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folder_id",
+        "session_ids",
+        "count"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "delete_folder"
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folder_id",
+        "deleted_session_ids",
+        "count"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "create_folder"
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folder_id",
+        "folder_name"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "create_sessions"
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folder_name",
+        "count",
+        "sessions"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "action": {
+          "const": "list_sessions"
+        },
+        "sessions": {
+          "items": {
+            "oneOf": [
+              {
+                "properties": {
+                  "runtime_status": {
+                    "const": "running"
+                  }
+                },
+                "required": [
+                  "runtime_status",
+                  "started_at",
+                  "elapsed_seconds"
+                ]
+              },
+              {
+                "properties": {
+                  "runtime_status": {
+                    "const": "idle"
+                  }
+                },
+                "required": [
+                  "runtime_status",
+                  "last_reply_completed_at"
+                ]
+              },
+              {
+                "properties": {
+                  "runtime_status": {
+                    "const": "error"
+                  }
+                },
+                "required": [
+                  "runtime_status",
+                  "error_at"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "project_id",
+        "owner_session_id",
+        "folder_id",
+        "folder_name",
+        "count",
+        "sessions"
       ]
     }
   ],
@@ -246,7 +472,7 @@
       "type": "object"
     },
     "sessions": {
-      "description": "list_sessions 或 preview_delete 的会话摘要。层级以当前存活父链为准，配置与消息按需单独读取。",
+      "description": "批量新建按输入顺序返回标题和 ID。按分组查询返回直属成员、当前状态及对应时间。",
       "items": {
         "additionalProperties": false,
         "properties": {
@@ -319,20 +545,36 @@
             "type": "integer",
             "minimum": 0,
             "description": "所有分类的直属下级总数，未受本次查询筛选影响。"
+          },
+          "folder_id": {
+            "type": "string"
+          },
+          "folder_name": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "elapsed_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_reply_completed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "session_id",
-          "title",
-          "runtime_status",
-          "parent_session_id",
-          "group",
-          "depth",
-          "display_number",
-          "relation_kind",
-          "function_type",
-          "created_by",
-          "child_count"
+          "title"
         ],
         "type": "object"
       },
@@ -509,6 +751,62 @@
           "parent_session_id"
         ]
       }
+    },
+    "folder_name": {
+      "type": "string"
+    },
+    "folder_id": {
+      "type": "string"
+    },
+    "owner_session_id": {
+      "type": "string"
+    },
+    "moved_session_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "本次实际移动的会话 ID，已在目标分组的会话不会重复计数。"
+    },
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "folder_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "child_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "folder_id",
+          "name",
+          "child_count"
+        ]
+      }
+    },
+    "branch": {
+      "type": "object"
+    },
+    "state": {
+      "type": "object"
+    },
+    "source_message_id": {
+      "type": "string"
+    },
+    "history_boundary": {
+      "type": "string"
+    },
+    "activated": {
+      "type": "boolean"
+    },
+    "guidance": {
+      "type": "string"
     }
   },
   "required": [

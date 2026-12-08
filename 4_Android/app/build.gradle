@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' }
+
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+}
+
+android {
+    namespace 'app.tiance.mobile'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.tiance.mobile'
+        minSdk 26
+        targetSdk 35
+        versionCode 5
+        versionName '0.1.4'
+    }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/tianceAssets'))
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/tianceBrand'))
+}
+
+def dist = rootProject.file('../2_ReactWeb/dist')
+def bundled = tasks.register('bundleWorkspace', Exec) {
+    inputs.file(new File(dist, 'frontend-manifest.json'))
+    inputs.file(new File(dist, 'index.html'))
+    inputs.file(rootProject.file('bundle_frontend.py'))
+    def assets = layout.buildDirectory.dir('generated/tianceAssets')
+    outputs.dir(assets)
+    def windows = System.getProperty('os.name').toLowerCase().contains('windows')
+    commandLine((windows ? ['py', '-3'] : ['python3']) +
+        [rootProject.file('bundle_frontend.py'), dist, assets.get().asFile])
+}
+tasks.named('preBuild').configure { dependsOn(bundled) }
+
+def desktopArt = rootProject.file('../3_PyWebView/assets')
+def brand = tasks.register('prepareDesktopBrand', Exec) {
+    def convert = rootProject.file('desktop_brand.py')
+    inputs.files(convert, new File(desktopArt, 'app-icon.ico'), new File(desktopArt, 'startup/tiance-startup-wordmark.svg'))
+    def res = layout.buildDirectory.dir('generated/tianceBrand')
+    outputs.dir(res)
+    commandLine((System.getProperty('os.name').toLowerCase().contains('windows') ? ['py','-3'] : ['python3']) +
+        [convert, desktopArt, res.get().asFile])
+}
+tasks.named('preBuild').configure { dependsOn(brand) }

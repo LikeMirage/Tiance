@@ -1,7 +1,7 @@
 [
   {
     "title": "会话结构与层级",
-    "content": "每个项目有多棵会话树。每个会话下都可以有：AI子会话 child、对话分支 fork（用户编辑历史消息派生）、功能分支 functional。功能分支按 automatic_naming 自动命名、memory_compaction 记忆压缩、project_memory_management 项目记忆管理、global_memory_management 全局记忆管理分成四组。分组标题不是会话，没有独立 session_id；组内的每条会话仍是独立会话，也可以继续拥有上述下级，结构没有固定层数上限。\n新建普通会话是顶层，create_session 创建调用会话的 AI 子会话，不会自动复制全部历史。功能会话默认关闭自身的自动功能触发，结构可递归不代表后台任务会无限递归。\n列表为带父 ID 的平表，不是按输出顺序推断父子。parent_session_id/depth/group 表示当前可见位置；relation_kind/function_type/created_by 保留来源。删除父级后，下级可能提升为顶层但来源仍为 functional/fork/child。display_number 仅在各自同组内编号，删除/增减后会变化；任何操作必须传 session_id。active_session_id 是用户当前看的会话，caller_session_id 是调用者，两者不必相同。"
+    "content": "每个项目有多棵会话树。每个会话下都可以有：子会话 child、对话分支 fork（用户编辑历史消息派生）、功能分支 functional。功能分支按 automatic_naming 自动命名、memory_compaction 记忆压缩、project_memory_management 项目记忆管理、global_memory_management 全局记忆管理分成四组。分组标题不是会话，没有独立 session_id；组内的每条会话仍是独立会话，也可以继续拥有上述下级，结构没有固定层数上限。\n新建普通会话是顶层，create_session 创建调用会话的 AI 子会话，不会自动复制全部历史。功能会话默认关闭自身的自动功能触发，结构可递归不代表后台任务会无限递归。\n列表为带父 ID 的平表，不是按输出顺序推断父子。parent_session_id/depth/group 表示当前可见位置；relation_kind/function_type/created_by 保留来源。删除父级后，下级可能提升为顶层但来源仍为 functional/fork/child。display_number 仅在各自同组内编号，删除/增减后会变化；任何操作必须传 session_id。active_session_id 是用户当前看的会话，caller_session_id 是调用者，两者不必相同。"
   },
   {
     "title": "定位某层级与功能分类",
@@ -37,7 +37,7 @@
   },
   {
     "title": "继承当前会话并覆盖少量配置",
-    "content": "创建新会话时，模型、生成参数、工具和记忆设置默认完整继承调用会话。configuration 只写需要改变的部分。\n\n输入参数：\n{\n  \"action\": \"create_session\",\n  \"configuration\": {\n    \"title\": \"专项分析\",\n    \"settings\": {\n      \"memory_recent_raw_turns\": 0\n    }\n  }\n}"
+    "content": "创建新会话时，模型、生成参数、工具和记忆设置默认完整继承调用会话。configuration 只写需要改变的部分。\n\n输入参数：\n{\n  \"action\": \"create_session\",\n  \"folder_name\": \"专项分析\",\n  \"configuration\": {\n    \"title\": \"专项分析\",\n    \"settings\": {\n      \"memory_recent_raw_turns\": 0\n    }\n  }\n}"
   },
   {
     "title": "配置已有会话",
@@ -49,14 +49,26 @@
   },
   {
     "title": "角色配置的组合顺序",
-    "content": "create_session / clone_session / configure_session 共用 configuration。省略时继承调用会话（configure 则保留目标配置）；{role_project_id:\"实际角色ID\"} 使用角色整套设置含模型；加 model_source:\"caller\" 继承调用者模型；也可明确 provider_id+model_id。settings 和 reasoning_mode 最后覆盖。角色模板及源会话不变。用 query_models 确认目标模型能力，角色没有模型时需明确指定。",
+    "content": "create_session / clone_session / configure_session 共用 configuration。省略时继承调用会话（configure 则保留目标配置）；{role_project_id:\"实际角色ID\"} 使用角色整套设置含模型；加 model_source:\"caller\" 继承调用者模型；也可明确 provider_id+model_id。settings 和 reasoning_mode 最后覆盖。角色模板及源会话不变。用 query_models 确认目标模型能力，角色没有模型时需明确指定。 创建或复刻必须另传 folder_name。",
     "enabled": true,
     "inject_content": false
   },
   {
     "title": "复刻会话的历史边界",
-    "content": "clone_session 等同于编辑调用会话最后一条用户消息的分支流程，分类为 AI 子会话。复制该消息以前的完整历史，原消息及引用进入草稿。可传 source_message_id 选择更早的用户消息。源会话可以继续运行，当前轮中的未完成工具调用不复制；历史中的附件和覆盖边界内已完成压缩快照继承，正在做的压缩不延迟追写到新会话。可在 configuration 选择角色/模型，也可后续 configure_session。创建不等于发送，使用会话交互工具发送任务。",
+    "content": "clone_session 等同于编辑调用会话最后一条用户消息的分支流程，分类为 AI 子会话。复制该消息以前的完整历史，原消息及引用进入草稿。可传 source_message_id 选择更早的用户消息。源会话可以继续运行，当前轮中的未完成工具调用不复制；历史中的附件和覆盖边界内已完成压缩快照继承，正在做的压缩不延迟追写到新会话。可在 configuration 选择角色/模型，也可后续 configure_session。创建不等于发送，使用会话交互工具发送任务。 创建或复刻必须另传 folder_name。",
     "enabled": true,
     "inject_content": false
+  },
+  {
+    "title": "按分组整理子会话",
+    "content": "创建 {\"action\":\"create_session\",\"folder_name\":\"第三章\"} 或复刻 {\"action\":\"clone_session\",\"folder_name\":\"校对\"}，同一父会话下有同名分组就复用，没有就自动创建。只整理已有会话时，可先建空组 {\"action\":\"create_folder\",\"folder_name\":\"待复核\"}，再使用返回的 folder_id 移动。查询 {\"action\":\"list_folders\"}，再用 list_sessions 的 children 范围查看各子会话的 folder_id 和 folder_name。移动 {\"action\":\"move_sessions\",\"folder_id\":\"目标组ID\",\"session_ids\":[\"子会话A\",\"子会话B\"]}。各目标必须是同一父会话的直属子会话；管理其他会话的分组时指定 owner_session_id。重命名 {\"action\":\"rename_folder\",\"folder_id\":\"分组ID\",\"folder_name\":\"终稿\"}。"
+  },
+  {
+    "title": "删除整个子会话分组",
+    "content": "先执行 {\"action\":\"preview_delete_folder\",\"folder_id\":\"分组ID\"}。删除会移除分组内全部会话及所有后代，包括对话分支和功能分支。核对后执行 {\"action\":\"delete_folder\",\"folder_id\":\"分组ID\",\"confirmed_session_ids\":[\"预览返回的每一个ID\"],\"confirm\":true}；空组传 []。预览与删除必须使用同一 owner_session_id 和 folder_id。"
+  },
+  {
+    "title": "按章节批量创建并查看进度",
+    "content": "批量创建：{\"action\":\"create_sessions\",\"folder_name\":\"第三章\",\"titles\":[\"3.1 译稿\",\"3.2 译稿\"]}。返回的 sessions 数组按输入顺序列出标题和 ID，用这些 ID 派任务。查询：{\"action\":\"list_sessions\",\"folder_name\":\"第三章\"}；可追加 runtime_status 过滤，或用 folder_id 查询。运行中返回 started_at 和 elapsed_seconds，空闲返回 last_reply_completed_at，错误返回 error_at；没有可核实的记录时为 null。"
   }
 ]

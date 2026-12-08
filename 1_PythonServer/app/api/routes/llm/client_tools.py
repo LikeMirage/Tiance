@@ -1,4 +1,10 @@
-from fastapi import APIRouter
+from contextlib import aclosing
+
+from fastapi import APIRouter, Query, WebSocket
+from pydantic import PositiveInt, TypeAdapter, ValidationError
+
+from app.api.event_socket import serve_event_socket
+from app.services.project.conversation_stream_events import client_tool_request_to_payload
 
 from app.schemas.llm.client_tools import (
     ClientToolClaimAck,
@@ -11,6 +17,27 @@ from app.schemas.llm.client_tools import (
 from app.services.tools.client_tool_bridge import get_client_tool_bridge_service
 
 router = APIRouter(prefix="/llm/client-tools", tags=["llm"])
+
+
+@router.websocket("/desktop-events")
+async def desktop_tool_events(websocket: WebSocket, executor_id: str = Query(min_length=1, max_length=128),
+                              capabilities: str = Query(max_length=8192)):
+    try:
+        versions = TypeAdapter(dict[str, PositiveInt]).validate_json(capabilities)
+    except ValidationError:
+        await websocket.close(code=1008)
+        return
+
+    async def events():
+        bridge = get_client_tool_bridge_service()
+        async with aclosing(bridge.desktop_requests(executor_id, versions)) as requests:
+            async for key, request in requests:
+                if request is None:
+                    yield {"kind": "client_tool_request_cancelled", "request_id": key}
+                else:
+                    yield {"kind": "client_tool_request", "client_tool_request": client_tool_request_to_payload(request)}
+
+    await serve_event_socket(websocket, events())
 
 
 @router.post(

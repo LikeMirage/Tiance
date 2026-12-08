@@ -6,6 +6,6 @@ export function getProjectConversationMessage(
 ) {
   return fetchJson<ConversationMessage>(
     `/api/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}`,
-    { signal },
+    { signal, priority: "high" },
   );
 }

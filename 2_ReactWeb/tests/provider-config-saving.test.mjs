@@ -193,6 +193,29 @@ test("entering a first key still automatically enables the provider and saves bo
   await act(async () => { editor.requests[0].finish(); await saving; });
 });
 
+test("a configured generation URL enables model tests even with an empty API key", async t => {
+  const load = moduleLoader({
+    "../../../services/llm/checkProviderModel": { checkProviderModel: async () => ({ ok: true }) },
+    "../../../shared/i18n": { useI18n: () => ({ t: key => key }) },
+    "../../provider-model-management/model/useProviderModelManagement": { useProviderModelManagement: () => ({}) },
+  });
+  const { useProviderCanvasController } = load("src/features/provider-canvas/model/useProviderCanvasController.ts");
+  const apiKeys = [{ id: "empty", value: "", hasStoredApiKey: false }];
+  let controller, renderer;
+  function Harness({ apiBaseUrl }) {
+    controller = useProviderCanvasController({
+      selectedProvider: provider,
+      providerConfigState: { selectedDraft: { apiBaseUrl, apiKeys }, savingProviderId: null, isLoading: false },
+    });
+    return null;
+  }
+  await act(async () => { renderer = create(React.createElement(Harness, { apiBaseUrl: url })); });
+  t.after(async () => { await act(async () => renderer.unmount()); });
+  assert.equal(controller.canTestModels, true);
+  await act(async () => renderer.update(React.createElement(Harness, { apiBaseUrl: "  " })));
+  assert.equal(controller.canTestModels, false);
+});
+
 test("key rules preserve manual enable choices while fresh key input still enables", () => {
   const load = moduleLoader({});
   const { resolveEnabledForApiKeys, resolveEnabledAfterApiKeyEdit } = load(

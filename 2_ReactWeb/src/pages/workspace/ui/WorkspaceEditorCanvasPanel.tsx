@@ -127,6 +127,7 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
     visibleChatSession,
     sessionSelectionError,
   } = useWorkspaceConversationSelection({
+    isActive,
     onConfirmProjectSession,
     onExpandProject,
     onSelectProject,

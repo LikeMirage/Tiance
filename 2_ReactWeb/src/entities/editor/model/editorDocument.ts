@@ -26,7 +26,7 @@ export type DocumentTab = {
   id: EditorTabId;
   title: string;
   displayPath: string;
-  kind: "text" | "image" | "video" | "pdf" | "office" | "database" | "unsupported" | "web";
+  kind: "text" | "image" | "video" | "pdf" | "office" | "database" | "archive" | "unsupported" | "web";
   /** Live page behind the local homepage, available until the tab is closed. */
   webHomeReturnPage?: { url: string; title: string; favicon?: string };
   favicon?: string;

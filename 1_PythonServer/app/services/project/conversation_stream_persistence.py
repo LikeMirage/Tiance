@@ -320,6 +320,7 @@ class ConversationStreamPersistence:
         error_code: str | None = None,
         error_message: str | None = None,
         attempt_count: int = 1,
+        reply_id: str | None = None,
     ) -> bool:
         if not request.project_id or not request.session_id or not request.run_id:
             return False
@@ -332,6 +333,7 @@ class ConversationStreamPersistence:
             error_message=error_message,
             attempt_count=attempt_count,
             settled_at=datetime.now(UTC).isoformat(),
+            unread_reply_id=reply_id if request.usage_feature_key == "main_chat" else None,
         )
 
     def session_snapshot(

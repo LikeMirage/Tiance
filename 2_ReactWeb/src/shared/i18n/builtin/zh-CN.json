@@ -80,6 +80,9 @@
       }
     },
     "sidebar": {
+      "devices": "设备列表",
+      "logout": "退出登录",
+      "logoutFailed": "退出登录失败，请重试。",
       "sessionNavigator": "会话导航",
       "collections": "集与分类",
       "projects": "项目",
@@ -994,6 +997,15 @@
     },
     "accessManagement": {
       "visitors": {
+        "ipLists": "IP安全限制",
+        "filter": "启用 IP 过滤",
+        "black": "黑名单",
+        "white": "白名单",
+        "blackHint": "启用时拒绝名单中的 IP。",
+        "whiteHint": "启用时仅允许名单中的 IP。名单为空时，所有外部 IP 都无法访问。",
+        "addEntry": "加入IP限制清单",
+        "removeEntry": "移除",
+        "emptyList": "名单为空。",
         "label": "访问管理",
         "groups": "连接记录",
         "blacklist": "本机黑名单",
@@ -1011,7 +1023,7 @@
         "noVisits": "暂无连接记录",
         "replaced": "已被新登录替换",
         "noBans": "黑名单为空",
-        "added": "拉黑于 {time}",
+        "added": "添加于 {time}",
         "online": "在线",
         "offline": "已结束",
         "disconnected": "已断开",
@@ -1031,14 +1043,39 @@
       "tabs": {
         "external": "局域网访问",
         "app": "TianceAPP",
+        "password": "远程密码",
         "web": "TianceWeb",
         "wechat": "微信接入",
         "feishu": "飞书接入",
         "telegram": "Telegram 接入"
       },
       "web": {
+        "terms": "免责声明",
+        "agreeEnable": "同意并开启",
+        "registration": "本机注册信息",
+        "registrationUnavailable": "暂时无法读取注册信息。",
+        "registeredFields": {
+          "name": "客户端名称",
+          "registered_ip": "注册 IP",
+          "registered_at": "注册时间",
+          "last_ip": "最近连接 IP",
+          "last_seen": "最近连接时间"
+        },
+        "notice": {
+          "serviceTitle": "服务范围",
+          "service": "TianceWeb 是为个人办公开发的免费中转服务，利用业余时间维护，向少量使用者开放。开启后，你可以通过浏览器访问正在运行的天策。",
+          "dataTitle": "转发与记录",
+          "data": "工作区文件、对话正文和附件仅随请求转发，中转不记录正文，也不保存文件副本。为建立连接、统计用量和阻止滥用，服务会保存设备登记、IP、浏览器类型、访问时间、流量、次数及必要的凭据摘要和访问规则。",
+          "protectionTitle": "保护你的工作区",
+          "protection": "浏览器和桌面均通过加密连接接入中转。你可以设置远程密码、限制 IP 和在线浏览器数量，或重新生成链接使旧链接失效。请保管好链接和二维码，不使用时关闭远程访问。",
+          "limitsTitle": "服务边界",
+          "limits": "共享带宽、流量额度、维护或网络故障可能中断访问。服务不承诺连续可用、固定速度或绝对安全，也不提供工作区备份和数据恢复。重要资料请自行备份。依法应承担的责任不受本说明影响。"
+        },
+        "clientName": "本客户端名称",
+        "accessLink": "访问链接",
+        "linkDisabled": "开启浏览器远程访问后，这里会显示访问链接和二维码。",
         "enable": "通过浏览器远程访问",
-        "description": "开启后即可在其他浏览器访问这台电脑上的天策。官方中转服务会登记电脑名称、连接 IP，并按设备统计流量。请保持天策运行。",
+        "description": "在其他设备的浏览器中打开这台天策。",
         "link": "专属链接",
         "connecting": "正在连接",
         "online": "已连接",
@@ -1050,7 +1087,6 @@
         "shareInfo": "未设访问密码时，任何持有完整链接的人都能进入工作区。设置密码后，还需输入密码。",
         "rotate": "重新生成",
         "browserLimit": "最多同时在线的浏览器",
-        "browserLimitHint": "0 表示不限。新登录超出上限时，最早登录的浏览器会退出。",
         "rotateConfirm": "重新生成将断开现有连接，并使旧链接失效。继续吗？",
         "copied": "已复制",
         "desktopOnly": "可在天策桌面端开启、关闭或更换访问链接。",
@@ -1098,8 +1134,7 @@
       "passwordDisabled": "尚未设置访问密码",
       "setPassword": "设置访问密码",
       "updatePassword": "修改访问密码",
-      "passwordDescription": "访问天策时使用同一密码进行验证。",
-      "passwordRule": "密码至少需要 8 个字符。",
+
       "currentPassword": "当前密码",
       "newPassword": "新密码",
       "confirmPassword": "确认新密码",
@@ -1760,6 +1795,7 @@
       }
     },
     "projectOverview": {
+      "unreadReply": "回复未读",
       "copySessionId": "复制会话ID",
       "copySessionName": "复制会话名称",
       "sessionIdClipboard": "会话ID：{id}",
@@ -1822,7 +1858,12 @@
       },
       "card": {
         "branchGroup": "对话分支",
-        "childSessionGroup": "AI 子会话",
+        "childSessionGroup": "子会话",
+        "newChildFolder": "新建文件夹",
+        "newChildSession": "新建子会话",
+        "childFolderName": "文件夹名称",
+        "deleteChildFolder": "删除「{name}」？",
+        "deleteChildFolderContents": "将同时删除其中的全部 {count} 个会话，包含各级下属会话。此操作无法撤销。",
         "functionalSessionGroup": "功能分支",
         "automaticNamingGroup": "自动命名",
         "memoryCompactionGroup": "记忆压缩",

@@ -20,7 +20,7 @@ import {
 } from "./providerModelI18n";
 
 type AddedModelsViewProps = {
-  hasAnyProviderApiKey: boolean;
+  canTestModels: boolean;
   modelCheckStates: Record<string, ModelCheckState>;
   modelManagementPanel: UseModelManagementPanelResult;
   onTestModel: (modelId: string, label: string) => Promise<void>;
@@ -33,7 +33,7 @@ type AddedModelUsageDetailsState = {
 };
 
 export function AddedModelsView({
-  hasAnyProviderApiKey,
+  canTestModels,
   modelCheckStates,
   modelManagementPanel,
   onTestModel,
@@ -69,7 +69,7 @@ export function AddedModelsView({
             return (
               <AddedModelCard
                 key={model.modelId}
-                hasAnyProviderApiKey={hasAnyProviderApiKey}
+                canTestModels={canTestModels}
                 isDeleting={modelManagementPanel.deletingCustomModelIds.includes(model.modelId)}
                 isEditing={modelManagementPanel.editingCustomModelId === model.modelId}
                 isTesting={testingModelIds.includes(model.modelId)}
@@ -149,7 +149,7 @@ function AddedModelToolbar({
 }
 
 type AddedModelCardProps = {
-  hasAnyProviderApiKey: boolean;
+  canTestModels: boolean;
   isDeleting: boolean;
   isEditing: boolean;
   isTesting: boolean;
@@ -163,7 +163,7 @@ type AddedModelCardProps = {
 };
 
 function AddedModelCard({
-  hasAnyProviderApiKey,
+  canTestModels,
   isDeleting,
   isEditing,
   isTesting,
@@ -201,7 +201,7 @@ function AddedModelCard({
       />
       <div className="provider-canvas__added-model-actions">
         <AddedModelTestControl
-          hasAnyProviderApiKey={hasAnyProviderApiKey}
+          canTestModels={canTestModels}
           isDeleting={isDeleting}
           isTesting={isTesting}
           modelCheckState={modelCheckState}
@@ -278,7 +278,7 @@ function AddedModelUsage({
 }
 
 type AddedModelTestControlProps = {
-  hasAnyProviderApiKey: boolean;
+  canTestModels: boolean;
   isDeleting: boolean;
   isTesting: boolean;
   modelCheckState: ModelCheckState | null;
@@ -288,7 +288,7 @@ type AddedModelTestControlProps = {
 };
 
 function AddedModelTestControl({
-  hasAnyProviderApiKey,
+  canTestModels,
   isDeleting,
   isTesting,
   modelCheckState,
@@ -322,7 +322,7 @@ function AddedModelTestControl({
           model: modelLabel,
         })}
         title={modelCheckState.message}
-        disabled={!hasAnyProviderApiKey || isDeleting}
+        disabled={!canTestModels || isDeleting}
         onClick={() => onTestModel(modelId, modelLabel)}
       >
         {modelCheckState.tone === "success"
@@ -340,7 +340,7 @@ function AddedModelTestControl({
         model: modelLabel,
       })}
       title={t("providerCanvas.modelManagement.test.title")}
-      disabled={!hasAnyProviderApiKey || isDeleting}
+      disabled={!canTestModels || isDeleting}
       onClick={() => onTestModel(modelId, modelLabel)}
     >
       <Pulse aria-hidden="true" size={14} weight="regular" />

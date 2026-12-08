@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.errors import ConflictError
+from app.core.errors import ConflictError, NotFoundError
 from app.domain.project.conversation_branch import (
+    ChildSessionFolder,
     ProjectConversationBranchNode,
     ProjectConversationMessageVariant,
 )
@@ -101,6 +103,72 @@ class ConversationBranchStore:
         graph.setdefault("nodes", []).append(_node_to_payload(node))
         return node
 
+    def create_folder(self, graph: dict, owner: ProjectConversationBranchNode, name: str | None = None) -> ChildSessionFolder:
+        payload = self.folder_owner(graph, owner.session_id)
+        folders = payload.setdefault("child_folders", [])
+        if name is None:
+            sequence = payload.get("child_folder_sequence", 0) + 1
+            names = {folder["name"] for folder in folders}
+            while f"分组{sequence}" in names:
+                sequence += 1
+            payload["child_folder_sequence"] = sequence
+            name = f"分组{sequence}"
+        folder = ChildSessionFolder(uuid4().hex, self.folder_name(folders, name))
+        folders.append(asdict(folder))
+        payload.setdefault("default_child_folder_id", folder.folder_id)
+        return folder
+
+    @staticmethod
+    def folder_owner(graph: dict, session_id: str) -> dict:
+        for node in graph["nodes"]:
+            if node["session_id"] == session_id and not node.get("deleted_at"):
+                return node
+        raise NotFoundError("找不到所属会话。")
+
+    @staticmethod
+    def folder_name(folders: list[dict], name: str, folder_id: str | None = None) -> str:
+        name = name.strip()
+        if not name:
+            raise ConflictError("请输入文件夹名称。")
+        if any(f["folder_id"] != folder_id and f["name"].casefold() == name.casefold() for f in folders):
+            raise ConflictError("此处已有同名文件夹。")
+        return name
+
+    def require_folder(self, graph: dict, owner_id: str, folder_id: str) -> dict:
+        folders = self.folder_owner(graph, owner_id).get("child_folders", [])
+        for folder in folders:
+            if folder["folder_id"] == folder_id:
+                return folder
+        raise NotFoundError("当前会话中找不到目标文件夹。")
+
+    def default_child_folder_id(self, graph: dict, owner: ProjectConversationBranchNode) -> str:
+        default_id = self.folder_owner(graph, owner.session_id).get("default_child_folder_id")
+        if default_id and any(folder.folder_id == default_id for folder in owner.child_folders):
+            return default_id
+        return self.create_folder(graph, owner).folder_id
+
+    def folder_session_ids(self, graph: dict, owner_id: str, folder_id: str) -> tuple[str, ...]:
+        self.require_folder(graph, owner_id, folder_id)
+        children = {}
+        pending = []
+        removed = set()
+        for node in graph["nodes"]:
+            parent_id = node.get("parent_session_id")
+            children.setdefault(parent_id, []).append(node["session_id"])
+            if node.get("deleted_at"):
+                removed.add(node["session_id"])
+                continue
+            if parent_id == owner_id and node.get("relation_kind") == RELATION_KIND_CHILD and node.get("folder_id") == folder_id:
+                pending.append(node["session_id"])
+        selected = set()
+        while pending:
+            session_id = pending.pop()
+            if session_id == owner_id or session_id in selected:
+                raise ConflictError("会话层级异常，无法安全删除分组。")
+            selected.add(session_id)
+            pending.extend(children.get(session_id, ()))
+        return tuple(sorted(selected - removed))
+
     def create_child_node(
         self,
         graph: dict,
@@ -113,8 +181,20 @@ class ConversationBranchStore:
         source_message_id: str | None,
         function_type: str | None = None,
         history_mode: str | None = None,
+        folder_id: str | None = None,
+        folder_name: str | None = None,
     ) -> ProjectConversationBranchNode:
         normalized_relation_kind = _child_relation_kind(relation_kind)
+        if normalized_relation_kind == RELATION_KIND_CHILD:
+            if folder_name is not None and folder_id is None:
+                name = folder_name.strip()
+                folders = self.folder_owner(graph, parent.session_id).get("child_folders", [])
+                match = next((f for f in folders if f["name"].casefold() == name.casefold()), None)
+                folder_id = match["folder_id"] if match else self.create_folder(graph, parent, name).folder_id
+            elif folder_id is None or folder_name is not None:
+                raise ConflictError("新建子会话必须指定一个分组名称或分组 ID。")
+            elif not any(f.folder_id == folder_id for f in parent.child_folders):
+                raise ConflictError("当前会话中找不到目标文件夹。")
         history_mode = history_mode or (
             HISTORY_MODE_FORK
             if normalized_relation_kind == RELATION_KIND_FORK
@@ -150,6 +230,7 @@ class ConversationBranchStore:
             parent_branch_id=parent.branch_id,
             parent_session_id=parent.session_id,
             relation_kind=normalized_relation_kind,
+            folder_id=folder_id,
             function_type=normalized_function_type,
             created_by=_created_by(created_by),
             history_mode=_history_mode(history_mode),
@@ -357,6 +438,18 @@ class ConversationBranchStore:
                 if resolved_parent_session_id is not None
                 else None
             )
+            payload.pop("folder_id", None)
+            if resolved_parent and payload.get("relation_kind") == RELATION_KIND_CHILD:
+                # Keep a promoted child in the removed ancestor's folder when possible.
+                ancestor = payload_by_session_id[original_parent_session_id]
+                while ancestor.get("parent_session_id") != resolved_parent_session_id:
+                    ancestor = payload_by_session_id[ancestor["parent_session_id"]]
+                owner = _node_from_payload(resolved_parent)
+                if owner is None:
+                    raise ConflictError("会话层级异常，无法安全调整分组。")
+                inherited = ancestor.get("folder_id")
+                payload["folder_id"] = (inherited if any(f.folder_id == inherited for f in owner.child_folders)
+                                        else self.default_child_folder_id(graph, owner))
             payload["parent_session_id"] = resolved_parent_session_id
             payload["parent_branch_id"] = (
                 _optional_str(resolved_parent.get("branch_id"))
@@ -459,6 +552,12 @@ def _node_from_payload(payload: dict) -> ProjectConversationBranchNode | None:
         created_by=_created_by(payload.get("created_by")),
         history_mode=_history_mode(payload.get("history_mode")),
         source_message_id=_optional_str(payload.get("source_message_id")),
+        folder_id=_optional_str(payload.get("folder_id")),
+        child_folders=tuple(
+            ChildSessionFolder(item["folder_id"], item["name"])
+            for item in _dict_items(payload.get("child_folders"))
+            if _required_str(item.get("folder_id")) and _required_str(item.get("name"))
+        ),
         sibling_index=_non_negative_int(payload.get("sibling_index")),
         created_at=created_at,
         deleted_at=_optional_str(payload.get("deleted_at")),
@@ -486,6 +585,8 @@ def _variant_from_payload(payload: dict) -> ProjectConversationMessageVariant | 
 
 def _node_to_payload(node: ProjectConversationBranchNode) -> dict:
     return {
+        **({"folder_id": node.folder_id} if node.folder_id else {}),
+        **({"child_folders": [asdict(f) for f in node.child_folders]} if node.child_folders else {}),
         "branch_id": node.branch_id,
         "tree_id": node.tree_id,
         "session_id": node.session_id,

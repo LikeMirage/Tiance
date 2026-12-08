@@ -16,6 +16,8 @@ import type {
 } from "../model/chatMessage";
 import type { ChatMessageItemInteractions } from "./chatMessageItemTypes";
 import { ChatThinkingContent } from "./ChatThinkingContent";
+import { useProcessDetail } from "../model/useProcessDetail";
+import { ProcessDetailStatus } from "./ProcessDetailStatus";
 import { RunFailureNotice, ChatNotificationNotice } from "./ChatRunNotices";
 import {
   formatElapsedSeconds,
@@ -163,7 +165,7 @@ function buildAssistantProcessRenderItems(items: ChatAssistantProcessItem[]) {
     if (item.type === "content" && !item.content.trim()) {
       return;
     }
-    if (item.type === "thinking" && !item.content.trim()) {
+    if (item.type === "thinking" && !item.detailSource && !item.content.trim()) {
       return;
     }
     renderItems.push(item);
@@ -358,6 +360,7 @@ function ThinkingProcessBlock({
   message,
   onToggleExpanded,
 }: ThinkingProcessBlockProps) {
+  const detail = useProcessDetail(item.detailSource, isExpanded);
   const elapsedSeconds = resolveProcessElapsedSeconds(item, clockTick);
 
   return (
@@ -382,8 +385,10 @@ function ThinkingProcessBlock({
           <span className="chat-msg__thinking-timer">{elapsedSeconds}s</span>
         ) : null}
       </div>
-      <ChatThinkingContent content={item.content} foldKey={foldKey} interactions={interactions}
-        isExpanded={isExpanded} isLiveSegment={isLiveSegment} isStreaming={isStreaming} messageId={message.id} />
+      {item.detailSource && isExpanded && !detail.message
+        ? <ProcessDetailStatus error={detail.error} retry={detail.retry} />
+        : <ChatThinkingContent content={detail.message?.thinkingContent ?? item.content} foldKey={foldKey} interactions={interactions}
+            isExpanded={isExpanded} isLiveSegment={isLiveSegment} isStreaming={isStreaming} messageId={message.id} />}
     </section>
   );
 }

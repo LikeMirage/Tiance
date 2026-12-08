@@ -49,7 +49,7 @@ export async function executeConversationSelection(
     });
   }
   if (action !== "preview_delete" && action !== "delete_session") throw new Error("不支持的会话选择操作。");
-  if (args.group !== undefined || args.runtime_status !== undefined || args.relation_depth !== undefined
+  if (args.folder_id !== undefined || args.folder_name !== undefined || args.group !== undefined || args.runtime_status !== undefined || args.relation_depth !== undefined
     || (args.scope !== undefined && args.scope !== "related")) {
     throw new Error("请先用 list_sessions 筛选，再通过 session_id 或 session_ids 明确指定删除目标；删除动作不接受列表筛选条件。");
   }

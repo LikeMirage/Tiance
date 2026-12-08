@@ -265,6 +265,7 @@ def _session_state_from_payload(
         references=_session_references_from_payload(payload.get("references")),
         updated_at=updated_at,
         runtime_updated_at=str(payload.get("runtime_updated_at") or updated_at),
+        unread_reply_id=payload.get("unread_reply_id"),
     )
 
 def _merge_session_state(
@@ -282,6 +283,7 @@ def _merge_session_state(
     return ProjectConversationSessionState(
         session_id=session_id,
         runtime_status=_runtime_status(runtime_status),
+        unread_reply_id=current.unread_reply_id,
         draft=str(draft or ""),
         references=_session_references_from_payload(references),
         updated_at=now,

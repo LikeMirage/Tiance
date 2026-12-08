@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy } from "@phosphor-icons/react";
 import { QRCodeSVG } from "qrcode.react";
 import { fetchJson, HttpRequestError } from "../../../services/http/httpClient";
 import { isTianceWebOrigin } from "../../../services/http/relayReads";
@@ -8,6 +7,7 @@ import { ConfirmModal } from "../../../shared/ui/confirm-modal/ConfirmModal";
 import { EdgeScrollArea } from "../../../shared/ui/edge-scrollbar";
 import { AccessSwitchControl } from "./AccessSwitchControl";
 
+import { RegistrationDetails, ServiceNotice } from "./WebServiceInfo";
 import { WebVisitorsPanel } from "./WebVisitorsPanel";
 
 type WebAccess = {
@@ -16,6 +16,9 @@ type WebAccess = {
   registered: boolean;
   url: string | null;
   max_browsers: number;
+  client_name: string | null;
+  list_mode: "black" | "white";
+  list_enabled: boolean;
 };
 
 export function TianceWebPanel() {
@@ -26,8 +29,12 @@ export function TianceWebPanel() {
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [limitDraft, setLimitDraft] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [confirmEnable, setConfirmEnable] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
   const revision = useRef(0);
+  const nameChanged = nameDraft !== null && nameDraft.trim() !== state?.client_name;
+  const limitChanged = limitDraft !== null && limitDraft !== "" && Number(limitDraft) !== state?.max_browsers;
   useEffect(() => {
     if (saving || isTianceWebOrigin()) return;
     const controller = new AbortController();
@@ -64,6 +71,7 @@ export function TianceWebPanel() {
       setState(await fetchJson<WebAccess>("/gateway/web", {
         method: "PUT", body: JSON.stringify({ enabled, rotate }),
       }));
+      if (!enabled) setNameDraft(null);
     } catch { setActionError("saveFailed"); }
     finally { setSaving(false); }
   }
@@ -72,16 +80,17 @@ export function TianceWebPanel() {
     try { await navigator.clipboard.writeText(state.url); setCopied(true); setActionError(""); }
     catch { setActionError("copyFailed"); }
   }
-  async function saveLimit() {
-    if (saving || limitDraft === null) return;
+  async function saveSetting(path: string, data: Record<string, string | number | boolean>) {
+    if (saving) return;
     ++revision.current;
     setSaving(true);
     setActionError("");
     try {
-      setState(await fetchJson<WebAccess>("/gateway/web/browser-limit", {
-        method: "PUT", body: JSON.stringify({ max_browsers: Number(limitDraft) }),
+      setState(await fetchJson<WebAccess>("/gateway/web/" + path, {
+        method: "PUT", body: JSON.stringify(data),
       }));
-      setLimitDraft(null);
+      if (path === "browser-limit") setLimitDraft(null);
+      if (path === "client-name") setNameDraft(null);
     } catch { setActionError("saveFailed"); }
     finally { setSaving(false); }
   }
@@ -93,57 +102,78 @@ export function TianceWebPanel() {
   }
   return <div className="access-management__web">
     <EdgeScrollArea frameClassName="access-management__web-settings" aria-label={t("accessManagement.tabs.web")}>
-      <div className="access-management__external">
-        <section className="access-management__section">
-          <div className="access-management__control-row access-management__control-row--primary">
-            <div className="access-management__control-copy">
+        <section className="access-management__section web-settings">
+          <div className="web-settings__heading">
+            <div>
               <h3>{t("accessManagement.web.enable")}</h3>
               <p>{t("accessManagement.web.description")}</p>
             </div>
             <AccessSwitchControl label={t("accessManagement.web.enable")} checked={!!state?.enabled}
-              disabled={saving || !state} onChange={() => void configure(!state?.enabled)} />
+              disabled={saving || !state} onChange={() => state?.enabled ? void configure(false) : setConfirmEnable(true)} />
           </div>
           {error && <p className="access-management__error" role="alert">{t(`accessManagement.web.${error}`)}</p>}
-          <form className="access-management__control-row" onSubmit={e => { e.preventDefault(); void saveLimit(); }}>
-            <label htmlFor="tianceweb-browser-limit" className="access-management__control-copy">
-              <strong>{t("accessManagement.web.browserLimit")}</strong>
-              <p>{t("accessManagement.web.browserLimitHint")}</p>
-            </label>
+          <div className="web-settings__fields">
+          {state?.enabled && <form className="web-settings__field" onSubmit={e => {
+            e.preventDefault(); if (nameChanged) void saveSetting("client-name", { name: nameDraft.trim() });
+          }}>
+            <label htmlFor="tianceweb-client-name">{t("accessManagement.web.clientName")}</label>
+            <div className="web-settings__input-line">
+            <input id="tianceweb-client-name" maxLength={128} value={nameDraft ?? state.client_name ?? ""}
+              disabled={saving} onChange={e => setNameDraft(e.target.value)} />
+            {nameChanged ? <button className="web-action web-action--accent" type="submit" disabled={saving}>{t("common.actions.save")}</button>
+              : null}
+            </div>
+          </form>}
+          <form className="web-settings__field" onSubmit={e => {
+            e.preventDefault(); if (limitChanged) void saveSetting("browser-limit", { max_browsers: Number(limitDraft) });
+          }}>
+            <label htmlFor="tianceweb-browser-limit">{t("accessManagement.web.browserLimit")}</label>
+            <div className="web-settings__input-line">
             <input id="tianceweb-browser-limit" type="number" min={0} max={2147483647} step={1} required
-              style={{width:"5em"}} value={limitDraft ?? state?.max_browsers ?? 1} disabled={saving || !state}
+              value={limitDraft ?? state?.max_browsers ?? 1} disabled={saving || !state}
               onChange={e => setLimitDraft(e.target.value)} />
-            <button className="access-management__copy" type="submit" disabled={saving || limitDraft === null}>{t("common.actions.save")}</button>
+            {limitChanged ? <button className="web-action web-action--accent" type="submit" disabled={saving}>{t("common.actions.save")}</button>
+              : null}
+            </div>
           </form>
+          </div>
           {actionError && <p className="access-management__error" role="alert">{t(`accessManagement.web.${actionError}`)}</p>}
         </section>
-        {state?.enabled && <section className="access-management__section">
-          <div className="access-management__section-heading">
-            <h3>{t("accessManagement.web.link")}</h3>
-            <span role="status" className={state.phase === "online" ? "access-management__status access-management__status--active" : "access-management__status"}>
-              {state.phase !== "disabled" && t(`accessManagement.web.${state.phase}`)}
-            </span>
-          </div>
+    </EdgeScrollArea>
+    {state && <WebVisitorsPanel mode={state.list_mode ?? "black"} enabled={!!state.list_enabled} saving={saving}
+      onPolicyChange={data => void saveSetting("ip-list", data)}
+      link={<>{state.enabled ? <section className="web-share">
           <div className="access-management__share">
-            {state.url && <QRCodeSVG value={state.url} size={171} marginSize={4} level="M"
+            {state.url && <QRCodeSVG value={state.url} size={152} marginSize={4} level="M"
               className="access-management__share-code" role="img" title={t("accessManagement.web.linkQr")} />}
             <div className="access-management__share-details">
-              {state.url && <div className="access-management__control-row">
-                <input readOnly aria-label={t("accessManagement.web.link")} value={state.url} onFocus={e => e.target.select()} className="access-management__web-link" />
-                <button type="button" className="access-management__copy" onClick={() => void copy()}><Copy size={15} />
-                  {t(copied ? "accessManagement.web.copied" : "accessManagement.external.copy")}</button>
-              </div>}
-              <div className="access-management__control-row">
-                <p>{t("accessManagement.web.shareInfo")}</p>
-                {state.phase === "access_denied" || state.phase === "connection_failed" ?
-                  <button type="button" className="access-management__copy" disabled={saving} onClick={() => void configure(true)}>{t("common.actions.retry")}</button> :
-                  <button type="button" className="access-management__copy" disabled={saving} onClick={() => setConfirmRotate(true)}>{t("accessManagement.web.rotate")}</button>}
+              <div className="web-share__title">
+                <h3>{t("accessManagement.web.link")}</h3>
+                <span role="status" className={state.phase === "online" ? "access-management__status access-management__status--active" : "access-management__status"}>
+                  {state.phase !== "disabled" && t(`accessManagement.web.${state.phase}`)}
+                </span>
               </div>
+              {state.url && <div className="web-settings__input-line web-share__url">
+                <input readOnly aria-label={t("accessManagement.web.link")} value={state.url} onFocus={e => e.target.select()} className="access-management__web-link" />
+              </div>}
+              <div className="web-share__actions">
+                {state.url && <button type="button" className="web-action web-action--accent" onClick={() => void copy()}>
+                  {t(copied ? "accessManagement.web.copied" : "accessManagement.external.copy")}</button>}
+                {state.phase === "access_denied" || state.phase === "connection_failed" ?
+                  <button type="button" className="web-action" disabled={saving} onClick={() => void configure(true)}>{t("common.actions.retry")}</button> :
+                  <button type="button" className="web-action" disabled={saving} onClick={() => setConfirmRotate(true)}>{t("accessManagement.web.rotate")}</button>}
+              </div>
+              <p>{t("accessManagement.web.shareInfo")}</p>
             </div>
           </div>
-        </section>}
-      </div>
-    </EdgeScrollArea>
-    {state && <WebVisitorsPanel />}
+        </section> : <p>{t("accessManagement.web.linkDisabled")}</p>}
+        {state.registered && <RegistrationDetails clientName={state.client_name} phase={state.phase} />}
+      </>} />}
+    {confirmEnable && <ConfirmModal title={t("accessManagement.web.terms")} message=""
+      confirmLabel={t("accessManagement.web.agreeEnable")} cancelLabel={t("common.actions.cancel")}
+      onCancel={() => setConfirmEnable(false)} onConfirm={() => { setConfirmEnable(false); void configure(true); }}>
+      <ServiceNotice />
+    </ConfirmModal>}
     {confirmRotate && <ConfirmModal danger title={t("accessManagement.web.rotate")} message={t("accessManagement.web.rotateConfirm")}
       confirmLabel={t("accessManagement.web.rotate")} cancelLabel={t("common.actions.cancel")} onCancel={() => setConfirmRotate(false)}
       onConfirm={() => { setConfirmRotate(false); void configure(true, true); }} />}

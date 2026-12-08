@@ -12,6 +12,7 @@ import pytest
 
 from app.infra.database.schema import ensure_database_schema, SCHEMA_VERSION as GLOBAL_SCHEMA_VERSION
 from app.migrations.project_db import v5_to_v6, v6_to_v7
+from app.migrations.project_db.v8_to_v9 import group_legacy_children
 from app.migrations import runner
 from app.repositories.project.conversation_audit_snapshots import restore_audit_snapshot
 from app.repositories.project.conversation_database import (
@@ -20,6 +21,53 @@ from app.repositories.project.conversation_database import (
 from app.repositories.project.conversation_schema import SCHEMA_VERSION
 
 FIXTURES = Path(__file__).parent / "fixtures" / "database"
+
+
+def test_archive_uses_surviving_ancestor_in_old_graph():
+    root = {"session_id": "root", "branch_id": "r"}
+    deleted = {"session_id": "gone", "parent_session_id": "root", "deleted_at": "earlier"}
+    child = {"session_id": "child", "relation_kind": "child", "parent_session_id": "gone",
+             "parent_branch_id": "g", "source_message_id": "old-anchor"}
+    orphan = {"session_id": "top", "relation_kind": "child", "parent_session_id": "unavailable"}
+    graph = {"version": 4, "nodes": [root, deleted, child, orphan]}
+    assert group_legacy_children(graph) == (1, 1)
+    assert child["parent_session_id"] == "root" and child["parent_branch_id"] == "r"
+    assert child["source_message_id"] is None
+    assert child["folder_id"] == root["child_folders"][0]["folder_id"]
+    assert "folder_id" not in orphan
+    assert group_legacy_children(graph) == (0, 0)
+
+
+def test_v8_child_folders_migrate_on_first_read_and_keep_existing_membership(tmp_path):
+    path = ensure_database(tmp_path)
+    graph = {"version": 4, "nodes": [
+        {"session_id": "root", "relation_kind": "root", "child_folders": [{"folder_id": "keep", "name": "校对"}]},
+        {"session_id": "one", "relation_kind": "child", "parent_session_id": "root"},
+        {"session_id": "two", "relation_kind": "child", "parent_session_id": "root", "folder_id": "keep"},
+        {"session_id": "nested", "relation_kind": "child", "parent_session_id": "one"},
+        {"session_id": "branch", "relation_kind": "fork", "parent_session_id": "root"},
+        {"session_id": "gone", "relation_kind": "child", "parent_session_id": "root", "deleted_at": "earlier"},
+    ], "variants": []}
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE conversation_schema SET version=8")
+        db.execute("INSERT INTO conversation_meta VALUES('branch_graph',?)", (dumps(graph),))
+    for _ in range(2):
+        with read_connection_for_path(path) as db:
+            assert db.execute("SELECT version FROM conversation_schema").fetchone()[0] == SCHEMA_VERSION
+            payload = loads(db.execute("SELECT value_json FROM conversation_meta WHERE key='branch_graph'").fetchone()[0])
+            nodes = {node["session_id"]: node for node in payload["nodes"]}
+            for parent, child in (("root", "one"), ("one", "nested")):
+                archive = nodes[parent]["child_folders"].pop()
+                assert archive["name"] == "旧子会话"
+                assert archive["folder_id"] == nodes[child].pop("folder_id")
+                if not nodes[parent]["child_folders"]:
+                    del nodes[parent]["child_folders"]
+            assert payload == graph
+            assert db.execute("SELECT value_json FROM conversation_meta WHERE key='conversation_revision'").fetchone()[0] == "1"
+    backups = list(tmp_path.glob("*.before-v8-to-*.bak"))
+    assert len(backups) == 1
+    with closing(sqlite3.connect(backups[0])) as db:
+        assert loads(db.execute("SELECT value_json FROM conversation_meta WHERE key='branch_graph'").fetchone()[0]) == graph
 
 
 def _project_v5(path: Path) -> tuple[dict, dict]:

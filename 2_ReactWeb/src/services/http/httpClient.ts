@@ -18,7 +18,7 @@ export class HttpRequestError extends Error {
 }
 
 export async function fetchJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (isRelayRead(init)) return withRelayReadSlot(() => readJson<T>(path, init, fetchRelayRead), init.signal);
+  if (isRelayRead(init)) return withRelayReadSlot(() => readJson<T>(path, init, fetchRelayRead), init.signal, init.priority);
   return readJson<T>(path, init, fetch);
 }
 

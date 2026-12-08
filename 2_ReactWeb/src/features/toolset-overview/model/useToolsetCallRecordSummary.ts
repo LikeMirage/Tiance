@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type {
   ToolCallRecordSummaryItem,
@@ -9,7 +9,6 @@ import { getToolsetCallRecordSummary } from "../../../services/tools/toolCallRec
 type ToolsetCallRecordSummaryState = {
   error: string | null;
   itemsByFolderId: Map<string, ToolCallRecordSummaryItem>;
-  reload: () => void;
   summary: ToolCallRecordSummaryResponse | null;
   state: "idle" | "loading" | "ready" | "error";
 };
@@ -25,7 +24,6 @@ export function useToolsetCallRecordSummary(
   const [summary, setSummary] = useState<ToolCallRecordSummaryResponse | null>(null);
   const [state, setState] = useState<ToolsetCallRecordSummaryState["state"]>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => {
     if (!toolsetId) {
@@ -44,11 +42,12 @@ export function useToolsetCallRecordSummary(
 
     getToolsetCallRecordSummary(toolsetId, { signal: controller.signal })
       .then((response) => {
+        if (controller.signal.aborted) return;
         setSummary(response);
         setState("ready");
       })
       .catch((requestError: unknown) => {
-        if (requestError instanceof DOMException && requestError.name === "AbortError") {
+        if (controller.signal.aborted) {
           return;
         }
         setSummary(null);
@@ -59,18 +58,18 @@ export function useToolsetCallRecordSummary(
     return () => {
       controller.abort();
     };
-  }, [isActive, reloadVersion, toolsetId]);
+  }, [isActive, toolsetId]);
 
+  const currentSummary = summary?.category_id === toolsetId ? summary : null;
   const itemsByFolderId = useMemo(
-    () => new Map((summary?.items ?? []).map((item) => [item.project_id, item])),
-    [summary],
+    () => new Map((currentSummary?.items ?? []).map((item) => [item.project_id, item])),
+    [currentSummary],
   );
 
   return {
     error,
     itemsByFolderId,
-    reload: useCallback(() => setReloadVersion((current) => current + 1), []),
-    summary,
+    summary: currentSummary,
     state,
   };
 }

@@ -212,6 +212,7 @@ class ProjectConversationSessionState:
     references: list[dict]
     updated_at: str
     runtime_updated_at: str = ""
+    unread_reply_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

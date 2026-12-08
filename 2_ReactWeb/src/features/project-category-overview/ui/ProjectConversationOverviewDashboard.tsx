@@ -279,6 +279,7 @@ export const ProjectConversationOverviewDashboard = memo(
 
         {isActive && sessionContextMenu && contextMenuSession ? (
           <ProjectOverviewSessionContextMenu
+            relations={overview?.session_relations ?? []}
             busy={sessionActionBusy}
             contextMenu={sessionContextMenu}
             onClose={() => setSessionContextMenu(null)}

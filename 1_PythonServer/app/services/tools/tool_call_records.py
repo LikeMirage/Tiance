@@ -19,6 +19,7 @@ from app.domain.tools import (
     ToolRegistryEntry,
 )
 from app.repositories.tools import ToolCallRecordRepository, get_tool_call_record_repository
+from app.repositories.tools.tool_call_record_repository import ToolCallStatistic
 from app.services.project.project_conversations import (
     ProjectConversationService,
     get_project_conversation_service,
@@ -169,12 +170,13 @@ class ToolCallRecordService:
             entry.project_id: entry
             for entry in self._tool_registry_service.list_entries(enabled_only=False)
         }
-        all_records = self._all_records()
-        records_by_project_id: dict[str, list[ToolCallRecord]] = {}
+        all_records = self._repository.list_statistics(self._project_roots())
+        records_by_project_id: dict[str, list[ToolCallStatistic]] = {project.project_id: [] for project in projects}
         for record in all_records:
-            records_by_project_id.setdefault(record.tool_project_id, []).append(record)
+            if record.tool_project_id in records_by_project_id:
+                records_by_project_id[record.tool_project_id].append(record)
         category_call_count = sum(
-            len(records_by_project_id.get(project.project_id, ())) for project in projects
+            len(records_by_project_id[project.project_id]) for project in projects
         )
         return ToolCallRecordSummary(
             category_id=category_id,
@@ -185,7 +187,7 @@ class ToolCallRecordService:
                     project,
                     _summarize_project_records(
                         project.project_id,
-                        records_by_project_id.get(project.project_id, ()),
+                        records_by_project_id[project.project_id],
                     ),
                     total_call_count=len(all_records),
                     registry_entry=entries_by_project_id.get(project.project_id),
@@ -200,8 +202,7 @@ class ToolCallRecordService:
     def _project_roots(self) -> tuple[str, ...]:
         return tuple(
             project.root_path
-            for category in self._tool_projects.list_toolsets()
-            for project in self._tool_projects.list_tool_folders(category.category_id)
+            for project in self._tool_projects.list_tool_folders()
         )
 
     def _with_current_names(self, record: ToolCallRecord) -> ToolCallRecord:
@@ -266,7 +267,7 @@ class ToolCallRecordService:
 
 def _summarize_project_records(
     project_id: str,
-    records: list[ToolCallRecord] | tuple[ToolCallRecord, ...],
+    records: list[ToolCallStatistic],
 ) -> ToolCallRecordFolderStats:
     elapsed_values = [record.elapsed_ms for record in records if record.elapsed_ms is not None]
     return ToolCallRecordFolderStats(

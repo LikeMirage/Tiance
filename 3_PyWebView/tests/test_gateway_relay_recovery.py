@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,6 +30,8 @@ async def verify():
 
     with tempfile.TemporaryDirectory() as folder:
         settings = main.Settings(folder)
+        with patch("relay.socket.gethostname", side_effect=AssertionError("queried while disabled")):
+            assert main.Relay(settings, 0).status()["client_name"] is None
         settings.update(invite=protect("a" * 64), revision=1)
         relay = main.Relay(settings, 0)
         registrations = []
@@ -37,6 +39,7 @@ async def verify():
 
         def register(request):
             registrations.append(request.url.path)
+            assert json.loads(request.content)["name"] == relay.client_name()
             if good_reply:
                 return httpx.Response(201, json={"device_id": "d" * 32, "device_key": "e" * 64})
             return httpx.Response(200, text="<html>Maintenance</html>")
@@ -92,15 +95,17 @@ async def verify():
             async def accepting(path, headers):
                 assert path == "connect" and int(headers["X-Tiance-Max-Channels"]) >= 24
                 assert headers["X-Tiance-Visitor-Policy"] == "1"
+                assert headers["X-Tiance-Ip-Lists"] == "2"
+                assert headers["X-Tiance-Browser-Policy"] == "1"
                 assert headers["X-Tiance-Frontend-Sync"] == "1"
                 class Control:
                     async def send(self, message):
                         if message.startswith("frontend "):
                             announced.append(message)
                         else:
-                            await snapshots.put(json.loads(message.removeprefix("policy ")))
+                            await snapshots.put(json.loads(message.removeprefix("policy3 ")))
                     async def __aiter__(self):
-                        yield 'policy ["192.0.2.10"]'
+                        yield 'policy3 ["192.0.2.10"]'
                         yield "frontend?"
                         yield "ready " + "a" * 32
                         for i in range(24):
@@ -110,14 +115,21 @@ async def verify():
 
             relay.socket, relay.channel = accepting, hold
             snapshots = asyncio.Queue()
-            relay.set_local_ban("192.0.2.11", True, {})  # while disconnected
+            settings.update(webListEnabled=True)
+            relay.set_list_entry("black", "192.0.2.11", True, {})  # while disconnected
             relay.start()
             try:
                 await asyncio.wait_for(started.wait(), 4)
                 assert announced == ["frontend " + build]
-                assert set(await asyncio.wait_for(snapshots.get(), 2)) == {"192.0.2.10","192.0.2.11"}
-                relay.set_local_ban("192.0.2.10", False, {})
-                assert await asyncio.wait_for(snapshots.get(), 2) == ["192.0.2.11"]
+                initial = await asyncio.wait_for(snapshots.get(), 2)
+                assert initial["name"] == relay.client_name() and initial["mode"] == "black"
+                assert initial["max_browsers"] == 1
+                assert set(initial["ips"]) == {"192.0.2.10","192.0.2.11"}
+                relay.set_list_entry("black", "192.0.2.10", False, {})
+                assert (await asyncio.wait_for(snapshots.get(), 2))["ips"] == ["192.0.2.11"]
+                settings.update(webClientName="书房", webListMode="white", maxWebBrowsers=0)
+                relay.policy_changed.set()
+                assert await asyncio.wait_for(snapshots.get(), 2) == {"name":"书房", "mode":"white", "ips":[], "max_browsers":0}
                 assert set(main.Settings(folder).values["webIpBans"]) == {"192.0.2.11"}
             finally:
                 await relay.close()

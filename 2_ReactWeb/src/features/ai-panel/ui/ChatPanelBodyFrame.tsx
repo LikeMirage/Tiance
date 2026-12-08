@@ -3,6 +3,7 @@ import { useCallback, useEffect, type RefObject, type UIEventHandler } from "rea
 import type { useConversationNavigation } from "../model/useConversationNavigation";
 import { ChatPanelErrorNotice } from "./ChatPanelErrorNotice";
 import { ChatProcessFoldProvider } from "../model/chatProcessFoldState";
+import { useReadConversationReply } from "../model/useReadConversationReply";
 import { useChatContentReadiness } from "../model/useChatContentReadiness";
 import { ContentReadinessContext } from "../../../shared/lib/contentReadiness";
 import { useI18n } from "../../../shared/i18n";
@@ -19,6 +20,7 @@ import type { UserMessageNavigationItem } from "../model/userMessageNavigation";
 import { UserMessageNavigator } from "./UserMessageNavigator";
 
 type ChatPanelBodyFrameProps = {
+  unreadReplyId?: string | null;
   isFollowingBottom: boolean;
   activeView: ChatPanelView;
   activeSessionKey: string | null;
@@ -39,6 +41,7 @@ type ChatPanelBodyFrameProps = {
 };
 
 export function ChatPanelBodyFrame({
+  unreadReplyId,
   isFollowingBottom,
   activeView,
   activeSessionKey,
@@ -67,6 +70,9 @@ export function ChatPanelBodyFrame({
     restoringPosition: viewRestoreRequest?.sessionKey === activeSessionKey && !chat.loadError,
     onReady: onContentReady,
   });
+  const displayedReply = !isPreparing && inChat && unreadReplyId &&
+    chat.messages.some(message => message.id === unreadReplyId && message.role === "assistant");
+  useReadConversationReply(settings.projectId, settings.activeSession?.session_id, displayedReply ? unreadReplyId : null);
   const navigationItems = navigation.items;
   const activeExternalNavigationRequest = externalNavigationRequest?.sessionKey === activeSessionKey
     ? externalNavigationRequest

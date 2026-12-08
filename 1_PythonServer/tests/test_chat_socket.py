@@ -10,6 +10,67 @@ from app.api.routes.llm import chat_socket
 from app.core.errors import NotFoundError
 
 
+def test_desktop_receives_tool_after_phone_closes_without_subscribing_to_parent(monkeypatch):
+    from urllib.parse import urlencode
+    from app.api.routes.llm import client_tools
+    from app.domain.llm.chat import ChatClientCapability, ChatToolCall
+    from app.services.project.conversation_run_manager import ConversationRunManager
+    from app.services.tools.client_tool_bridge import ClientToolBridgeService
+
+    bridge = ClientToolBridgeService()
+    manager = ConversationRunManager(bridge)
+    issue_tool = asyncio.Event()
+    results = []
+
+    class Stream(_DirectStreamService):
+        async def stream_payloads(self, request, **kwargs):
+            await issue_tool.wait()
+            tool = await bridge.create_request(
+                ChatToolCall("call-1", "interact_ai_conversation", '{"action":"send","session_id":"child"}'),
+                project_id=request.project_id, session_id=request.session_id, timeout_seconds=15,
+                capability=ChatClientCapability("conversation.interaction", 1),
+            )
+            yield {"kind": "client_tool_request", "client_tool_request": {"request_id": tool.request_id}}
+            results.append(await bridge.wait_for_result(tool.request_id, timeout_seconds=15))
+            yield {"kind": "done"}
+
+    monkeypatch.setattr(chat_socket, "get_conversation_run_manager", lambda: manager)
+    monkeypatch.setattr(chat_socket, "get_project_conversation_stream_service", Stream)
+    monkeypatch.setattr(client_tools, "get_client_tool_bridge_service", lambda: bridge)
+    app = FastAPI()
+    app.include_router(chat_socket.router)
+    app.include_router(client_tools.router)
+    url = "/llm/client-tools/desktop-events?" + urlencode({
+        "executor_id": "desktop", "capabilities": '{"conversation.interaction":1}',
+    })
+    with TestClient(app) as client:
+        with client.websocket_connect(url) as desktop:
+            with client.websocket_connect("/llm/chat/completions/socket") as phone:
+                command = _start_command("phone", "continue")
+                command["request"].update(project_id="translations", session_id="parent")
+                phone.send_json(command)
+                assert phone.receive_json()["type"] == "opened"
+            client.portal.call(issue_tool.set)
+            event = desktop.receive_json()
+            assert event["kind"] == "client_tool_request"
+            tool = event["client_tool_request"]
+            assert (tool["project_id"], tool["session_id"]) == ("translations", "parent")
+            path = "/llm/client-tools/" + tool["request_id"]
+            assert not client.post(path + "/claim", json={"executor_id": "other-page"}).json()["acquired"]
+            lease = client.post(path + "/claim", json={"executor_id": "desktop", "attempt_id": "first"}).json()
+            assert lease["acquired"] and not lease["resumed"]
+        # Reconnecting does not release ownership or re-execute the call.
+        with client.websocket_connect(url) as reconnected:
+            assert reconnected.receive_json() == event
+            repeat = client.post(path + "/claim", json={"executor_id": "desktop", "attempt_id": "first"}).json()
+            assert repeat["resumed"] and repeat["claim_id"] == lease["claim_id"]
+            result = {"executor_id": "desktop", "claim_id": lease["claim_id"], "ok": True, "content": "sent"}
+            assert client.post(path + "/result", json=result).json()["accepted"]
+            assert not client.post(path + "/result", json=result).json()["accepted"]
+            assert reconnected.receive_json()["request_id"] == tool["request_id"]
+        assert [result.content for result in results] == ["sent"]
+
+
 class _DirectStreamService:
     def validate_conversation_target(self, _request) -> None:
         return None

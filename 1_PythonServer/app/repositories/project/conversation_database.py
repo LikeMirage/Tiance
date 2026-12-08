@@ -304,8 +304,11 @@ def read_conversation_list_snapshot(
             SELECT session.session_id,
                    runtime.runtime_status, runtime.updated_at,
                    {draft_value}, draft.updated_at,
-                   {reference_value}, reference.updated_at
+                   {reference_value}, reference.updated_at,
+                   json_extract(unread.payload_json, '$.message_id')
             FROM conversation_sessions AS session
+            LEFT JOIN conversation_session_documents AS unread
+                ON unread.session_id = session.session_id AND unread.kind = 'unread_reply'
             LEFT JOIN conversation_session_runtime_states AS runtime
                 ON runtime.session_id = session.session_id
             LEFT JOIN conversation_session_drafts AS draft
@@ -393,8 +396,11 @@ def _read_session_states(
         SELECT session.session_id,
                runtime.runtime_status, runtime.updated_at,
                draft.draft, draft.updated_at,
-               reference.payload_json, reference.updated_at
+               reference.payload_json, reference.updated_at,
+               json_extract(unread.payload_json, '$.message_id')
         FROM conversation_sessions AS session
+        LEFT JOIN conversation_session_documents AS unread
+            ON unread.session_id = session.session_id AND unread.kind = 'unread_reply'
         LEFT JOIN conversation_session_runtime_states AS runtime
             ON runtime.session_id = session.session_id
         LEFT JOIN conversation_session_drafts AS draft
@@ -466,6 +472,7 @@ def _session_state_payloads_from_rows(
         result[session_id] = {
             "runtime_status": str(row[1] or "idle"),
             "runtime_updated_at": str(row[2] or ""),
+            "unread_reply_id": row[7],
             "draft": str(row[3] or ""),
             "draft_updated_at": str(row[4] or ""),
             "references": references if isinstance(references, list) else [],
@@ -493,6 +500,18 @@ def write_session_runtime_state(
             """,
             (session_id, runtime_status, updated_at),
         )
+
+
+def read_session_draft(conversations_dir: Path, session_id: str) -> str | None:
+    with read_connection_for_path(database_path_from_conversations(conversations_dir)) as connection:
+        if connection is None:
+            return None
+        row = connection.execute(
+            "SELECT COALESCE(d.draft, '') FROM conversation_sessions s "
+            "LEFT JOIN conversation_session_drafts d ON d.session_id = s.session_id WHERE s.session_id = ?",
+            (session_id,),
+        ).fetchone()
+        return row[0] if row else None
 
 
 def write_session_draft(
@@ -882,6 +901,16 @@ def replace_message_payloads(session_dir: Path, payloads: list[dict[str, Any]]) 
                 for ordinal, payload in enumerate(payloads)
             ],
         )
+        connection.execute(
+            """
+            DELETE FROM conversation_session_documents
+            WHERE session_id = ? AND kind = 'unread_reply' AND NOT EXISTS (
+                SELECT 1 FROM conversation_messages
+                WHERE session_id = ? AND message_id = json_extract(conversation_session_documents.payload_json, '$.message_id')
+            )
+            """,
+            (session_id, session_id),
+        )
 
 
 def append_event(session_dir: Path, kind: str, payload: dict[str, Any], *, prepared_snapshot=None) -> None:
@@ -1225,6 +1254,7 @@ def settle_conversation_run(
     error_message: str | None,
     attempt_count: int,
     settled_at: str,
+    unread_reply_id: str | None = None,
 ) -> bool:
     if status not in {"done", "error", "cancelled"}:
         raise ValueError(f"Unsupported conversation run status: {status}")
@@ -1262,6 +1292,15 @@ def settle_conversation_run(
             ),
         )
         if cursor.rowcount > 0:
+            if status == "done" and unread_reply_id:
+                connection.execute(
+                    """
+                    INSERT INTO conversation_session_documents(session_id, kind, payload_json)
+                    VALUES (?, 'unread_reply', json_object('message_id', ?))
+                    ON CONFLICT(session_id, kind) DO UPDATE SET payload_json = excluded.payload_json
+                    """,
+                    (session_id, unread_reply_id),
+                )
             user_message_id = connection.execute(
                 "SELECT user_message_id FROM conversation_runs WHERE run_id = ? AND session_id = ?",
                 (run_id, session_id),
@@ -1275,6 +1314,21 @@ def settle_conversation_run(
             )
             _touch_message_revision(connection, session_id)
         return cursor.rowcount > 0
+
+
+def acknowledge_reply(session_dir: Path, message_id: str) -> bool:
+    with connection_for_path(database_path_from_session(session_dir)) as connection:
+        deleted = connection.execute(
+            """
+            DELETE FROM conversation_session_documents
+            WHERE session_id = ? AND kind = 'unread_reply'
+              AND json_extract(payload_json, '$.message_id') = ?
+            """,
+            (session_id_from_session_dir(session_dir), message_id),
+        ).rowcount
+        if deleted:
+            _mark_visible_connection(connection)
+        return bool(deleted)
 
 
 def read_conversation_run(

@@ -20,8 +20,17 @@ from app.schemas.tools import (
 )
 from app.services.tools import get_tool_folder_file_service
 from app.services.file_preview.runtime import preview_file, validate_asset_version
+from app.api.routes.archive_preview import add_archive_preview
 
 router = APIRouter(prefix="/tools/categories", tags=["tools"])
+
+
+def _archive_file(category_id: str, project_id: str, path: str):
+    from pathlib import Path
+    return Path(get_tool_folder_file_service().get_file_path(category_id, project_id, target_path=path))
+
+
+add_archive_preview(router, "/{category_id}/projects/{project_id}/files/preview", _archive_file)
 
 
 @router.get("/{category_id}/projects/{project_id}/files/preview", summary="Inspect tool file preview resources")

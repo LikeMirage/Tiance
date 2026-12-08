@@ -104,6 +104,19 @@ class ProjectStorage:
         except ValueError:
             return False
 
+    def managed_project_paths(self, paths: tuple[str, ...]) -> set[str]:
+        """Classify a single catalog snapshot using the current filesystem roots."""
+        roots = tuple(root.resolve() for root in self._managed_roots())
+        managed = set()
+        for path in paths:
+            try:
+                target = Path(path).resolve()
+            except ValueError:
+                continue
+            if any(target.is_relative_to(root) for root in roots):
+                managed.add(path)
+        return managed
+
     def is_managed_project_root_for_kind(
         self,
         project_root: str,

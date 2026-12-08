@@ -925,7 +925,12 @@
       },
       "card": {
         "branchGroup": "Ветви диалога",
-        "childSessionGroup": "Дочерние диалоги ИИ",
+        "childSessionGroup": "Дочерние диалоги",
+        "newChildFolder": "Создать папку",
+        "newChildSession": "Создать дочерний диалог",
+        "childFolderName": "Название папки",
+        "deleteChildFolder": "Удалить «{name}»?",
+        "deleteChildFolderContents": "Будут удалены все диалоги, включая вложенные ({count}). Это действие необратимо.",
         "functionalSessionGroup": "Функциональные ветви",
         "automaticNamingGroup": "Автоматическое именование",
         "memoryCompactionGroup": "Сжатие памяти",

@@ -37,13 +37,7 @@ export const ToolsetOverview = memo(function ToolsetOverview({
 }: ToolsetOverviewProps) {
   const [revealingFolderId, setRevealingFolderId] = useState<string | null>(null);
   const callSummary = useToolsetCallRecordSummary(toolset?.category_id ?? null, { isActive });
-  const runtimeSettings = useToolRuntimeSettings({
-    itemsByFolderId: callSummary.itemsByFolderId,
-    onReload: callSummary.reload,
-    readonly,
-    summaryVersion: callSummary.summary,
-    toolsetId: toolset?.category_id ?? null,
-  });
+  const runtimeSettings = useToolRuntimeSettings();
 
   if (!toolset) {
     return <div className="toolset-overview__status">请选择一个工具集。</div>;
@@ -64,13 +58,8 @@ export const ToolsetOverview = memo(function ToolsetOverview({
     );
   }
 
-  const rootClassName = [
-    "toolset-overview",
-    callSummary.state === "loading" ? "toolset-overview--summary-loading" : "",
-  ].filter(Boolean).join(" ");
-
   return (
-    <section className={rootClassName} aria-label={`${toolset.name} 工具集总览`}>
+    <section className="toolset-overview" aria-label={`${toolset.name} 工具集总览`}>
       {error && state === "ready" ? (
         <div className="toolset-overview__inline-error" role="status">
           {error}
@@ -95,13 +84,14 @@ export const ToolsetOverview = memo(function ToolsetOverview({
         <div className="toolset-overview__grid">
           {folders.map((folder) => {
             const stats = callSummary.itemsByFolderId.get(folder.project_id) ?? null;
-            const displayStats = runtimeSettings.resolveStats(folder.project_id, stats);
-            const effectiveEnabled = displayStats?.enabled ?? null;
-            const effectiveDynamic = displayStats?.dynamic ?? null;
-            const effectiveParallel = displayStats?.parallel ?? null;
-            const canUpdateRuntime = !readonly && stats != null;
-            const isUpdatingRuntime = runtimeSettings.updatingFolderId === folder.project_id;
-            const injectionMetric = getInjectionMetric(displayStats);
+            // An older desktop backend sends switches only in the statistics response.
+            const saved = folder.runtime_settings === undefined
+              && stats?.enabled != null && stats.dynamic != null && stats.parallel != null
+              ? { enabled: stats.enabled, dynamic: stats.dynamic, parallel: stats.parallel }
+              : folder.runtime_settings;
+            const settings = runtimeSettings.pending.get(folder.project_id) ?? saved;
+            const isUpdatingRuntime = runtimeSettings.pending.has(folder.project_id);
+            const injectionMetric = getInjectionMetric(stats, settings?.dynamic);
             return (
               <article
                 className={
@@ -151,7 +141,7 @@ export const ToolsetOverview = memo(function ToolsetOverview({
 
                 <div className="toolset-overview__activity" aria-label={`${folder.name} 调用统计`}>
                   <span className="toolset-overview__call-count">
-                    <strong>{formatInteger(stats?.call_count ?? 0)}</strong>
+                    <strong>{stats ? formatInteger(stats.call_count) : "—"}</strong>
                     <small>次调用</small>
                   </span>
                   <span className="toolset-overview__highlights">
@@ -165,33 +155,33 @@ export const ToolsetOverview = memo(function ToolsetOverview({
                     注入 <strong>{injectionMetric.value}</strong>
                     {injectionMetric.detail ? <small>{injectionMetric.detail}</small> : null}
                   </span>
-                  <span>全局 <strong>{formatPercent(stats?.global_call_share ?? 0)}</strong></span>
+                  <span>全局 <strong>{stats ? formatPercent(stats.global_call_share) : "—"}</strong></span>
                 </div>
 
                 <footer className="toolset-overview__card-footer">
                   <span className="toolset-overview__runtime-switches">
                     <RuntimeSwitch
-                      checked={effectiveEnabled === true}
-                      disabled={!canUpdateRuntime || effectiveEnabled == null || isUpdatingRuntime}
+                      checked={settings?.enabled === true}
+                      disabled={readonly || !settings || isUpdatingRuntime}
                       label="启用"
                       onChange={() => {
-                        if (displayStats) void runtimeSettings.updateSetting(folder, displayStats, "enabled");
+                        if (settings) void runtimeSettings.updateSetting(folder, settings, "enabled");
                       }}
                     />
                     <RuntimeSwitch
-                      checked={effectiveDynamic === true}
-                      disabled={!canUpdateRuntime || effectiveDynamic == null || isUpdatingRuntime}
+                      checked={settings?.dynamic === true}
+                      disabled={readonly || !settings || isUpdatingRuntime}
                       label="动态"
                       onChange={() => {
-                        if (displayStats) void runtimeSettings.updateSetting(folder, displayStats, "dynamic");
+                        if (settings) void runtimeSettings.updateSetting(folder, settings, "dynamic");
                       }}
                     />
                     <RuntimeSwitch
-                      checked={effectiveParallel === true}
-                      disabled={!canUpdateRuntime || effectiveParallel == null || isUpdatingRuntime}
+                      checked={settings?.parallel === true}
+                      disabled={readonly || !settings || isUpdatingRuntime}
                       label="并发"
                       onChange={() => {
-                        if (displayStats) void runtimeSettings.updateSetting(folder, displayStats, "parallel");
+                        if (settings) void runtimeSettings.updateSetting(folder, settings, "parallel");
                       }}
                     />
                   </span>
@@ -273,9 +263,9 @@ function formatSuccessRate(stats: ToolCallRecordSummaryItem | null) {
   return formatPercent((stats?.success_count ?? 0) / count);
 }
 
-function getInjectionMetric(stats: ToolCallRecordSummaryItem | null) {
+function getInjectionMetric(stats: ToolCallRecordSummaryItem | null, dynamic: boolean | undefined) {
   if (!stats) return { detail: undefined, value: "-" };
-  return stats.dynamic === true
+  return (dynamic ?? stats.dynamic) === true
     ? { detail: "动态", value: formatInteger(stats.dynamic_injection_char_count) }
     : { detail: "全量", value: formatInteger(stats.full_injection_char_count) };
 }

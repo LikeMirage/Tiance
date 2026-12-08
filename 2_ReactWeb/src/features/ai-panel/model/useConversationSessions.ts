@@ -14,6 +14,8 @@ import type {
   ConversationSessionState,
 } from "../../../entities/llm-chat/model/conversation";
 import { dispatchProjectConversationUpdated, listenProjectConversationUpdated } from "../../../entities/llm-chat/model/projectConversationEvents";
+import { editConversationDraft, observeConversationDraft } from "../../../services/project/sharedConversationDraft";
+import { shareWorkspaceSelection } from "../../../services/workspace/sharedWorkspaceSelection";
 import { getProjectConversationDetail } from "../../../services/project/getProjectConversationDetail";
 import { loadSelectedConversationList } from "../../../services/project/getProjectConversationSummaries";
 import { isNotFoundRequestError } from "./chatPanelRequestErrors";
@@ -106,9 +108,9 @@ export function useConversationSessions({
   const {
     clearProjectDrafts,
     mergeProtectedDrafts,
+    noteDraft,
     persistSessionState,
     releaseDraftRequest,
-    rememberPendingDraft,
     saveConversationState,
     snapshotDraftRequest,
   } = useConversationStatePersistence({
@@ -274,17 +276,48 @@ export function useConversationSessions({
     }
   }, [activeProjectIdRef]);
 
+  const receiveDraft = useCallback((pid: string, sid: string, text: string) => {
+    noteDraft(pid, sid, text);
+    updateSessionStateLocally(pid, sid, { draft: text });
+    if (activeProjectIdRef.current === pid && activeSessionIdRef.current === sid) {
+      latestDraftRef.current = { projectId: pid, activeSessionId: sid, draft: text };
+      setDraft(text);
+    }
+  }, [activeProjectIdRef, activeSessionIdRef, noteDraft, updateSessionStateLocally]);
+
+  useLayoutEffect(() => {
+    if (!isActive || !projectId || !presentedActiveSessionId) return;
+    const sid = presentedActiveSessionId;
+    return observeConversationDraft(projectId, sid, latestDraftRef.current.draft, text => {
+      receiveDraft(projectId, sid, text);
+    });
+  }, [isActive, projectId, presentedActiveSessionId, receiveDraft]);
+
+  const editDraft = useCallback((next: string) => {
+    const current = latestDraftRef.current;
+    if (!projectId || !presentedActiveSessionId) { setDraft(next); return; }
+    editConversationDraft(projectId, presentedActiveSessionId, current.draft, next);
+  }, [projectId, presentedActiveSessionId]);
+
   const saveSessionState = useCallback((
     pid: string,
     sessionId: string,
     patch: SessionStatePatch,
+    originalDraft?: string,
   ) => {
-    updateSessionStateLocally(pid, sessionId, patch);
-    if (patch.draft !== undefined) {
-      publishSettledDraft(pid, sessionId, patch.draft);
+    const { draft: next, ...rest } = patch;
+    if (next !== undefined) {
+      const snapshot = projectSessionSnapshotsRef.current.get(pid);
+      const base = originalDraft ?? snapshot?.sessionStates[sessionId]?.draft ?? "";
+      const value = editConversationDraft(pid, sessionId, base, next, true);
+      receiveDraft(pid, sessionId, value);
+      publishSettledDraft(pid, sessionId, value);
     }
-    persistSessionState(pid, sessionId, patch);
-  }, [persistSessionState, publishSettledDraft, updateSessionStateLocally]);
+    if (Object.keys(rest).length) {
+      updateSessionStateLocally(pid, sessionId, rest);
+      persistSessionState(pid, sessionId, rest);
+    }
+  }, [persistSessionState, publishSettledDraft, receiveDraft, updateSessionStateLocally]);
 
   const setSessionRuntimeStatus = useCallback((
     pid: string,
@@ -310,9 +343,10 @@ export function useConversationSessions({
       && activeSessionIdRef.current === sessionId
       && current.projectId === pid && current.activeSessionId === sessionId;
     const state = snapshot?.sessionStates[sessionId];
+    const previousDraft = isCurrent ? current.draft
+      : snapshot?.activeSessionId === sessionId ? snapshot.draft : state?.draft ?? "";
     const recovered = recoverConversationDraft({
-      draft: isCurrent ? current.draft
-        : snapshot?.activeSessionId === sessionId ? snapshot.draft : state?.draft ?? "",
+      draft: previousDraft,
       references: currentReferences ?? state?.references ?? [],
     }, { draft: rejectedDraft, references: rejectedReferences });
     if (isCurrent) {
@@ -321,7 +355,7 @@ export function useConversationSessions({
     }
     // Use the regular per-project save queue and stale-response protection, even
     // if the user navigated away while the submission was being rejected.
-    saveSessionState(pid, sessionId, recovered);
+    saveSessionState(pid, sessionId, recovered, previousDraft);
     return recovered.references;
   }, [activeProjectIdRef, activeSessionIdRef, saveSessionState]);
 
@@ -355,10 +389,6 @@ export function useConversationSessions({
       const detail = await getProjectConversationDetail(projectId, sessionId, controller.signal);
       if (controller.signal.aborted || activeProjectIdRef.current !== projectId) return false;
       if (!detail.session.settings) throw new Error("会话设置读取不完整，请重试。");
-      const current = latestDraftRef.current;
-      if (current.projectId && current.activeSessionId) {
-        saveSessionState(current.projectId, current.activeSessionId, { draft: current.draft });
-      }
       const state = mergeProtectedDrafts(projectId, { [sessionId]: detail.state }, requestSnapshot)[sessionId];
       setSessions((previous) => previous.map((session) => session.session_id === sessionId ? detail.session : session));
       setSessionStates((previous) => ({ ...previous, [sessionId]: state }));
@@ -382,7 +412,7 @@ export function useConversationSessions({
         setIsLoadingSelection(false);
       }
     }
-  }, [projectId, saveConversationState, saveSessionState, showChatView, snapshotDraftRequest, mergeProtectedDrafts, releaseDraftRequest]);
+  }, [projectId, saveConversationState, showChatView, snapshotDraftRequest, mergeProtectedDrafts, releaseDraftRequest]);
 
   const applyProjectSnapshot = useCallback((
     pid: string,
@@ -683,50 +713,9 @@ export function useConversationSessions({
 
   useEffect(() => {
     if (!isCurrentProjectLoaded || !projectId || !activeSessionId) return;
-    rememberPendingDraft(projectId, activeSessionId, draft);
-    setSessionStates((prev) => ({
-      ...prev,
-      [activeSessionId]: {
-        runtime_status: prev[activeSessionId]?.runtime_status ?? "idle",
-        draft,
-        references: prev[activeSessionId]?.references ?? emptyConversationDraftReferences(),
-        updated_at: new Date().toISOString(),
-        runtime_updated_at:
-          prev[activeSessionId]?.runtime_updated_at ?? new Date().toISOString(),
-      },
-    }));
-    const timer = window.setTimeout(() => {
-      const current = latestDraftRef.current;
-      if (
-        current.projectId !== projectId ||
-        current.activeSessionId !== activeSessionId ||
-        current.draft !== draft
-      ) {
-        return;
-      }
-      persistSessionState(projectId, activeSessionId, { draft });
-      publishSettledDraft(projectId, activeSessionId, draft);
-    }, 500);
+    const timer = window.setTimeout(() => publishSettledDraft(projectId, activeSessionId, draft), 500);
     return () => window.clearTimeout(timer);
-  }, [
-    activeSessionId,
-    draft,
-    isCurrentProjectLoaded,
-    persistSessionState,
-    projectId,
-    publishSettledDraft,
-    rememberPendingDraft,
-  ]);
-
-  useEffect(() => {
-    if (!isCurrentProjectLoaded || !projectId || !activeSessionId) return;
-    return () => {
-      const current = latestDraftRef.current;
-      if (current.projectId === projectId && current.activeSessionId === activeSessionId) {
-        persistSessionState(projectId, activeSessionId, { draft: current.draft });
-      }
-    };
-  }, [activeSessionId, isCurrentProjectLoaded, persistSessionState, projectId]);
+  }, [activeSessionId, draft, isCurrentProjectLoaded, projectId, publishSettledDraft]);
 
   useEffect(() => {
     // The selected conversation socket also invalidates the project session list.
@@ -749,6 +738,7 @@ export function useConversationSessions({
       ...previous,
       [response.session.session_id]: response.state,
     }));
+    shareWorkspaceSelection(projectId, response.session.session_id);
     setActiveSessionId(response.session.session_id);
     activeSessionIdRef.current = response.session.session_id;
     setDraft(response.state.draft);
@@ -768,6 +758,7 @@ export function useConversationSessions({
     activeSessionIdRef,
     branchNodes: presentedBranchNodes,
     draft: presentedDraft,
+    editDraft,
     isLoadingSessions: isLoadingSessions || isLoadingSelection,
     isSessionStreaming,
     hasProjectRevision,
@@ -804,6 +795,7 @@ function mergeSessionStatePatch(
   const now = new Date().toISOString();
   return {
     runtime_status: patch.runtime_status ?? previous?.runtime_status ?? "idle",
+    unread_reply_id: previous?.unread_reply_id,
     draft: patch.draft ?? previous?.draft ?? "",
     references: patch.references ?? previous?.references ?? emptyConversationDraftReferences(),
     updated_at: now,

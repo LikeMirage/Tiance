@@ -1,5 +1,6 @@
 from fastapi import APIRouter, status
 
+from app.domain.tools import ToolFolder
 from app.schemas.tools import (
     ToolFolderCreateRequest,
     ToolFolderRuntimeSettingsRequest,
@@ -13,7 +14,7 @@ from app.schemas.tools import (
     ToolsetRenameRequest,
     ToolsetResponse,
 )
-from app.services.tools import get_toolset_service
+from app.services.tools import get_tool_registry_service, get_toolset_service
 
 router = APIRouter(prefix="/tools/categories", tags=["tools"])
 
@@ -44,10 +45,15 @@ def delete_tool_category(category_id: str) -> None:
     get_toolset_service().delete_toolset(category_id)
 
 
+def _folder_response(folder: ToolFolder) -> ToolFolderResponse:
+    entry = get_tool_registry_service().get_project_entry(folder.project_id)
+    return ToolFolderResponse.from_domain(folder, entry)
+
+
 @router.get("/{category_id}/projects", response_model=ToolFolderListResponse)
 def list_tool_projects(category_id: str) -> ToolFolderListResponse:
     items = [
-        ToolFolderResponse.from_domain(project)
+        _folder_response(project)
         for project in get_toolset_service().list_tool_folders(category_id)
     ]
     return ToolFolderListResponse(count=len(items), items=items)
@@ -62,7 +68,7 @@ def create_tool_project(
     category_id: str,
     payload: ToolFolderCreateRequest,
 ) -> ToolFolderResponse:
-    return ToolFolderResponse.from_domain(
+    return _folder_response(
         get_toolset_service().create_tool_folder(category_id, name=payload.name)
     )
 
@@ -73,7 +79,7 @@ def rename_tool_project(
     project_id: str,
     payload: ToolFolderRenameRequest,
 ) -> ToolFolderResponse:
-    return ToolFolderResponse.from_domain(
+    return _folder_response(
         get_toolset_service().rename_tool_folder(category_id, project_id, name=payload.name)
     )
 
@@ -95,7 +101,7 @@ def move_tool_project(
     project_id: str,
     payload: ToolFolderMoveRequest,
 ) -> ToolFolderResponse:
-    return ToolFolderResponse.from_domain(
+    return _folder_response(
         get_toolset_service().move_tool_folder(
             category_id,
             project_id,

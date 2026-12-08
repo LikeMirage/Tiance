@@ -13,9 +13,11 @@ export function getProjectConversationMessages(
     limit?: number | null;
     turnLimit?: number | null;
     signal?: AbortSignal;
+    deferProcess?: boolean;
   } = {},
 ) {
   const params = new URLSearchParams();
+  if (options.deferProcess) params.set("process_details", "on_expand");
   if (options.limit !== null && options.limit !== undefined) {
     params.set("limit", String(options.limit));
   }
@@ -29,6 +31,6 @@ export function getProjectConversationMessages(
   const query = params.toString();
   return fetchJson<ConversationMessageListResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(sessionId)}/messages${query ? `?${query}` : ""}`,
-    { signal: options.signal },
+    { signal: options.signal, priority: "high" },
   );
 }

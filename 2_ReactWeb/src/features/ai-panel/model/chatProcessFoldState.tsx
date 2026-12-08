@@ -135,6 +135,6 @@ export function buildChatProcessFoldIdentities(messages: ChatMessage[]) {
 
 export function countMessageThinkingSegments(message: ChatMessage) {
   return message.processItems
-    ? message.processItems.filter((item) => item.type === "thinking" && item.content.trim()).length
+    ? message.processItems.filter((item) => item.type === "thinking" && (item.detailSource || item.content.trim())).length
     : message.thinkingContent.trim() ? 1 : 0;
 }

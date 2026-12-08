@@ -19,6 +19,28 @@ class _RegistrySpy:
         self.rebuild_count += 1
 
 
+def test_folder_list_includes_disabled_tools_and_distinguishes_unconfigured_folders(tmp_path, monkeypatch):
+    from app.api.routes.tools import toolsets as routes
+    from app.services.tools.tool_registry import ToolRegistryService
+
+    projects = ToolProjectFixture(tmp_path)
+    category = projects.create_toolset(name="测试")
+    configured = projects.create_tool_folder(category.category_id, name="已配置")
+    blank = projects.create_tool_folder(category.category_id, name="空目录")
+    (Path(blank.root_path) / TOOL_FOLDER_MANIFEST_FILE).unlink()
+    registry = ToolRegistryService(projects)
+    service = ToolsetService(projects, registry)
+    service.set_tool_folder_runtime_settings(
+        category.category_id, configured.project_id, enabled=False, dynamic=True, parallel=False,
+    )
+    monkeypatch.setattr(routes, "get_toolset_service", lambda: service)
+    monkeypatch.setattr(routes, "get_tool_registry_service", lambda: registry)
+
+    items = {item.project_id: item.runtime_settings for item in routes.list_tool_projects(category.category_id).items}
+    assert items[configured.project_id].model_dump() == {"enabled": False, "dynamic": True, "parallel": False}
+    assert items[blank.project_id] is None
+
+
 def test_runtime_settings_patch_updates_all_card_switches(tmp_path: Path) -> None:
     projects = ToolProjectFixture(tmp_path)
     toolset = projects.create_toolset(name="基础工具")

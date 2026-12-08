@@ -1,0 +1,112 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的简短说明，如「打包交付文件」或「检查备份包」。",
+      "permission_type": "none"
+    },
+    "action": {
+      "type": "string",
+      "description": "list 浏览目录或搜索，test 校验，extract 解压，create 压缩。",
+      "permission_type": "none",
+      "enum": [
+        "list",
+        "test",
+        "extract",
+        "create"
+      ]
+    },
+    "archive": {
+      "type": "string",
+      "description": "已有压缩包的工作区相对路径。",
+      "permission_type": "filesystem_read"
+    },
+    "sources": {
+      "type": "array",
+      "description": "需要打包的文件或目录，相对于工作区。",
+      "permission_type": "filesystem_read",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "destination": {
+      "type": "string",
+      "description": "压缩时填写新的 .zip 或 .7z 文件路径；解压时填写新文件夹路径。均相对于工作区，上级目录须存在。",
+      "permission_type": "filesystem_write"
+    },
+    "members": {
+      "type": "array",
+      "description": "要解压的包内条目，使用 list 返回的完整路径。省略时全部解压。",
+      "permission_type": "none",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "folder": {
+      "type": "string",
+      "description": "从这个包内目录开始列出，默认根目录。",
+      "permission_type": "none"
+    },
+    "search": {
+      "type": "string",
+      "description": "在当前包内目录及其子目录按名称搜索。",
+      "permission_type": "none"
+    },
+    "offset": {
+      "type": "integer",
+      "description": "跳过的条目数量，默认 0。",
+      "permission_type": "none",
+      "minimum": 0
+    },
+    "limit": {
+      "type": "integer",
+      "description": "当前页的条目上限，默认 100。",
+      "permission_type": "none",
+      "minimum": 1,
+      "maximum": 500
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "create"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "sources",
+          "destination"
+        ]
+      },
+      "else": {
+        "required": [
+          "archive"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "extract"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "destination"
+        ]
+      }
+    }
+  ]
+}

@@ -7,8 +7,6 @@ import { useBrowserShellGuards } from "./model/useBrowserShellGuards";
 import { WorkspaceErrorBoundary } from "./ui/WorkspaceErrorBoundary";
 import { DesktopShellProvider } from "../features/desktop-shell/model/useDesktopShell";
 import { BrowserFileExplorer } from "../features/server-directory-picker/ui/BrowserFileExplorer";
-import { StartupSoftwareUpdatePrompt } from "../features/software-update/ui/StartupSoftwareUpdatePrompt";
-import { StartupAnnouncementPrompt } from "../features/announcements/ui/StartupAnnouncementPrompt";
 import { revealDesktopShellWindow } from "../features/desktop-shell/model/desktopShellStore";
 import { WorkspaceEntry, useCompactWorkspace } from "../pages/workspace/ui/WorkspaceEntry";
 import {
@@ -135,8 +133,6 @@ export function App({
               />
               <FrontendBootHandoff ready={!themeControl.isBootstrapping} />
             </Suspense>
-            <StartupAnnouncementPrompt />
-            <StartupSoftwareUpdatePrompt />
             <BrowserFileExplorer />
           </AppFrame>
         </DesktopShellProvider>

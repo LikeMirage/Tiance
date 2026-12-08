@@ -37,10 +37,13 @@ export function reuseChatMessageRevisions(current: ChatMessage[], persisted: Cha
   return persisted.map((message) => {
     const previous = byId.get(message.id);
     if (!previous || previous.notificationPending || previous.modelResponseInFlight) return message;
-    return previous.updatedAt === message.updatedAt && previous.status === message.status
-      && previous.role === message.role && previous.content === message.content
+    const sameRevision = previous.updatedAt === message.updatedAt && previous.status === message.status
+      && previous.role === message.role && JSON.stringify(previous.runOutcome) === JSON.stringify(message.runOutcome);
+    if (!sameRevision) return message;
+    if (previous.processDetailSource && !message.processDetailSource) return message;
+    if (!previous.processDetailSource && message.processDetailSource) return previous;
+    return previous.content === message.content
       && previous.thinkingContent === message.thinkingContent
-      && JSON.stringify(previous.runOutcome) === JSON.stringify(message.runOutcome)
       ? previous : message;
   });
 }

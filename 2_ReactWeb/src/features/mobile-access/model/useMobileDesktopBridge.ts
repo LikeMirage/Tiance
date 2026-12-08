@@ -6,6 +6,7 @@ import { buildConversationRunRequest } from "../../conversation-runtime/model/co
 import { processChatStreamEventSideEffects } from "../../conversation-runtime/model/chatStreamEventSideEffects";
 import { getProjectConversationDetail } from "../../../services/project/getProjectConversationDetail";
 import { fetchJson } from "../../../services/http/httpClient";
+import { isTianceWebOrigin } from "../../../services/http/relayReads";
 import { registerRendererDiagnosticSource } from "@/shared/diagnostics/rendererDiagnostics";
 
 type Preparation = {
@@ -22,7 +23,7 @@ export function useMobileDesktopBridge(
 ) {
   const [owner] = useState(createUuid);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isTianceWebOrigin()) return;
     const abort = new AbortController();
     let cursor = 0;
     const pending = new Set<string>();

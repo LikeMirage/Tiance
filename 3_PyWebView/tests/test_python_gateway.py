@@ -122,18 +122,28 @@ def test_gateway_lifecycle_and_browser_access(tmp_path, backend):
     old.parent.mkdir()
     old.write_text('{"settings":{"httpsEnabled":true,"protectedWebInvite":"old"}}')
     with gateway(ROOT, tmp_path, backend) as (call, desktop, backend_key):
-        assert call("GET", "/gateway/web", cookie=desktop)[2] == dict(enabled=False, registered=False, phase="disabled", url=None, max_browsers=1)
+        assert call("GET", "/gateway/web", cookie=desktop)[2] == dict(enabled=False, registered=False,
+            phase="disabled", url=None, max_browsers=1, client_name=None, list_mode="black", list_enabled=False)
+        assert call("PUT", "/gateway/web/client-name", {"name":"别名"}, desktop)[0] == 409
+        assert call("PUT", "/gateway/web/ip-list", {"mode":"white"})[0] == 403
         assert call("PUT", "/gateway/web/browser-limit", {"max_browsers":2})[0] == 403
         assert call("PUT", "/gateway/web/browser-limit", {"max_browsers":2}, desktop)[2]["max_browsers"] == 2
         assert call("PUT", "/gateway/web/browser-limit", {"max_browsers":True}, desktop)[0] == 400
         assert call("GET", "/gateway/web", cookie=desktop)[2]["max_browsers"] == 2
         assert call("GET", "/gateway/web")[0] == 403
+        assert call("GET", "/api/llm/client-tools/desktop-events")[0] == 403
+        assert call("GET", "/api/llm/client-tools/desktop-events", cookie=desktop)[0] == 200
         assert call("GET", "/gateway/web/visitors/groups", cookie=desktop)[2]["items"] == []
         url = "/gateway/web/visitors/"
         ip = "192.0.2.7"
         assert call("POST", url+"ban?ip="+ip)[0] == 403
         assert call("POST", url+"ban?ip="+ip, cookie=desktop)[0] == 204
         assert [r["ip"] for r in call("GET", url+"blocked",cookie=desktop)[2]["items"]] == [ip]
+        assert call("GET", "/gateway/web", cookie=desktop)[2]["list_enabled"] is False
+        assert call("POST", url+"allow?ip=::ffff:"+ip,cookie=desktop)[0] == 204
+        assert [r["ip"] for r in call("GET", url+"allowed",cookie=desktop)[2]["items"]] == [ip]
+        assert call("PUT", "/gateway/web/ip-list", {"mode":"white"}, desktop)[2]["list_mode"] == "white"
+        assert call("PUT", "/gateway/web/ip-list", {"enabled":True}, desktop)[2]["list_enabled"] is True
         assert call("POST", url+"unban?ip="+ip,cookie=desktop)[0] == 204
         assert call("GET", url+"blocked",cookie=desktop)[2]["items"] == []
         assert call("PUT", PREFIX+"password", {"newPassword":"test-password"})[0] == 403
@@ -178,6 +188,21 @@ def test_gateway_lifecycle_and_browser_access(tmp_path, backend):
         assert call("GET", "/api/example")[0] == 200
         with concurrent.futures.ThreadPoolExecutor(8) as ex:
             assert all(x == 200 for x in ex.map(lambda i: call("GET", f"/api/{i}")[0], range(24)))
+
+
+def test_password_lengths_and_desktop_default(tmp_path, backend):
+    with gateway(ROOT, tmp_path, backend) as (call, desktop, _):
+        assert call("GET", PREFIX+"status", cookie=desktop)[2]["local_bypass_enabled"]
+        assert call("PUT", PREFIX+"password", {"newPassword":""}, desktop)[0] == 400
+        assert call("PUT", PREFIX+"password", {"newPassword":"短"}, desktop)[0] == 200
+        assert call("POST", PREFIX+"login", {"password":"短"})[0] == 200
+        long_password = "密" * 300
+        assert call("PUT", PREFIX+"password", {"newPassword":long_password,"currentPassword":"短"}, desktop)[0] == 200
+        assert call("POST", PREFIX+"login", {"password":long_password})[0] == 200
+        assert call("PUT", PREFIX+"settings", {"localBypassEnabled":False}, desktop)[0] == 200
+    with gateway(ROOT, tmp_path, backend) as (call, desktop, _):
+        assert not call("GET", PREFIX+"status", cookie=desktop)[2]["local_bypass_enabled"]
+        assert not call("GET", PREFIX+"status", cookie=desktop)[2]["authenticated"]
 
 
 def test_desktop_can_repair_unavailable_lan_certificate(tmp_path, backend):

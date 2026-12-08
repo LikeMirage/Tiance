@@ -1,4 +1,4 @@
-import { CaretDown, CaretRight, NotePencil, X } from "@phosphor-icons/react";
+import { CaretDown, CaretRight, Devices, NotePencil, SignOut, X } from "@phosphor-icons/react";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 
 import type { ProjectKind } from "../../../entities/project/model/project";
@@ -12,6 +12,9 @@ import { primarySidebarItems } from "../../../widgets/hover-sidebar/model/sideba
 import { HoverSidebarIcon } from "../../../widgets/hover-sidebar/ui/hoverSidebarIcons";
 import { HoverSidebarThemeSelector } from "../../../widgets/hover-sidebar/ui/HoverSidebarThemeSelector";
 import { getWorkspaceProjectKind } from "../model/useWorkspaceProjectCollections";
+import { isTianceWebOrigin } from "../../../services/http/relayReads";
+import { logoutGateway } from "../../../services/security/gatewaySecurity";
+import { androidNavigation } from "../../../services/desktop/androidNavigation";
 
 type Props = {
   catalog: UseProjectCatalogResult;
@@ -25,11 +28,13 @@ type Props = {
 
 export function CompactSessionNavigator({ catalog, themeControl, activeSessionId, onClose, onSelectFileProject, onSelectSession, onCreateSession }: Props) {
   const { t } = useI18n();
+  const nativeNavigation = androidNavigation();
   const dialog = useRef<HTMLDialogElement>(null);
   // Browsing is local to this opening. The catalog always describes the actual chat behind the drawer.
   const [browse, setBrowse] = useState<{ categoryId: string | null; projectId: string | null } | null>(null);
   const [expanded, setExpanded] = useState<ProjectKind | null | undefined>(undefined);
   const [creating, setCreating] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const categoryId = browse ? browse.categoryId : catalog.selectedCategoryId;
   const projects = catalog.items.filter(item => item.category_id === categoryId);
@@ -63,6 +68,18 @@ export function CompactSessionNavigator({ catalog, themeControl, activeSessionId
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally { setCreating(false); }
+  }
+
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setError(null);
+    try {
+      await logoutGateway();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("sidebar.logoutFailed"));
+      setLoggingOut(false);
+    }
   }
 
   return <dialog ref={dialog} className="compact-navigator" aria-labelledby="compact-navigator-title"
@@ -126,10 +143,20 @@ export function CompactSessionNavigator({ catalog, themeControl, activeSessionId
           }} />}
       </section>
     </div>
-    <HoverSidebarThemeSelector
-      categories={catalog.categories.filter(category => category.category_kind === "theme")}
-      themeProjects={catalog.items.filter(item => item.project_kind === "theme")}
-      themeControl={themeControl} isSidebarExpanded openOnPress
-    />
+    <footer className="compact-navigator__footer">
+      <HoverSidebarThemeSelector
+        categories={catalog.categories.filter(category => category.category_kind === "theme")}
+        themeProjects={catalog.items.filter(item => item.project_kind === "theme")}
+        themeControl={themeControl} isSidebarExpanded openOnPress
+      />
+      {nativeNavigation && <button className="compact-navigator__footer-action" type="button"
+        disabled={loggingOut} onClick={() => nativeNavigation.postMessage("devices")}>
+        <Devices size={17} aria-hidden="true" />{t("sidebar.devices")}
+      </button>}
+      {isTianceWebOrigin() && <button className="compact-navigator__footer-action" type="button"
+        disabled={loggingOut} onClick={() => void logout()}>
+        <SignOut size={17} aria-hidden="true" />{t("sidebar.logout")}
+      </button>}
+    </footer>
   </dialog>;
 }

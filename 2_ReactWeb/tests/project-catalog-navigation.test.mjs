@@ -59,7 +59,10 @@ async function mountCatalog(t, initialCategory = "knowledge") {
     if (init.method === "PUT") {
       assert.equal(path, "/api/workspace/last-opened");
       const payload = JSON.parse(init.body);
-      assert.deepEqual(Object.keys(payload).sort(), ["category_id", "project_id"]);
+      if (payload.project_id) {
+        assert.ok(payload.origin);
+        assert.ok("session_id" in payload);
+      }
       return Response.json({ ...saved, ...payload });
     }
     assert.equal(init.method ?? "GET", "GET");
@@ -70,7 +73,7 @@ async function mountCatalog(t, initialCategory = "knowledge") {
       "/api/workspace/last-opened": saved,
     };
     assert.ok(path in responses, `Unexpected request: ${path}`);
-    return Response.json(responses[path]);
+    return Response.json({ ...responses[path], catalog_revision: "catalog-1" });
   });
   let current;
   function Probe() {
@@ -85,6 +88,26 @@ async function mountCatalog(t, initialCategory = "knowledge") {
   assert.equal(current.catalog.state, "ready", current.catalog.error ?? undefined);
   return () => current;
 }
+
+test("initial subscription reuses a matching directory snapshot; reconnect and missed changes refresh it", async (t) => {
+  let socket;
+  const previous = globalThis.WebSocket;
+  globalThis.WebSocket = class {
+    constructor(url) { if (url.endsWith("/catalog-events")) socket = this; }
+    close() {}
+  };
+  t.after(() => { globalThis.WebSocket = previous; });
+  await mountCatalog(t);
+  const count = () => globalThis.fetch.mock.calls.filter(call => new URL(call.arguments[0]).pathname === "/api/projects").length;
+  const emit = event => act(async () => socket.onmessage({ data: JSON.stringify(event) }));
+  assert.equal(count(), 1);
+  await emit({ kind: "ready", catalog_revision: "catalog-1" });
+  assert.equal(count(), 1);
+  await emit({ kind: "changed", catalog: true });
+  assert.equal(count(), 2);
+  await emit({ kind: "ready", catalog_revision: "catalog-1" });
+  assert.equal(count(), 3);
+});
 
 test("entering a visible project repairs a category restored from another collection", async (t) => {
   const get = await mountCatalog(t);

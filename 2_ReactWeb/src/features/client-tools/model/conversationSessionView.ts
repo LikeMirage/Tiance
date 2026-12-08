@@ -48,7 +48,10 @@ export function serializeConversationRelationship(
   const node = response.branch_nodes.find((item) => item.session_id === sessionId);
   if (!node) return null;
   const parentSession = findParentSession(response, node);
+  const owner = node.folder_id ? response.branch_nodes.find(item => item.session_id === node.parent_session_id) : undefined;
+  const folder = owner?.child_folders?.find(item => item.folder_id === node.folder_id);
   return {
+    ...(folder ? { folder_id: folder.folder_id, folder_name: folder.name } : {}),
     branch_id: node.branch_id,
     tree_id: node.tree_id,
     parent_branch_id: node.parent_branch_id,

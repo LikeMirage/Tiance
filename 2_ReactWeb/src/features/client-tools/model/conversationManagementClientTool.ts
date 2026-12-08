@@ -39,12 +39,13 @@ import {
   serializeConversationSession,
   serializeStandaloneConversationSession,
 } from "./conversationSessionView";
+import { executeFolderAction, isFolderAction, createGroupedSessions, listGroupedSessions } from "./conversationFolderActions";
 import { executeConversationSelection } from "./conversationSelectionClientTool";
 
 export const MANAGE_AI_CONVERSATIONS_TOOL_NAME = "manage_ai_conversations";
 export const CONVERSATION_MANAGEMENT_CAPABILITY = Object.freeze({
   name: "conversation.management",
-  version: 3,
+  version: 5,
 });
 
 type ConversationManagementClientToolOptions = {
@@ -85,9 +86,20 @@ async function executeConversationManagementClientTool(
     if (!projectId) throw new Error("工具请求没有指定项目。");
     failureContext = { project_id: projectId };
 
+    if (action === "create_sessions") {
+      return await createGroupedSessions(projectId, readRequiredString(request, "session_id"), args, signal);
+    }
+    if (action === "list_sessions" && (args.folder_id !== undefined || args.folder_name !== undefined)) {
+      return await listGroupedSessions(projectId, readOptionalString(request.session_id), args, signal);
+    }
     if (["list_sessions", "preview_delete", "delete_session"].includes(action)) {
       return await executeConversationSelection(projectId, readOptionalString(request.session_id), args, signal);
     }
+    if (isFolderAction(action)) {
+      return await executeFolderAction(action, projectId, readRequiredString(request, "session_id"), args, signal);
+    }
+    const folderName = action === "create_session" || action === "clone_session"
+      ? readRequiredString(args, "folder_name") : undefined;
     const response = await getProjectConversations(projectId, signal);
     if (action === "get_session_info") {
       const session = requireSession(response, readRequiredString(args, "session_id"));
@@ -136,10 +148,10 @@ async function executeConversationManagementClientTool(
       if (action === "clone_session") {
         const result = await fetchJson<{ session: ConversationSession; source_message_id: string; state: unknown }>(
           `/api/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(callerSessionId)}/clone`,
-          { method: "POST", body: JSON.stringify({ source_message_id: args.source_message_id ?? null, configuration: input }) },
+          { method: "POST", body: JSON.stringify({ folder_name: folderName, source_message_id: args.source_message_id ?? null, configuration: input }) },
         );
         notifySessionsChanged(projectId, result.session.session_id, "structure");
-        return clientToolSuccess({ action, project_id: projectId, ...result,
+        return clientToolSuccess({ action, project_id: projectId, ...result, folder_name: folderName,
           history_boundary: "before_source_user_message", activated: false,
           guidance: "已复制源用户消息之前的历史；该用户消息与引用保存在新会话草稿。新会话属于 AI 子会话，尚未运行。用会话交互工具发送任务即可继续。" });
       }
@@ -148,12 +160,14 @@ async function executeConversationManagementClientTool(
         activate: false,
         created_by: "ai",
         parent_session_id: callerSessionId,
+        folder_name: folderName,
       });
       notifySessionsChanged(projectId, created.session_id, "structure");
       return clientToolSuccess({
         action,
         project_id: projectId,
         session: serializeStandaloneConversationSession(created, "idle"),
+        folder_name: folderName,
         runtime_status: "idle",
         history_locator: getConversationHistoryLocator(created.session_id),
       });

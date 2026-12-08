@@ -1,3 +1,5 @@
+import { MoveChildSessionMenu } from "./MoveChildSessionMenu";
+import type { ConversationBranchNode } from "../../../entities/llm-chat/model/conversation";
 import type { ProjectOverviewSession } from "../../../entities/project/model/project";
 import {
   ContextMenu,
@@ -8,6 +10,7 @@ import { useI18n } from "../../../shared/i18n";
 import type { ProjectOverviewSessionContextMenuState } from "../model/useProjectOverviewSessionActions";
 
 type ProjectOverviewSessionContextMenuProps = {
+  relations: readonly ConversationBranchNode[];
   busy: boolean;
   contextMenu: ProjectOverviewSessionContextMenuState;
   onClose: () => void;
@@ -19,7 +22,7 @@ type ProjectOverviewSessionContextMenuProps = {
 };
 
 export function ProjectOverviewSessionContextMenu({
-  busy,
+  busy, relations,
   contextMenu,
   onClose,
   onError,
@@ -65,6 +68,8 @@ export function ProjectOverviewSessionContextMenu({
       >
         {t("common.actions.rename")}
       </ContextMenuItem>
+      <MoveChildSessionMenu projectId={contextMenu.projectId} sessionId={session.session_id} relations={relations}
+        busy={busy} onClose={onClose} onError={onError} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => void copySessionValue("id")}>
         {t("projectOverview.copySessionId")}

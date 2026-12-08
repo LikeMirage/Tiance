@@ -5,7 +5,7 @@ import React, { act } from "react";
 import { create } from "react-test-renderer";
 import { createServer } from "vite";
 
-test("remote access opens on TianceWeb; only Security edits desktop password bypass", async (t) => {
+test("remote access opens on Remote password and retains separate LAN controls", async (t) => {
   const vite = await createServer({
     root: fileURLToPath(new URL("../", import.meta.url)), appType: "custom", logLevel: "silent",
     server: { middlewareMode: true, hmr: false },
@@ -50,12 +50,12 @@ test("remote access opens on TianceWeb; only Security edits desktop password byp
   try {
     await act(async () => { view = create(React.createElement(AccessManagementPanel)); });
     const tabs = view.root.findByProps({ role: "tablist", "aria-label": "accessManagement.tabsLabel" }).findAllByProps({ role: "tab" });
-    assert.deepEqual(tabs.map(tab => tab.children[0]), ["web", "app", "wechat", "feishu", "telegram", "external"].map(id => "accessManagement.tabs." + id));
+    assert.deepEqual(tabs.map(tab => tab.children[0]), ["password", "web", "app", "wechat", "feishu", "telegram", "external"].map(id => "accessManagement.tabs." + id));
     assert.equal(tabs[0].props["aria-selected"], true);
     await act(async () => tabs.at(-1).props.onClick());
     assert.deepEqual(view.root.findAllByProps({ role: "switch" }).map(s => s.props["aria-label"]),
       ["accessManagement.external.enable", "accessManagement.external.enableHttps"]);
-    await act(async () => view.update(React.createElement(AccessSecurityPanel)));
+    await act(async () => tabs[0].props.onClick());
     const bypass = () => view.root.findByProps({ role: "switch", "aria-label": "accessSecurity.localBypass" });
     await act(async () => bypass().props.onClick());
     assert.deepEqual(updates, [{ localBypassEnabled: true }]);

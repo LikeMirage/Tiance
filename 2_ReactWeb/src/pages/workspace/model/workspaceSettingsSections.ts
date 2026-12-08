@@ -9,7 +9,6 @@ export type WorkspaceSettingsSectionId =
   | "global-memory"
   | "network"
   | "access-management"
-  | "access-security"
   | "token-estimation"
   | FunctionalModelSettingsSectionId;
 

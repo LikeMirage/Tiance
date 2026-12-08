@@ -1,3 +1,5 @@
+import type { ToolRuntimeSwitches } from "./toolset";
+
 export type ToolCatalogChange =
   | {
     kind: "toolsets";
@@ -12,6 +14,7 @@ export type ToolCatalogChange =
   | {
     folderId?: string;
     kind: "metadata";
+    runtimeSettings?: ToolRuntimeSwitches;
     sourceId?: string;
     toolsetId?: string;
   };

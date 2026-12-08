@@ -37,6 +37,7 @@ export type Project = {
 };
 
 export type ProjectListResponse = {
+  catalog_revision?: string;
   count: number;
   items: Project[];
 };
@@ -52,6 +53,7 @@ export type ProjectCategory = {
 };
 
 export type ProjectCategoryListResponse = {
+  catalog_revision?: string;
   count: number;
   items: ProjectCategory[];
 };
@@ -61,6 +63,7 @@ export type ProjectOverviewSession = {
   sequence_number: number;
   title: string;
   runtime_status: ConversationRuntimeStatus;
+  unread_reply_id?: string | null;
   provider_id: string | null;
   model_id: string | null;
   message_count: number;

@@ -23,7 +23,6 @@ import { DefaultRoleSettingsPanel } from "../../../features/default-role-setting
 import { TokenEstimationSettingsPanel } from "../../../features/token-estimation-settings/ui/TokenEstimationSettingsPanel";
 import { NetworkSettingsPanel } from "../../../features/network-settings/ui/NetworkSettingsPanel";
 import { AccessManagementPanel } from "../../../features/access-management/ui/AccessManagementPanel";
-import { AccessSecurityPanel } from "../../../features/access-security/ui/AccessSecurityPanel";
 import { LanguageSettingsPanel } from "../../../features/locale-settings/ui/LanguageSettingsPanel";
 import { GithubSettingsPanel } from "../../../features/github-settings/ui/GithubSettingsPanel";
 import { GlobalMemorySettingsPanel } from "../../../features/global-memory-settings/ui/GlobalMemorySettingsPanel";
@@ -279,9 +278,6 @@ export const WorkspaceCanvasPanel = memo(function WorkspaceCanvasPanel({
   const markAccessManagementSettingsReady = useCallback(() => {
     markSettingsSectionReady("access-management");
   }, [markSettingsSectionReady]);
-  const markAccessSecuritySettingsReady = useCallback(() => {
-    markSettingsSectionReady("access-security");
-  }, [markSettingsSectionReady]);
   const markLanguageSettingsReady = useCallback(() => {
     markSettingsSectionReady("language");
   }, [markSettingsSectionReady]);
@@ -523,7 +519,6 @@ export const WorkspaceCanvasPanel = memo(function WorkspaceCanvasPanel({
             onLanguageSettingsReady={markLanguageSettingsReady}
             onNetworkSettingsReady={markNetworkSettingsReady}
             onAccessManagementSettingsReady={markAccessManagementSettingsReady}
-            onAccessSecuritySettingsReady={markAccessSecuritySettingsReady}
             onSelectFunctionalModelSection={onSelectFunctionalModelSection}
             onDefaultRolesSettingsReady={markDefaultRolesSettingsReady}
             onTokenEstimationSettingsReady={markTokenEstimationSettingsReady}
@@ -611,7 +606,6 @@ function WorkspaceSettingsCanvas({
   onLanguageSettingsReady,
   onNetworkSettingsReady,
   onAccessManagementSettingsReady,
-  onAccessSecuritySettingsReady,
   onSelectFunctionalModelSection,
   onDefaultRolesSettingsReady,
   onTokenEstimationSettingsReady,
@@ -626,7 +620,6 @@ function WorkspaceSettingsCanvas({
   onLanguageSettingsReady: () => void;
   onNetworkSettingsReady: () => void;
   onAccessManagementSettingsReady: () => void;
-  onAccessSecuritySettingsReady: () => void;
   onSelectFunctionalModelSection: (sectionId: FunctionalModelSettingsSectionId) => void;
   onDefaultRolesSettingsReady: () => void;
   onTokenEstimationSettingsReady: () => void;
@@ -641,9 +634,8 @@ function WorkspaceSettingsCanvas({
   const isAnnouncementDisplayed = displayedSettingsSectionId === "announcements";
   const isNetworkDisplayed = displayedSettingsSectionId === "network";
   const isAccessManagementDisplayed = displayedSettingsSectionId === "access-management";
-  const isAccessSecurityDisplayed = displayedSettingsSectionId === "access-security";
   const isFunctionalModelDisplayed =
-    !isDefaultRolesDisplayed && !isGithubDisplayed && !isGlobalMemoryDisplayed && !isSoftwareUpdateDisplayed && !isAnnouncementDisplayed && !isLanguageDisplayed && !isTokenEstimationDisplayed && !isNetworkDisplayed && !isAccessManagementDisplayed && !isAccessSecurityDisplayed;
+    !isDefaultRolesDisplayed && !isGithubDisplayed && !isGlobalMemoryDisplayed && !isSoftwareUpdateDisplayed && !isAnnouncementDisplayed && !isLanguageDisplayed && !isTokenEstimationDisplayed && !isNetworkDisplayed && !isAccessManagementDisplayed;
 
   return (
     <div className="workspace-page__settings-canvas">
@@ -715,16 +707,6 @@ function WorkspaceSettingsCanvas({
         aria-hidden={isAccessManagementDisplayed ? undefined : "true"}
       >
         <AccessManagementPanel onReady={onAccessManagementSettingsReady} />
-      </div>
-      <div
-        className={
-          isAccessSecurityDisplayed
-            ? "workspace-page__settings-view"
-            : "workspace-page__settings-view workspace-page__settings-view--hidden"
-        }
-        aria-hidden={isAccessSecurityDisplayed ? undefined : "true"}
-      >
-        <AccessSecurityPanel onReady={onAccessSecuritySettingsReady} />
       </div>
       <div className={isDefaultRolesDisplayed
         ? "workspace-page__settings-view"

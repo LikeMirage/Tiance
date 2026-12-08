@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from typing import Literal
+import json
+from dataclasses import replace
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
+from app.domain.project.conversation_branch import ChildSessionFolder
 from app.domain.llm.generation_params import LlmReasoningMode
 from app.domain.llm.output_limit import DEFAULT_OUTPUT_LIMIT_MESSAGE, OutputLimitAction
 from app.domain.project.project_conversation import (
@@ -61,7 +64,26 @@ class ProjectConversationSessionSettingsPatch(BaseModel):
     ] | None = None
 
 
+class ChildSessionFolderCreateRequest(BaseModel, extra="forbid"):
+    name: str | None = None
+
+
+class ChildSessionFolderRenameRequest(BaseModel, extra="forbid"):
+    name: str
+
+
+class ChildSessionFolderMoveRequest(BaseModel, extra="forbid"):
+    session_ids: list[str] = Field(min_length=1)
+
+
+class ChildSessionFolderDeleteRequest(BaseModel, extra="forbid"):
+    session_ids: list[str]
+    protected_session_id: str | None = None
+
+
 class ProjectConversationCreateRequest(BaseModel):
+    folder_name: str | None = None
+    folder_id: str | None = None
     title: str | None = None
     provider_id: str | None = None
     model_id: str | None = None
@@ -80,6 +102,15 @@ class ProjectConversationSessionUpdateRequest(BaseModel):
     model_id: str | None = None
     reasoning_mode: LlmReasoningMode | None = None
     settings: ProjectConversationSessionSettingsPatch | None = None
+
+
+_NonBlankName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class GroupedConversationCreateRequest(BaseModel, extra="forbid"):
+    folder_name: _NonBlankName
+    titles: list[_NonBlankName] = Field(min_length=1)
+    configuration: ProjectConversationSessionUpdateRequest = Field(default_factory=ProjectConversationSessionUpdateRequest)
 
 
 class ProjectConversationDeleteRequest(BaseModel):
@@ -216,6 +247,12 @@ class ProjectConversationSessionResponse(BaseModel):
         )
 
 
+class ConversationDraftEdit(BaseModel):
+    base: str
+    draft: str
+    origin: str = Field(max_length=80)
+
+
 class ProjectConversationStateSaveRequest(BaseModel):
     active_session_id: str | None = None
     session_runtime_statuses: dict[str, ProjectConversationRuntimeStatus] = Field(
@@ -225,7 +262,12 @@ class ProjectConversationStateSaveRequest(BaseModel):
     session_references: dict[str, ConversationReferences] = Field(default_factory=dict)
 
 
+class ConversationReplyReadRequest(BaseModel):
+    message_id: str = Field(min_length=1)
+
+
 class ProjectConversationSessionStateResponse(BaseModel):
+    unread_reply_id: str | None = None
     runtime_status: ProjectConversationRuntimeStatus
     draft: str
     references: ConversationReferences = Field(default_factory=ConversationReferences)
@@ -243,6 +285,7 @@ class ProjectConversationSessionStateResponse(BaseModel):
             references=state.references,
             updated_at=state.updated_at,
             runtime_updated_at=state.runtime_updated_at or state.updated_at,
+            unread_reply_id=state.unread_reply_id,
         )
 
 
@@ -264,6 +307,8 @@ class ProjectConversationListResponse(BaseModel):
 
 
 class ProjectConversationBranchNodeResponse(BaseModel):
+    child_folders: list[ChildSessionFolder] = Field(default_factory=list)
+    folder_id: str | None = None
     branch_id: str
     tree_id: str
     session_id: str
@@ -426,6 +471,7 @@ class ProjectConversationForkRequest(BaseModel):
 
 
 class ProjectConversationCloneRequest(BaseModel):
+    folder_name: str = Field(min_length=1)
     source_message_id: str | None = Field(default=None, min_length=1)
     configuration: ProjectConversationSessionUpdateRequest = Field(default_factory=ProjectConversationSessionUpdateRequest)
 
@@ -437,6 +483,36 @@ class ProjectConversationForkResponse(BaseModel):
     source_message: "ProjectConversationMessageResponse"
     branch_nodes: list[ProjectConversationBranchNodeResponse] = Field(default_factory=list)
     message_variants: list[ProjectConversationMessageVariantResponse] = Field(default_factory=list)
+
+
+class DeferredToolResult(BaseModel):
+    name: str
+    call_id: str
+    ok: bool | None
+    title: str
+
+
+class DeferredProcess(BaseModel):
+    thinking: bool
+    call_titles: list[str]
+    tool: DeferredToolResult | None
+
+
+def _tool_title(arguments: object) -> str:
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except (ValueError, RecursionError):
+            return ""
+    if isinstance(arguments, dict):
+        for key, value in arguments.items():
+            if key == "arguments" and isinstance(value, dict):
+                value = value.get("call_summary")
+            elif key != "call_summary":
+                continue
+            if isinstance(value, str) and value.strip():
+                return value
+    return ""
 
 
 class ProjectConversationMessageResponse(BaseModel):
@@ -472,6 +548,7 @@ class ProjectConversationMessageResponse(BaseModel):
     def from_domain(
         cls,
         message: ProjectConversationMessage,
+        **view_fields: DeferredProcess,
     ) -> "ProjectConversationMessageResponse":
         return cls(
             message_id=message.message_id,
@@ -479,6 +556,7 @@ class ProjectConversationMessageResponse(BaseModel):
             role=message.role,
             content=message.content,
             thinking_content=message.thinking_content,
+            **view_fields,
             finish_reason=message.finish_reason,
             include_in_context=message.include_in_context,
             message_source=message.message_source,
@@ -492,10 +570,7 @@ class ProjectConversationMessageResponse(BaseModel):
             target_model_id=message.target_model_id,
             name=message.name,
             tool_call_id=message.tool_call_id,
-            tool_calls=[
-                ChatToolCallResponse.from_domain(tool_call)
-                for tool_call in message.tool_calls
-            ],
+            tool_calls=[ChatToolCallResponse.from_domain(call) for call in message.tool_calls],
             content_parts=[
                 ChatMessageContentPartResponse.from_domain(part)
                 for part in message.content_parts
@@ -510,6 +585,33 @@ class ProjectConversationMessageResponse(BaseModel):
         )
 
 
+class ProjectConversationDisplayMessageResponse(ProjectConversationMessageResponse):
+    deferred_process: DeferredProcess
+
+    @classmethod
+    def from_folded_history(cls, message: ProjectConversationMessage) -> ProjectConversationMessageResponse:
+        if message.status == "running":
+            return ProjectConversationMessageResponse.from_domain(message)
+        if message.role in ("assistant", "error") and (message.thinking_content.strip() or message.tool_calls):
+            detail = DeferredProcess(thinking=bool(message.thinking_content.strip()), tool=None,
+                                     call_titles=[_tool_title(call.arguments) for call in message.tool_calls])
+            preview = replace(message, thinking_content="",
+                              tool_calls=tuple(replace(call, arguments="") for call in message.tool_calls))
+            return cls.from_domain(preview, deferred_process=detail)
+        if message.role == "tool":
+            try:
+                tool = json.loads(message.content)
+            except (ValueError, RecursionError):
+                tool = None
+            # Unknown legacy payloads retain their full representation.
+            if isinstance(tool, dict) and isinstance(tool.get("tool"), str) and isinstance(tool.get("call_id"), str):
+                result = DeferredToolResult(name=tool["tool"], call_id=tool["call_id"], title=_tool_title(tool.get("arguments")),
+                                            ok=tool.get("ok") if isinstance(tool.get("ok"), bool) else None)
+                return cls.from_domain(replace(message, content="", content_parts=()),
+                                       deferred_process=DeferredProcess(thinking=False, call_titles=[], tool=result))
+        return ProjectConversationMessageResponse.from_domain(message)
+
+
 class ProjectConversationMessageListResponse(BaseModel):
     project_id: str
     session_id: str
@@ -520,11 +622,17 @@ class ProjectConversationMessageListResponse(BaseModel):
     revision: int = 0
     reset_revision: int = 0
     next_after_message_id: str | None = None
-    items: list[ProjectConversationMessageResponse]
+    items: list[ProjectConversationDisplayMessageResponse | ProjectConversationMessageResponse]
     run_outcomes: list["ProjectConversationRunOutcomeResponse"] = Field(default_factory=list)
     run_attempt_failures: list["ProjectConversationRunAttemptFailureResponse"] = Field(
         default_factory=list,
     )
+
+    @staticmethod
+    def history_items(messages: tuple[ProjectConversationMessage, ...], *, on_expand: bool) -> list[ProjectConversationMessageResponse]:
+        if on_expand:
+            return [ProjectConversationDisplayMessageResponse.from_folded_history(message) for message in messages]
+        return [ProjectConversationMessageResponse.from_domain(message) for message in messages]
 
 
 class ProjectConversationDataViewResponse(BaseModel):

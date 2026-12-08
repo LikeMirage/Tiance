@@ -69,6 +69,7 @@ def _build_probe_request(
             body={
                 "model": model_id,
                 "input": "ping",
+                "stream": False,
                 "max_output_tokens": 1,
             },
         )

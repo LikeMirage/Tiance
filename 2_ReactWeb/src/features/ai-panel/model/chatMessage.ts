@@ -29,6 +29,8 @@ export type ChatRetryStatus = {
   attemptCount: number;
 };
 
+export type ProcessDetailSource = { projectId: string; sessionId: string; messageId: string; updatedAt: string };
+
 export type ChatToolProcessItem = {
   id: string;
   callId: string;
@@ -41,6 +43,8 @@ export type ChatToolProcessItem = {
   startedAt: number | null;
   finishedAt: number | null;
   permissionRequest?: ChatToolPermissionRequestEvent | null;
+  detailSource?: ProcessDetailSource;
+  title?: string;
 };
 
 export type ChatAssistantProcessItem =
@@ -58,6 +62,7 @@ export type ChatAssistantProcessItem =
       id: string;
       type: "thinking";
       content: string;
+      detailSource?: ProcessDetailSource;
       status: "running" | "done";
       startedAt: number | null;
       finishedAt: number | null;
@@ -80,6 +85,8 @@ export type ChatAssistantProcessItem =
 
 export type ChatMessage = {
   id: string;
+  processDetailSource?: ProcessDetailSource;
+  deferredTool?: ChatToolProcessItem;
   /** Stable view identity; id remains the real message used by export/navigation. */
   displayKey?: string;
   /** View-only fold scope retained when a partial turn gains its user row. */
@@ -168,40 +175,59 @@ export function mapConversationMessages(
   messages: ConversationMessage[],
   runOutcomes: ConversationRunOutcome[] = [],
   runAttemptFailures: ConversationRunAttemptFailure[] = [],
+  projectId?: string,
 ): ChatMessage[] {
-  const mappedMessages = messages.map((message) => ({
-    id: message.message_id,
-    role: mapConversationMessageRole(message.role),
-    content: message.content,
-    contentParts: message.content_parts ?? [],
-    references: message.references,
-    providerId: message.provider_id,
-    modelId: message.model_id,
-    targetProviderId: message.target_provider_id ?? null,
-    targetModelId: message.target_model_id ?? null,
-    thinkingContent: message.thinking_content ?? "",
-    finishReason: message.finish_reason,
-    includeInContext: message.include_in_context,
-    messageSource: message.message_source,
-    status: message.status,
-    usage: message.usage ?? null,
-    contextTokens: message.context_tokens ?? null,
-    contextTokensEstimated: message.context_tokens_estimated ?? false,
-    isThinkingExpanded: false,
-    thinkingStartedAt: null,
-    thinkingFinishedAt: null,
-    processItems: buildProcessItemsFromConversationMessage(message),
-    toolCalls: buildToolProcessItemsFromConversationMessage(message),
-    llmToolCalls: normalizeConversationToolCalls(message.tool_calls),
-    name: message.name ?? null,
-    toolCallId: message.tool_call_id ?? null,
-    createdAt: parseMessageTimestamp(message.created_at),
-    updatedAt: parseMessageTimestamp(message.updated_at),
-    originMessageId: message.origin_message_id || message.message_id,
-    variantGroupId: message.variant_group_id ?? null,
-    variantIndex: Math.max(1, message.variant_index ?? 1),
-    retryStatus: null,
-  }));
+  const mappedMessages = messages.map((message) => {
+    const detailSource = projectId && message.deferred_process
+      ? { projectId, sessionId: message.session_id, messageId: message.message_id, updatedAt: message.updated_at }
+      : undefined;
+    const startedAt = parseMessageTimestamp(message.created_at);
+    const llmToolCalls = normalizeConversationToolCalls(message.tool_calls);
+    const toolCalls = llmToolCalls.map((call, index) => ({
+      ...createPendingToolProcessItem(call, startedAt),
+      detailSource, title: message.deferred_process?.call_titles[index],
+    }));
+    const tool = message.deferred_process?.tool;
+    return {
+      id: message.message_id,
+      processDetailSource: detailSource,
+      deferredTool: tool && detailSource ? {
+        id: toolProcessId(tool.call_id, tool.name), name: tool.name, callId: tool.call_id,
+        title: tool.title, detailSource, arguments: "", result: "", error: "", ok: tool.ok,
+        status: resolveToolProcessStatus(message.status, tool.ok), startedAt, finishedAt: startedAt,
+      } : undefined,
+      role: mapConversationMessageRole(message.role),
+      content: message.content,
+      contentParts: message.content_parts ?? [],
+      references: message.references,
+      providerId: message.provider_id,
+      modelId: message.model_id,
+      targetProviderId: message.target_provider_id ?? null,
+      targetModelId: message.target_model_id ?? null,
+      thinkingContent: message.thinking_content ?? "",
+      finishReason: message.finish_reason,
+      includeInContext: message.include_in_context,
+      messageSource: message.message_source,
+      status: message.status,
+      usage: message.usage ?? null,
+      contextTokens: message.context_tokens ?? null,
+      contextTokensEstimated: message.context_tokens_estimated ?? false,
+      isThinkingExpanded: false,
+      thinkingStartedAt: null,
+      thinkingFinishedAt: null,
+      processItems: buildProcessItemsFromConversationMessage(message, toolCalls, detailSource),
+      toolCalls,
+      llmToolCalls,
+      name: message.name ?? null,
+      toolCallId: message.tool_call_id ?? null,
+      createdAt: parseMessageTimestamp(message.created_at),
+      updatedAt: parseMessageTimestamp(message.updated_at),
+      originMessageId: message.origin_message_id || message.message_id,
+      variantGroupId: message.variant_group_id ?? null,
+      variantIndex: Math.max(1, message.variant_index ?? 1),
+      retryStatus: null,
+    };
+  });
   const runOutcomeByRunId = new Map(
     runOutcomes.map((outcome) => [outcome.run_id, outcome]),
   );
@@ -495,6 +521,7 @@ export function readToolProcessItemFromMessage(
   message: ChatMessage,
 ): ChatToolProcessItem | null {
   if (message.role !== "tool") return null;
+  if (message.deferredTool) return message.deferredTool;
   const cached = toolProcessItemByMessageCache.get(message);
   if (cached) return cached.item;
 
@@ -692,28 +719,22 @@ function stringifyToolValue(value: unknown) {
   }
 }
 
-function buildToolProcessItemsFromConversationMessage(
-  message: ConversationMessage,
-): ChatToolProcessItem[] {
-  const startedAt = parseMessageTimestamp(message.created_at);
-  return normalizeConversationToolCalls(message.tool_calls)
-    .map((toolCall) => createPendingToolProcessItem(toolCall, startedAt));
-}
-
 function buildProcessItemsFromConversationMessage(
   message: ConversationMessage,
+  toolCalls: ChatToolProcessItem[],
+  detailSource?: ProcessDetailSource,
 ): ChatAssistantProcessItem[] {
   if (message.role !== "assistant" && message.role !== "error") {
     return [];
   }
-  const toolCalls = normalizeConversationToolCalls(message.tool_calls);
   const items: ChatAssistantProcessItem[] = [];
   const thinkingContent = message.thinking_content?.trim() ?? "";
-  if (thinkingContent) {
+  if (thinkingContent || message.deferred_process?.thinking) {
     items.push({
       id: `thinking-${message.message_id}`,
       type: "thinking",
       content: thinkingContent,
+      detailSource,
       status: "done",
       // Persisted messages contain the reasoning text, not segment timings.
       startedAt: null,
@@ -727,11 +748,7 @@ function buildProcessItemsFromConversationMessage(
       content: message.content,
     });
   }
-  toolCalls.forEach((toolCall) => {
-    const tool = createPendingToolProcessItem(
-      toolCall,
-      parseMessageTimestamp(message.created_at),
-    );
+  toolCalls.forEach((tool) => {
     items.push({
       id: tool.id,
       type: "tool",

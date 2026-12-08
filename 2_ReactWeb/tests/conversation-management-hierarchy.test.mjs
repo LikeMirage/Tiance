@@ -55,9 +55,9 @@ function setup(response = tree(), deleteFailure = false) {
   ), registration };
 }
 
-test("v3 列表按指定父级及全部四个功能分类返回完整层级信息，不读取详情", async () => {
+test("v5 列表按指定父级及全部四个功能分类返回完整层级信息，不读取详情", async () => {
   const { execute, calls, registration } = setup();
-  assert.equal(registration.capability.version, 3);
+  assert.equal(registration.capability.version, 5);
   const direct = await execute({ action: "list_sessions", scope: "children", session_id: "root", group: "functional" });
   assert.equal(direct.ok, true, direct.error);
   assert.deepEqual(direct.content.sessions.map((s) => s.group), ["automatic_naming", "memory_compaction", "project_memory_management", "global_memory_management"]);

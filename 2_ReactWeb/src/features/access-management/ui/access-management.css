@@ -18,22 +18,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 24px;
 }
 
 .access-management__share-code { flex: none; max-width: 100%; height: auto; }
 .access-management__share-details { flex: 1 1 280px; min-width: 0; }
-
-.access-management__web-link {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  border-bottom: 1px solid var(--color-border-soft);
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  text-overflow: ellipsis;
-}
 
 .access-management__head h2 {
   margin: 0;

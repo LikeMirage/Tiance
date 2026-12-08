@@ -37,6 +37,19 @@ test("five reads share slots, a cancelled waiter is removed and other callers pr
   await Promise.all(jobs);
 });
 
+test("a queued interactive read takes the next slot without interrupting active reads", async () => {
+  const release = [];
+  const occupied = Array.from({ length: 5 }, () => withRelayReadSlot(() => new Promise(resolve => release.push(resolve))));
+  const order = [];
+  const background = withRelayReadSlot(() => order.push("background"));
+  const foreground = Array.from({ length: 6 }, () => withRelayReadSlot(() => order.push("foreground"), undefined, "high"));
+  release.shift()();
+  await Promise.all([...foreground, background]);
+  assert.deepEqual(order, [...Array(5).fill("foreground"), "background", "foreground"]);
+  release.forEach(resolve => resolve());
+  await Promise.all(occupied);
+});
+
 test("transient 502 and 429 recover; a long Retry-After and a 401 are returned directly", async (t) => {
   const replies = [new Response(null, {status: 502}), new Response(null, {status: 429, headers: {"Retry-After": "0"}}),
     new Response("ok"), new Response(null, {status: 429, headers: {"Retry-After": "90"}}), new Response(null, {status: 401})];

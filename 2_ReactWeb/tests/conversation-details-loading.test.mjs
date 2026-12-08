@@ -12,8 +12,23 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.window = { setTimeout, clearTimeout, setInterval, clearInterval };
 let requests = [], saves = [], lists = [], renderer, value, props;
 let serverChangeListener;
+const draftSaves = [];
+const draftObservers = new Map();
 const mocks = {
   react: React,
+  "../../../services/workspace/sharedWorkspaceSelection": { shareWorkspaceSelection() {} },
+  "../../../services/project/sharedConversationDraft": {
+    observeConversationDraft(pid, sid, initial, listener) {
+      draftObservers.set(pid + sid, listener);
+      listener(initial);
+      return () => draftObservers.delete(pid + sid);
+    },
+    editConversationDraft(pid, sid, base, next) {
+      draftSaves.push({ pid, sid, base, next });
+      draftObservers.get(pid + sid)?.(next);
+      return next;
+    },
+  },
   "./chatPanelRequestErrors": { isNotFoundRequestError: () => false },
   "../../../entities/llm-chat/model/projectConversationEvents": { dispatchProjectConversationUpdated() {},
     listenProjectConversationUpdated(listener) { serverChangeListener = listener; return () => { serverChangeListener = null; }; } },
@@ -92,7 +107,7 @@ test('录音引用回到原会话且保留两端的草稿和已有引用', async
   await act(async () => value.saveSessionState('p', 'a', { references: [existing] }));
   await act(async () => { void value.activateSession('b'); });
   await act(async () => { requests.at(-1).resolve(detail('b')); });
-  await act(async () => value.setDraft('正在输入 b'));
+  await act(async () => value.editDraft('正在输入 b'));
   await act(async () => { void value.activateSession('a'); });
   await act(async () => value.appendSessionFileReference('a', file));
   assert.equal(value.draft, '正在输入 b');
@@ -106,7 +121,7 @@ test('录音引用回到原会话且保留两端的草稿和已有引用', async
 
 test("手机新会话通知刷新列表，保留桌面会话和未发送草稿，不回写手机选择", async () => {
   await setup();
-  await act(async () => value.setDraft("desktop typing"));
+  await act(async () => value.editDraft("desktop typing"));
   const saveCount = saves.length;
   await act(async () => serverChangeListener({ source: "server", kind: "structure", projectId: "p" }));
   const refreshed = response("b");
@@ -278,7 +293,7 @@ test("late initial response from a previous project cannot persist its selection
 test("rejected input recovery preserves new typing and references and persists the combined draft", async () => {
   await setup();
   const ref = (id) => ({ type: "file", reference: { id } });
-  await act(async () => { value.setDraft("new typing"); });
+  await act(async () => { value.editDraft("new typing"); });
   await act(async () => {
     const references = value.restoreUnsentInput("p", "a", "rejected message", [ref("old"), ref("shared")], [ref("shared"), ref("new")]);
     assert.deepEqual(references.map(item => item.reference.id), ["old", "shared", "new"]);
@@ -286,18 +301,18 @@ test("rejected input recovery preserves new typing and references and persists t
   });
   assert.equal(value.draft, "rejected message\n\nnew typing");
   assert.equal(value.settledDraft.draft, value.draft, "finally cannot publish a stale empty draft");
-  assert.equal(saves.at(-1).input.session_drafts.a, value.draft);
+  assert.equal(draftSaves.at(-1).next, value.draft);
   assert.deepEqual(saves.at(-1).input.session_references.a.map(item => item.reference.id), ["old", "shared", "new"]);
 });
 
 test("rejected input is saved to its original session without replacing the newly selected composer", async () => {
   await setup();
-  await act(async () => { value.setDraft(""); value.saveSessionState("p", "a", { draft: "", references: [] }); });
+  await act(async () => { value.editDraft(""); value.saveSessionState("p", "a", { draft: "", references: [] }); });
   await act(async () => { void value.activateSession("b"); });
   await act(async () => { requests[0].resolve(detail("b")); });
   await act(async () => { value.restoreUnsentInput("p", "a", "unsent", []); });
   assert.equal(value.draft, "draft-b");
   assert.equal(value.activeSessionId, "b");
-  assert.equal(saves.at(-1).input.session_drafts.a, "unsent");
+  assert.equal(draftSaves.at(-1).next, "unsent");
   assert.equal(value.sessionStates.a.draft, "unsent");
 });

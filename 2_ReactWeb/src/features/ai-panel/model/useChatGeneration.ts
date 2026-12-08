@@ -18,6 +18,7 @@ import { streamChatCompletion } from "../../../services/llm/streamChatCompletion
 import { isConversationStreamResyncRequired } from "../../../services/llm/conversationStreamErrors";
 import { HttpRequestError } from "../../../services/http/httpClient";
 import { isAbortError } from "../../../services/http/httpErrors";
+import { shareWorkspaceSelection } from "../../../services/workspace/sharedWorkspaceSelection";
 import { createUuid } from "../../../shared/model/createUuid";
 import type { ClientToolExecutor } from "../../client-tools/model/clientToolBridge";
 import type { ChatModelOption } from "./chatModelOption";
@@ -50,6 +51,7 @@ type SaveSessionState = (
     ConversationSessionState,
     "draft" | "references"
   >>,
+  originalDraft?: string,
 ) => void;
 
 type UpdateSessionMessages = (
@@ -197,6 +199,7 @@ export function useChatGeneration({
           updated_at: new Date().toISOString(),
         },
       }));
+      shareWorkspaceSelection(pid, session.session_id);
       setActiveSessionId(session.session_id);
       activeSessionIdRef.current = session.session_id;
       setDraft("");
@@ -299,7 +302,6 @@ export function useChatGeneration({
     }
     updateSessionMessages(streamProjectId, sessionId, (prev) => [...prev, userMsg]);
     if (canApplyStreamUpdate()) {
-      setDraft("");
       if (hasReferences) {
         clearReferences();
       }
@@ -309,7 +311,7 @@ export function useChatGeneration({
     saveSessionState(streamProjectId, sessionId, {
       draft: "",
       references: emptyConversationDraftReferences(),
-    });
+    }, draft);
     setSessionRuntimeStatus(streamProjectId, sessionId, "running");
 
     const assistantId = createUuid();

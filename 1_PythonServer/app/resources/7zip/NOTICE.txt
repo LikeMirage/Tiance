@@ -1,0 +1,5 @@
+7-Zip 26.06, official Windows x64 distribution
+Copyright Igor Pavlov. See License.txt for LGPL, BSD and unRAR terms.
+Original distribution and matching source: https://github.com/ip7z/7zip/releases/tag/26.06
+Project: https://www.7-zip.org/
+Unmodified files: 7z.exe, 7z.dll, License.txt.

@@ -925,7 +925,12 @@
       },
       "card": {
         "branchGroup": "对话分支",
-        "childSessionGroup": "AI 子会话",
+        "childSessionGroup": "子会话",
+        "newChildFolder": "新建文件夹",
+        "newChildSession": "新建子会话",
+        "childFolderName": "文件夹名称",
+        "deleteChildFolder": "删除「{name}」？",
+        "deleteChildFolderContents": "将同时删除其中的全部 {count} 个会话，包含各级下属会话。此操作无法撤销。",
         "functionalSessionGroup": "功能分支",
         "automaticNamingGroup": "自动命名",
         "memoryCompactionGroup": "记忆压缩",

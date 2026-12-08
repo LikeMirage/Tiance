@@ -210,7 +210,7 @@ export function ProviderCanvasPanel({
                 orderedViews={MODEL_MODE_ORDER}
               >
                 <ProviderModelManagement
-                  hasAnyProviderApiKey={controller.hasAnyProviderApiKey}
+                  canTestModels={controller.canTestModels}
                   mode={controller.modelManagementPanel.activeMode}
                   modelCheckStates={controller.modelCheckStates}
                   modelManagementPanel={controller.modelManagementPanel}

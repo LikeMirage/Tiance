@@ -23,6 +23,9 @@ function Footer(options) {
 }
 
 test("七个集的路径跟随列表选中项和已进入的工作区，点击定位到同一目标", async (t) => {
+  globalThis.window = Object.assign(new EventTarget(), { pywebview: { api: {} } });
+  globalThis.document = new EventTarget();
+  t.after(() => { delete globalThis.window; delete globalThis.document; });
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     requests.push([new URL(url).pathname, JSON.parse(init.body).path]);

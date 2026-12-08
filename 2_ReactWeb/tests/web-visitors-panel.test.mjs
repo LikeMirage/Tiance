@@ -19,22 +19,26 @@ const vite = await createServer({
 });
 after(() => vite.close());
 const { WebVisitorsPanel } = await vite.ssrLoadModule("/src/features/access-management/ui/WebVisitorsPanel.tsx");
-test("归属地随 IP 显示，仅在天策弹窗内确认后拉黑", async t => {
+test("访问链接不请求记录，从连接记录确认后可分别加入黑白名单", async t => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   globalThis.window = new EventTarget();
-  globalThis.document = { body: {} };
-  const ip = "192.0.2.2", posts = [];
+  globalThis.document = Object.assign(new EventTarget(), { body: {} });
+  const ip = "192.0.2.2", posts = [], reads = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     if (init.method === "POST") { posts.push(String(url)); return new Response(null, { status: 204 }); }
+    reads.push(String(url));
     return Response.json({ size: 40, more: false, items: [{
       ip, client: "Edge", count: 1, online: 1, seen: 1700000000, location: { "zh-CN": "新加坡" },
     }] });
   });
   let view;
   const click = n => act(async () => n.props.onClick());
-  const open = () => click(view.root.findAllByType("button").find(n => n.children.includes("accessManagement.visitors.ban")));
+  const open = () => click(view.root.findAllByType("button").find(n => n.children.includes("accessManagement.visitors.addEntry")));
   try {
-    await act(async () => { view = create(React.createElement(WebVisitorsPanel)); });
+    await act(async () => { view = create(React.createElement(WebVisitorsPanel, { link:"QR link", mode:"black", enabled:false })); });
+    assert.match(JSON.stringify(view.toJSON()), /QR link/);
+    assert.deepEqual(reads, []);
+    await click(view.root.findAllByProps({role:"tab"}).find(n => n.children.includes("accessManagement.visitors.groups")));
     assert.equal(view.root.findByProps({ className: "web-visitors__location" }).children[0], "新加坡");
     await open();
     const dialog = () => view.root.findByProps({ role: "dialog" });
@@ -46,6 +50,10 @@ test("归属地随 IP 显示，仅在天策弹窗内确认后拉黑", async t =>
     assert.equal(posts.length, 1);
     assert.match(posts[0], /ban\?ip=192\.0\.2\.2$/);
     assert.equal(view.root.findAllByProps({ role: "dialog" }).length, 0);
+    await open();
+    await act(async () => dialog().findByProps({type:"radio", value:"white"}).props.onChange());
+    await click(dialog().findAllByType("button").at(-1));
+    assert.match(posts[1], /allow\?ip=192\.0\.2\.2$/);
   } finally {
     if (view) await act(async () => view.unmount());
     delete globalThis.window; delete globalThis.document; delete globalThis.IS_REACT_ACT_ENVIRONMENT;

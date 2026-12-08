@@ -69,6 +69,189 @@ def _append(repository, session_id: str, role: str, content: str):
     )
 
 
+def test_user_child_folders_are_flat_persisted_and_scoped_to_the_parent(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.routes.project import conversations
+    from app.core.errors import register_exception_handlers
+    from app.services.project.project_conversations import ProjectConversationService
+
+    repository = _repository(tmp_path)
+    owner = _create_session(repository)
+    other = _create_session(repository)
+    service = ProjectConversationService(repository)
+    monkeypatch.setattr(conversations, "get_project_conversation_service", lambda: service)
+    monkeypatch.setattr(conversations, "get_project_service", lambda: object())
+    monkeypatch.setattr(conversations, "get_role_configuration_application_service", lambda: object())
+    app = FastAPI()
+    app.include_router(conversations.router)
+    register_exception_handlers(app)
+    api = TestClient(app)
+    sessions = f"/projects/{PROJECT_ID}/conversations"
+    folders = f"{sessions}/{owner.session_id}/child-folders"
+    folder = api.post(folders, json={}).json()
+    spare = api.post(folders, json={}).json()
+    assert [folder["name"], spare["name"]] == ["分组1", "分组2"]
+    path = f"{folders}/{folder['folder_id']}"
+    renamed = api.patch(path, json={"name": " 校对 "})
+    assert renamed.status_code == 200 and renamed.json()["name"] == "校对"
+    assert api.patch(path, json={"name": "分组2"}).status_code == 409
+    assert api.post(folders, json={"parent_folder_id": folder["folder_id"]}).status_code == 422
+    assert api.post(sessions, json={"parent_session_id": owner.session_id}).status_code == 409
+    assert api.post(sessions, json={"parent_session_id": other.session_id, "folder_id": folder["folder_id"]}).status_code == 409
+    assert len(repository.list_sessions(PROJECT_ID)) == 2
+
+    def child(parent_id, **extra):
+        result = api.post(sessions, json={"parent_session_id": parent_id, **extra})
+        assert result.status_code == 201, result.text
+        return result.json()["session_id"]
+
+    direct = child(owner.session_id, folder_id=folder["folder_id"])
+    sibling = child(owner.session_id, folder_id=spare["folder_id"])
+    grandchild = child(direct, folder_name="任务", created_by="ai")
+    snapshot = api.get(sessions + "/summaries").json()
+    nodes = {node["session_id"]: node for node in snapshot["branch_nodes"]}
+    assert nodes[direct]["created_by"] == "user"
+    assert nodes[direct]["folder_id"] == folder["folder_id"]
+    assert nodes[grandchild]["folder_id"] == nodes[direct]["child_folders"][0]["folder_id"]
+    assert api.post(sessions, json={"created_by": "ai", "parent_session_id": owner.session_id}).status_code == 409
+    assert api.post(sessions, json={"created_by": "ai", "parent_session_id": owner.session_id, "folder_name": " "}).status_code == 409
+    named = child(owner.session_id, created_by="ai", folder_name="  校对 ")
+    assert len(api.get(folders).json()["folders"]) == 2
+    target = f"{folders}/{spare['folder_id']}/move"
+    # Rejection leaves valid members in place; even a grandchild cannot be moved across parents.
+    assert api.post(target, json={"session_ids": [direct, grandchild]}).status_code == 409
+    assert set(api.get(path + "/deletion-preview").json()["session_ids"]) == {direct, grandchild, named}
+    assert api.post(target, json={"session_ids": [direct, named, direct, sibling]}).json()["moved_session_ids"] == [direct, named]
+    assert api.post(target, json={"session_ids": [direct, named]}).json()["moved_session_ids"] == []
+    assert api.get(path + "/deletion-preview").json()["session_ids"] == []
+    assert api.post(path + "/move", json={"session_ids": [direct, named]}).status_code == 200
+    preview = api.get(path + "/deletion-preview").json()
+    assert set(preview["session_ids"]) == {direct, grandchild, named}
+    assert api.request("DELETE", path, json={**preview, "protected_session_id": grandchild}).status_code == 409
+    deep = child(grandchild, folder_name="任务", created_by="ai")
+    assert api.request("DELETE", path, json=preview).status_code == 409
+    assert repository.get_session(PROJECT_ID, direct) is not None
+    preview = api.get(path + "/deletion-preview").json()
+    assert set(preview["session_ids"]) == {direct, grandchild, deep, named}
+    assert api.request("DELETE", path, json=preview).status_code == 204
+    reopened = _repository(tmp_path)
+    assert {s.session_id for s in reopened.list_sessions(PROJECT_ID)} == {owner.session_id, other.session_id, sibling}
+    nodes, _ = reopened.list_branch_graph(PROJECT_ID)
+    remaining = next(n for n in nodes if n.session_id == owner.session_id).child_folders
+    assert [f.folder_id for f in remaining] == [spare["folder_id"]]
+    empty = api.post(folders, json={}).json()
+    assert empty["name"] == "分组3"
+    assert api.post(folders, json={"name": "分组3"}).status_code == 409
+    assert api.post(folders, json={"name": " 新章节 "}).json()["name"] == "新章节"
+    assert api.request("DELETE", f"{folders}/{empty['folder_id']}", json={"session_ids": []}).status_code == 204
+
+
+def test_batch_child_creation_and_scoped_activity(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.routes.project import conversations
+    from app.core.errors import register_exception_handlers
+    from app.infra import conversation_runtime as live
+    from app.services.project.project_conversations import ProjectConversationService
+
+    repo = _repository(tmp_path)
+    owner = _create_session(repo, "主会话")
+    svc = ProjectConversationService(repo)
+    monkeypatch.setattr(conversations, "get_project_conversation_service", lambda: svc)
+    monkeypatch.setattr(conversations, "get_project_service", lambda: object())
+    monkeypatch.setattr(conversations, "get_role_configuration_application_service", lambda: object())
+    app = FastAPI()
+    app.include_router(conversations.router)
+    register_exception_handlers(app)
+    api = TestClient(app)
+    path = f"/projects/{PROJECT_ID}/conversations/{owner.session_id}/child-sessions"
+    def create(group, titles, **extra):
+        return api.post(path, json={"folder_name": group, "titles": titles, **extra})
+    assert create("坏数据", ["正常", " "]).status_code == 422
+    assert create("坏数据", []).status_code == 422
+    assert create("坏数据", ["一"], configuration={"title": "冲突"}).status_code == 400
+    assert repo.list_child_folders(PROJECT_ID, owner.session_id) == []
+
+    result = create("翻译", [" 第一章 ", "第二章", "第二章", "待派发"],
+                    configuration={"settings": {"max_tool_calls": 99}})
+    assert result.status_code == 201, result.text
+    sessions = result.json()["sessions"]
+    assert [s["title"] for s in sessions] == ["第一章", "第二章", "第二章", "待派发"]
+    a, b, c, d = [s["session_id"] for s in sessions]
+    assert len({a,b,c,d}) == 4
+    assert repo.get_session(PROJECT_ID, a).settings.max_tool_calls == 99
+    assert repo.get_state(PROJECT_ID)[0] == owner.session_id
+    assert create("其他", ["不应出现"]).status_code == 201
+    assert create("翻译", ["后续"]).status_code == 201
+    folder = next(f for f in repo.list_child_folders(PROJECT_ID, owner.session_id) if f["name"] == "翻译")
+    assert folder["child_count"] == 5
+    assert api.get(path, params={"folder_name": "不存在"}).status_code == 404
+    assert api.get(path, params={"folder_name": "翻译", "folder_id": folder["folder_id"]}).status_code == 400
+
+    def run(sid, rid, status, start, finish):
+        repo.begin_run(PROJECT_ID, sid, run_id=rid, user_message_id="u"+rid, started_at=start)
+        repo.settle_run(PROJECT_ID, sid, run_id=rid, status=status, error_code=None, error_message=None,
+                        attempt_count=1, settled_at=finish)
+    first = "2026-03-01T10:00:00+00:00"
+    completed = "2026-03-01T10:02:00+00:00"
+    failure = "2026-03-01T10:05:00+00:00"
+    run(a, "done", "done", first, completed)
+    run(a, "cancelled", "cancelled", completed, failure)
+    repo.save_session_runtime_status(PROJECT_ID, a, "running")  # stale persisted flag, no live run
+    run(b, "failed", "error", completed, failure)
+    repo.save_session_runtime_status(PROJECT_ID, b, "error")
+    baseline = datetime(2026, 4, 1, 9, tzinfo=UTC)
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return baseline
+    monkeypatch.setattr(live, "datetime", Clock)
+    from app.services.project import project_conversations as services
+    class QueryClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return baseline + timedelta(seconds=125)
+    monkeypatch.setattr(services, "datetime", QueryClock)
+    live.conversation_runtime.start(PROJECT_ID, c, "live")
+    try:
+        response = api.get(path, params={"folder_id": folder["folder_id"]}).json()
+        assert response["folder_name"] == "翻译"
+        rows = {row["session_id"]: row for row in response["sessions"]}
+        assert len(rows) == 5 and owner.session_id not in rows
+        assert rows[a]["runtime_status"] == "idle" and rows[a]["last_reply_completed_at"] == completed
+        assert rows[b]["runtime_status"] == "error" and rows[b]["error_at"] == failure
+        assert rows[c]["runtime_status"] == "running" and rows[c]["elapsed_seconds"] == 125
+        assert rows[c]["started_at"] == baseline.isoformat()
+        assert rows[d]["runtime_status"] == "idle" and rows[d]["last_reply_completed_at"] is None
+        assert api.get(path, params={"folder_name": "翻译"}).json() == response
+    finally:
+        live.conversation_runtime.update(PROJECT_ID, c, "live", outcome="done")
+
+
+def test_failed_batch_leaves_no_partial_group_or_directories(tmp_path, monkeypatch):
+    import pytest
+    from app.services.project.project_conversations import ProjectConversationService
+
+    repo = _repository(tmp_path)
+    owner = _create_session(repo)
+    original = repo._session_store.write_session
+    def write(directory, session):
+        if session.title == "第二章":
+            raise OSError("second write")
+        original(directory, session)
+    monkeypatch.setattr(repo._session_store, "write_session", write)
+    with pytest.raises(OSError, match="second write"):
+        ProjectConversationService(repo).create_grouped_sessions(
+            PROJECT_ID, owner.session_id, "专题", ["第一章","第二章"],
+            provider_id=None, model_id=None, reasoning_mode=None, settings=None,
+        )
+    assert [s.session_id for s in repo.list_sessions(PROJECT_ID)] == [owner.session_id]
+    assert repo.list_child_folders(PROJECT_ID, owner.session_id) == []
+    assert {p.name for p in (tmp_path/".Tiance/conversations/sessions").iterdir()} == {owner.session_id}
+
+
 def test_session_and_overview_order_stays_fixed_when_older_session_is_updated(tmp_path):
     repository = _repository(tmp_path)
     older = _create_session(repository, "较早创建")
@@ -316,7 +499,7 @@ def test_ai_created_child_keeps_lineage_without_joining_parent_history_tree(tmp_
         reasoning_mode=None,
         settings={"temperature": 0.4},
         parent_session_id=root.session_id,
-        created_by="ai",
+        folder_name="任务", created_by="ai",
         set_active=False,
     )
 
@@ -386,7 +569,7 @@ def test_old_branch_graph_version_is_rejected_without_compatibility_upgrade(tmp_
             reasoning_mode="high",
             settings={},
             parent_session_id=root.session_id,
-            created_by="ai",
+            folder_name="任务", created_by="ai",
             set_active=False,
         )
 
@@ -448,7 +631,7 @@ def test_child_and_fork_sibling_numbers_are_independent(tmp_path):
         reasoning_mode=None,
         settings=None,
         parent_session_id=root.session_id,
-        created_by="ai",
+        folder_name="任务", created_by="ai",
         set_active=False,
     )
     fork = repository.fork_session(
@@ -482,7 +665,7 @@ def test_child_model_override_requires_provider_and_model_together(tmp_path):
             reasoning_mode=None,
             settings=None,
             parent_session_id=root.session_id,
-            created_by="ai",
+            folder_name="任务", created_by="ai",
             set_active=False,
         )
 
@@ -515,7 +698,7 @@ def test_ai_child_creation_rolls_back_if_relation_write_fails(tmp_path):
             model_id=None,
             reasoning_mode=None,
             parent_session_id=root.session_id,
-            created_by="ai",
+            folder_name="任务", created_by="ai",
             set_active=False,
         )
 

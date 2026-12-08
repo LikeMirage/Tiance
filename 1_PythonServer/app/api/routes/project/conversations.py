@@ -1,9 +1,12 @@
 import asyncio
 from dataclasses import asdict
+from functools import partial
+from typing import Literal
 
 from fastapi import WebSocket, APIRouter, Query, status
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import BadRequestError, ConflictError, NotFoundError
+from app.domain.project.conversation_branch import ChildSessionFolder
 from app.core.shutdown_tasks import finish_thread, shutdown_tasks
 from app.schemas.llm.usage import LlmSessionUsageSummaryResponse
 from app.schemas.project import (
@@ -34,6 +37,10 @@ from app.schemas.project import (
     ProjectConversationStateSaveRequest,
     SaveConversationAsRoleRequest,
     SaveConversationAsRoleResponse,
+)
+from app.schemas.project.project_conversations import (
+    ChildSessionFolderCreateRequest, ChildSessionFolderDeleteRequest, ChildSessionFolderMoveRequest,
+    ChildSessionFolderRenameRequest, ConversationDraftEdit, ConversationReplyReadRequest, GroupedConversationCreateRequest,
 )
 from app.schemas.project.projects import ProjectResponse
 from app.schemas.project.project_conversations import ProjectConversationNavigationResponse, ProjectConversationCloneRequest
@@ -224,6 +231,11 @@ def list_project_conversation_summaries(project_id: str) -> dict:
     }
 
 
+@router.post("/{project_id}/conversations/{session_id}/read-reply", summary="Acknowledge a displayed reply")
+def acknowledge_conversation_reply(project_id: str, session_id: str, payload: ConversationReplyReadRequest) -> bool:
+    return get_project_conversation_service().acknowledge_reply(project_id, session_id, payload.message_id)
+
+
 @router.get("/{project_id}/conversations/{session_id}/detail", summary="Read one session settings and draft snapshot")
 def get_project_conversation_detail(project_id: str, session_id: str) -> dict:
     revision, sessions, _nodes, _variants, _active, states = (
@@ -251,6 +263,93 @@ def create_project_conversation(
     from app.services.application.conversation_creation import create_conversation
     return create_conversation(project_id, payload, service=get_project_conversation_service(),
                                projects=get_project_service(), roles=get_role_configuration_application_service())
+
+@router.post("/{project_id}/conversations/{session_id}/child-sessions", status_code=status.HTTP_201_CREATED)
+def create_grouped_sessions(project_id: str, session_id: str, payload: GroupedConversationCreateRequest) -> dict:
+    from app.services.application.conversation_creation import creation_configuration
+
+    if "title" in payload.configuration.model_fields_set:
+        raise BadRequestError("批量创建使用 titles 指定各会话标题。")
+    config = ProjectConversationCreateRequest(
+        **payload.configuration.model_dump(exclude_unset=True), parent_session_id=session_id, created_by="ai",
+    )
+    options = creation_configuration(project_id, config, projects=get_project_service(),
+                                     roles=get_role_configuration_application_service())
+    sessions = get_project_conversation_service().create_grouped_sessions(
+        project_id, session_id, payload.folder_name, payload.titles, **options,
+    )
+    return {"sessions": [{"session_id": s.session_id, "title": s.title} for s in sessions]}
+
+
+@router.get("/{project_id}/conversations/{session_id}/child-sessions")
+def list_grouped_sessions(project_id: str, session_id: str, folder_id: str | None = None,
+                          folder_name: str | None = None) -> dict:
+    if (folder_id is None) == (folder_name is None):
+        raise BadRequestError("请指定一个分组名称或分组 ID。")
+    return get_project_conversation_service().list_grouped_sessions(project_id, session_id, folder_id, folder_name)
+
+
+@router.post("/{project_id}/conversations/{session_id}/child-folders", status_code=status.HTTP_201_CREATED)
+def create_child_session_folder(
+    project_id: str, session_id: str, payload: ChildSessionFolderCreateRequest,
+) -> ChildSessionFolder:
+    return get_project_conversation_service().create_child_folder(project_id, session_id, payload.name)
+
+
+_CHILD_FOLDER_PATH = "/{project_id}/conversations/{session_id}/child-folders/{folder_id}"
+
+
+@router.get("/{project_id}/conversations/{session_id}/child-folders")
+def list_child_session_folders(project_id: str, session_id: str) -> dict:
+    return {"folders": get_project_conversation_service().list_child_folders(project_id, session_id)}
+
+
+@router.post(_CHILD_FOLDER_PATH + "/move")
+def move_child_sessions(project_id: str, session_id: str, folder_id: str, payload: ChildSessionFolderMoveRequest) -> dict:
+    changed = get_project_conversation_service().move_child_sessions(project_id, session_id, folder_id, payload.session_ids)
+    return {"moved_session_ids": changed}
+
+
+@router.patch(_CHILD_FOLDER_PATH)
+def rename_child_session_folder(
+    project_id: str, session_id: str, folder_id: str, payload: ChildSessionFolderRenameRequest,
+) -> ChildSessionFolder:
+    return get_project_conversation_service().rename_child_folder(project_id, session_id, folder_id, payload.name)
+
+
+@router.get(_CHILD_FOLDER_PATH + "/deletion-preview")
+def preview_child_folder_deletion(project_id: str, session_id: str, folder_id: str) -> dict:
+    return {"session_ids": get_project_conversation_service().folder_session_ids(project_id, session_id, folder_id)}
+
+
+@router.delete(_CHILD_FOLDER_PATH, status_code=status.HTTP_204_NO_CONTENT)
+@shutdown_tasks.request
+async def delete_child_session_folder(
+    project_id: str, session_id: str, folder_id: str, payload: ChildSessionFolderDeleteRequest,
+) -> None:
+    service = get_project_conversation_service()
+    ids = await asyncio.to_thread(service.folder_session_ids, project_id, session_id, folder_id)
+    if ids != tuple(sorted(payload.session_ids)):
+        raise ConflictError("分组中的会话已变更，请重新确认删除。")
+    if ids and payload.protected_session_id is not None:
+        await asyncio.to_thread(service.validate_session_deletion, project_id, None, session_ids=ids,
+                                protected_session_id=payload.protected_session_id)
+    await _stop_and_delete_sessions(
+        project_id, ids, partial(service.delete_child_folder, project_id, session_id, folder_id, ids, payload.protected_session_id),
+    )
+
+
+@router.get("/{project_id}/conversations/{session_id}/draft")
+def get_conversation_draft(project_id: str, session_id: str):
+    return {"draft": get_project_conversation_service().get_draft(project_id, session_id)}
+
+
+@router.put("/{project_id}/conversations/{session_id}/draft")
+def edit_conversation_draft(project_id: str, session_id: str, payload: ConversationDraftEdit):
+    return get_project_conversation_service().edit_draft(
+        project_id, session_id, payload.base, payload.draft, payload.origin,
+    )
+
 
 @router.patch(
     "/{project_id}/conversations/state",
@@ -435,7 +534,7 @@ async def clone_project_conversation(project_id: str, session_id: str, payload: 
     result = await finish_thread(
         get_project_conversation_service().fork_session,
         project_id, session_id, source_message_id=payload.source_message_id,
-        draft=None, references=None, created_by="ai", configuration=changes,
+        draft=None, references=None, created_by="ai", configuration=changes, folder_name=payload.folder_name,
     )
     return {"session": ProjectConversationSessionResponse.from_domain(result.session),
             "state": ProjectConversationSessionStateResponse.from_domain(result.state),
@@ -485,6 +584,13 @@ async def _delete_project_conversations(
         session_ids=tuple(payload.session_ids),
         **protection,
     )
+    await _stop_and_delete_sessions(
+        project_id, selected_session_ids,
+        partial(service.delete_session, project_id, session_id, session_ids=selected_session_ids, **protection),
+    )
+
+
+async def _stop_and_delete_sessions(project_id: str, selected_session_ids: tuple[str, ...], commit) -> None:
     runs = get_conversation_run_manager()
     with runs.prevent_new_runs(project_id, selected_session_ids):
         await asyncio.gather(*(
@@ -506,13 +612,7 @@ async def _delete_project_conversations(
             for selected_session_id in selected_session_ids
         ))
         shutdown_tasks.commit_started()
-        await finish_thread(
-            service.delete_session,
-            project_id,
-            session_id,
-            session_ids=selected_session_ids,
-            **protection,
-        )
+        await finish_thread(commit)
 
 
 @router.get(
@@ -546,6 +646,7 @@ def list_project_conversation_messages(
     ),
     before_message_id: str | None = Query(default=None),
     after_message_id: str | None = Query(default=None),
+    process_details: Literal["full", "on_expand"] = "full",
 ) -> ProjectConversationMessageListResponse:
     service = get_project_conversation_service()
     page = service.list_messages_page(
@@ -557,7 +658,7 @@ def list_project_conversation_messages(
         after_message_id=after_message_id,
     )
     messages = get_llm_usage_service().with_message_costs(project_id, session_id, page.items)
-    items = [ProjectConversationMessageResponse.from_domain(message) for message in messages]
+    items = ProjectConversationMessageListResponse.history_items(messages, on_expand=process_details == "on_expand")
     return ProjectConversationMessageListResponse(
         project_id=project_id,
         session_id=session_id,

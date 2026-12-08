@@ -11,8 +11,16 @@ from app.schemas.project import ProjectFileContentSaveRequest, ProjectFileNodeRe
 from app.services.editor_local_files import local_path, read_local_text, resolve_file_reference
 from app.services.file_preview.assets import asset_media_type
 from app.services.file_preview.runtime import preview_file, validate_asset_version
+from app.api.routes.archive_preview import add_archive_preview
 
 router = APIRouter(prefix="/editor", tags=["editor"])
+
+
+def _archive_file(path: str):
+    return local_path(path)
+
+
+add_archive_preview(router, "/local/files/preview", _archive_file)
 
 
 class FileReferenceRequest(BaseModel):

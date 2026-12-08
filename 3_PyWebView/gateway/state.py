@@ -39,10 +39,11 @@ def reveal(value):
 class Settings:
     def __init__(self, data_root):
         self.path = settings_path(data_root)
-        self.values = dict(localBypassEnabled=False, httpsEnabled=False, httpsPort=18443,
+        self.values = dict(localBypassEnabled=True, httpsEnabled=False, httpsPort=18443,
                            certificatePath="", certificatePassword=None, passwordHash=None,
                            passwordSalt=None, deviceId=None, deviceKey=None, invite=None, revision=0, maxWebBrowsers=1,
-                           webIpBans={}, webBanOwner=None)
+                           webIpBans={}, webIpAllows={}, webListEnabled=None, webListMode="black",
+                           webBanOwner=None, webClientName="")
         self.values.update(read_settings(self.path))
 
     def update(self, **changes):
@@ -86,7 +87,7 @@ def hash_password(password):
 
 
 def matches(password, settings):
-    return bool(isinstance(password, str) and 0 < len(password) <= 256 and settings["passwordHash"]
+    return bool(isinstance(password, str) and password and settings["passwordHash"]
                 and hmac.compare_digest(derive(password, bytes.fromhex(settings["passwordSalt"])).hex(),
                                         settings["passwordHash"]))
 

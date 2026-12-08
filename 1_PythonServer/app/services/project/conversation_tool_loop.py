@@ -925,10 +925,15 @@ class ConversationToolLoop:
                             capability=prepared.capability,
                             tool_project_id=prepared.tool_project_id,
                         )
-                        yield ChatStreamEvent(
-                            kind=ChatStreamEventKind.CLIENT_TOOL_REQUEST,
-                            client_tool_request=client_request,
-                        )
+                        try:
+                            yield ChatStreamEvent(
+                                kind=ChatStreamEventKind.CLIENT_TOOL_REQUEST,
+                                client_tool_request=client_request,
+                            )
+                        except (asyncio.CancelledError, GeneratorExit):
+                            # The generator can close before wait_for_result takes ownership.
+                            await self._client_tool_bridge_service.discard_request(client_request.request_id)
+                            raise
                         try:
                             client_result = await self._client_tool_bridge_service.wait_for_result(
                                 client_request.request_id,

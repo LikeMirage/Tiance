@@ -153,6 +153,8 @@ test("只收回自动展开的项目；手动展开跨切换、列表重挂载�
 });
 
 test("展开非当前项目及其会话层级只读总览，点击子会话才请求切换", async t => {
+  const now = Date.now() + 60_000;
+  t.mock.method(Date, "now", () => now);
   const reads = [], selected = [];
   t.mock.method(globalThis, "fetch", async url => {
     reads.push(String(url));
@@ -161,8 +163,8 @@ test("展开非当前项目及其会话层级只读总览，点击子会话才�
       usage: { total_tokens: 0 },
     }));
     return Response.json({ project: projects[0], sessions, session_relations: [
-      { session_id: "parent", branch_id: "p", relation_kind: "root", deleted_at: null },
-      { session_id: "child", branch_id: "c", parent_branch_id: "p", parent_session_id: "parent", relation_kind: "child", deleted_at: null },
+      { session_id: "parent", branch_id: "p", relation_kind: "root", child_folders: [{folder_id: "f", name: "翻译"}], deleted_at: null },
+      { session_id: "child", branch_id: "c", parent_branch_id: "p", parent_session_id: "parent", relation_kind: "child", folder_id: "f", deleted_at: null },
     ] });
   });
   const list = await listHarness(false, async (...args) => { selected.push(args); return true; });
@@ -179,6 +181,9 @@ test("展开非当前项目及其会话层级只读总览，点击子会话才�
     const group = list.view.root.findAllByType("button").find(button =>
       button.findAllByProps({ children: "projectOverview.card.childSessionGroup" }).length > 0);
     await act(async () => group.props.onClick());
+    const folder = list.view.root.findAllByType("button").find(button =>
+      button.findAllByProps({ children: "翻译" }).length > 0);
+    await act(async () => folder.props.onClick());
     assert.deepEqual(selected, []);
     assert.deepEqual(list.selections, []);
     const child = list.view.root.findAllByType("button").find(button =>
@@ -193,6 +198,8 @@ test("展开非当前项目及其会话层级只读总览，点击子会话才�
 });
 
 test("总览切到子会话时，接管悬浮预加载并展开选中路径，等待期间没有加载文字", async t => {
+  const now = Date.now() + 120_000;
+  t.mock.method(Date, "now", () => now);
   const reads = [];
   let finish;
   t.mock.method(globalThis, "fetch", async url => {
@@ -203,8 +210,8 @@ test("总览切到子会话时，接管悬浮预加载并展开选中路径，�
     return Response.json({ project, sessions: ["parent", "child"].map((id, index) => ({
       session_id: id, title: id, sequence_number: index + 1, runtime_status: "idle", usage: {},
     })), session_relations: [
-      { session_id: "parent", relation_kind: "root", deleted_at: null },
-      { session_id: "child", parent_session_id: "parent", relation_kind: "child", deleted_at: null },
+      { session_id: "parent", relation_kind: "root", child_folders: [{folder_id: "f", name: "翻译"}], deleted_at: null },
+      { session_id: "child", parent_session_id: "parent", relation_kind: "child", folder_id: "f", deleted_at: null },
     ] });
   });
   const list = await listHarness();

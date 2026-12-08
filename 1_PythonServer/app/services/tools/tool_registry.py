@@ -32,6 +32,7 @@ from app.services.tools.dynamic_tool_prompt import dynamic_tool_directory_entry_
 class _ToolRegistryIndex:
     entries: tuple[ToolRegistryEntry, ...]
     by_name: dict[str, ToolRegistryEntry]
+    by_project_id: dict[str, ToolRegistryEntry]
     enabled_by_name: dict[str, ToolRegistryEntry]
     metadata_by_name: dict[str, ToolMetadataSnapshot]
     search_text_by_name: dict[str, str]
@@ -40,6 +41,7 @@ class _ToolRegistryIndex:
 _EMPTY_INDEX = _ToolRegistryIndex(
     entries=(),
     by_name={},
+    by_project_id={},
     enabled_by_name={},
     metadata_by_name={},
     search_text_by_name={},
@@ -68,6 +70,10 @@ class ToolRegistryService:
         if enabled_only:
             entries = tuple(entry for entry in entries if entry.enabled)
         return _sort_entries(entries)
+
+    def get_project_entry(self, project_id: str) -> ToolRegistryEntry | None:
+        with self._lock:
+            return self._index.by_project_id.get(project_id)
 
     def get_enabled_entry(self, tool_name: str) -> ToolRegistryEntry | None:
         with self._lock:
@@ -184,6 +190,7 @@ def _build_index(
     return _ToolRegistryIndex(
         entries=entries,
         by_name={entry.tool_name: entry for entry in entries},
+        by_project_id={entry.project_id: entry for entry in entries},
         enabled_by_name={
             entry.tool_name: entry
             for entry in entries

@@ -1,5 +1,10 @@
 @import "./theme.css";
 
+@media (any-pointer: coarse) {
+  :root { -webkit-tap-highlight-color: transparent; }
+  :where(button, a[href], [role="button"], [role="treeitem"]):not(:disabled):active { opacity: .75; }
+}
+
 *,
 *::before,
 *::after {

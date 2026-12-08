@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { MutableRefObject } from "react";
 
 import type { ConversationRuntimeStatus } from "../../../entities/llm-chat/model/conversation";
@@ -16,8 +16,12 @@ import { createToolProjectClientToolRegistration } from "../../client-tools/mode
 import { createRoleProjectClientToolRegistration } from "../../client-tools/model/roleProjectClientTool";
 import type { ConversationSessionsReloadResult } from "./useConversationSessions";
 import { useMobileDesktopBridge } from "../../mobile-access/model/useMobileDesktopBridge";
+import { useDesktopShell } from "../../desktop-shell/model/useDesktopShell";
+import { registerDesktopToolPanel } from "../../client-tools/model/desktopToolReceiver";
 
 type UseChatPanelClientToolRegistryInput = {
+  isActive: boolean;
+  projectId: string | null;
   serveMobileDesktopBridge: boolean;
   activateSession: (sessionId: string) => void;
   activeProjectIdRef: MutableRefObject<string | null>;
@@ -34,6 +38,8 @@ type UseChatPanelClientToolRegistryInput = {
 };
 
 export function useChatPanelClientToolRegistry({
+  isActive,
+  projectId,
   serveMobileDesktopBridge,
   activateSession,
   activeProjectIdRef,
@@ -83,6 +89,10 @@ export function useChatPanelClientToolRegistry({
   ]);
   combinedClientToolExecutorRef.current = clientToolRegistry.execute;
   combinedClientToolCapabilitiesRef.current = clientToolRegistry.capabilities;
+  const { state: { available: nativeDesktop } } = useDesktopShell();
+  useEffect(() => {
+    if (nativeDesktop) return registerDesktopToolPanel({ active: isActive, projectId, registry: clientToolRegistry });
+  }, [nativeDesktop, isActive, projectId, clientToolRegistry]);
   useMobileDesktopBridge(combinedClientToolExecutorRef, combinedClientToolCapabilitiesRef, serveMobileDesktopBridge);
 
   return {

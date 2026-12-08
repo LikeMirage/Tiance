@@ -142,6 +142,7 @@ def _session_to_overview(
         sequence_number=session.sequence_number,
         title=session.title,
         runtime_status=runtime_status,
+        unread_reply_id=state.unread_reply_id if state else None,
         provider_id=session.provider_id,
         model_id=session.model_id,
         message_count=session.message_count,

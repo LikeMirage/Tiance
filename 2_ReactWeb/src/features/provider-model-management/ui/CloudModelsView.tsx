@@ -5,7 +5,7 @@ import { ModelManagementError } from "./ModelManagementError";
 import type { ModelCheckState } from "./providerModelManagementUiTypes";
 
 type CloudModelsViewProps = {
-  hasAnyProviderApiKey: boolean;
+  canTestModels: boolean;
   modelCheckStates: Record<string, ModelCheckState>;
   modelManagementPanel: UseModelManagementPanelResult;
   onTestModel: (modelId: string, label: string) => Promise<void>;
@@ -14,7 +14,7 @@ type CloudModelsViewProps = {
 };
 
 export function CloudModelsView({
-  hasAnyProviderApiKey,
+  canTestModels,
   modelCheckStates,
   modelManagementPanel,
   onTestModel,
@@ -28,7 +28,7 @@ export function CloudModelsView({
         addedModelIds={modelManagementPanel.addedCustomModels.map((model) => model.modelId)}
         addingModelIds={modelManagementPanel.addingDiscoveredModelIds}
         deletingModelIds={modelManagementPanel.deletingCustomModelIds}
-        isTestingDisabled={!hasAnyProviderApiKey}
+        isTestingDisabled={!canTestModels}
         modelCheckStates={modelCheckStates}
         onTestModel={onTestModel}
         providerModelDiscovery={providerModelDiscovery}

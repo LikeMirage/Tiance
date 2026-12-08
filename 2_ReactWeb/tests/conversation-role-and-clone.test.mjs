@@ -47,7 +47,7 @@ function execute(args) {
 
 test("创建选择完整角色配置，模型来自角色且不激活界面", async () => {
   const mutations = setup();
-  const result = await execute({ action: "create_session", configuration: { role_project_id: "role-id" } });
+  const result = await execute({ action: "create_session", folder_name: "工作组", configuration: { role_project_id: "role-id" } });
   assert.equal(result.ok, true, result.error);
   const body = mutations[0].body;
   assert.equal(body.model_id, "role-model");
@@ -59,12 +59,13 @@ test("创建选择完整角色配置，模型来自角色且不激活界面", as
 
 test("复刻走独立分支入口，角色加调用者模型再叠加显式设置", async () => {
   const mutations = setup();
-  const result = await execute({ action: "clone_session", source_message_id: "user-1", configuration: {
+  const result = await execute({ action: "clone_session", folder_name: "工作组", source_message_id: "user-1", configuration: {
     role_project_id: "role-id", model_source: "caller", settings: { temperature: 0.7 },
   } });
   assert.equal(result.ok, true, result.error);
   assert.equal(mutations.length, 1);
   assert.ok(mutations[0].path.endsWith("/caller-session/clone"));
+  assert.equal(mutations[0].body.folder_name, "工作组");
   const config = mutations[0].body.configuration;
   assert.equal(config.provider_id, "provider-a");
   assert.equal(config.model_id, "model-a");
@@ -88,14 +89,14 @@ test("修改指定会话能换角色并继承调用者模型，非目标会话�
 
 test("角色不存在、模型来源冲突或模型不支持的推理配置均先拒绝再创建", async () => {
   let mutations = setup({ missingRole: true });
-  assert.equal((await execute({ action: "clone_session", configuration: { role_project_id: "role-id" } })).ok, false);
+  assert.equal((await execute({ action: "clone_session", folder_name: "工作组", configuration: { role_project_id: "role-id" } })).ok, false);
   assert.equal(mutations.length, 0);
   for (const configuration of [
     { model_source: "caller", model_id: "model-a", provider_id: "provider-a" },
     { role_project_id: "role-id", reasoning_mode: "high" },
   ]) {
     mutations = setup();
-    assert.equal((await execute({ action: "create_session", configuration })).ok, false);
+    assert.equal((await execute({ action: "create_session", folder_name: "工作组", configuration })).ok, false);
     assert.equal(mutations.length, 0);
   }
 });

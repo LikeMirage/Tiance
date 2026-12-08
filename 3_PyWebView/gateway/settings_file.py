@@ -24,6 +24,23 @@ def visitor_ip(value):
     return str(getattr(ip, "ipv4_mapped", None) or ip)
 
 
+IP_LIST_KEYS = {"black": "webIpBans", "white": "webIpAllows"}
+
+
+def ip_list_enabled(values):
+    # Older desktops had an always-active blacklist, including bans imported on first connect.
+    enabled = values.get("webListEnabled")
+    return bool(values["webIpBans"]) if enabled is None else enabled
+
+
+def denies_visitor(values, ip):
+    if not ip_list_enabled(values):
+        return False
+    mode = values["webListMode"]
+    listed = ip in values[IP_LIST_KEYS[mode]]
+    return ip == "unknown" or (not listed if mode == "white" else listed)
+
+
 def read_settings(path):
     try:
         raw = path.read_bytes()
@@ -47,15 +64,22 @@ def parse_settings(raw):
     limit = values.get("maxWebBrowsers", 1)
     if type(limit) is not int or not 0 <= limit <= 2**31 - 1:
         raise InvalidSecuritySettings("远程网页的在线浏览器上限无效。")
-    bans = values.get("webIpBans", {})
     try:
-        if not isinstance(bans, dict) or len(bans) > 8192 or any(
-            visitor_ip(ip) != ip or not isinstance(row, dict) or type(row.get("added")) is not int
-            for ip, row in bans.items()
-        ):
+        for key in IP_LIST_KEYS.values():
+            entries = values.get(key, {})
+            if not isinstance(entries, dict) or len(entries) > 8192 or any(
+                visitor_ip(ip) != ip or not isinstance(row, dict) or type(row.get("added")) is not int
+                for ip, row in entries.items()
+            ):
+                raise ValueError
+        if (values.get("webListMode", "black") not in ("black", "white")
+                or type(values.get("webListEnabled")) not in (bool, type(None))):
             raise ValueError
     except ValueError as exc:
-        raise InvalidSecuritySettings("本机 TianceWeb 黑名单格式无效。") from exc
+        raise InvalidSecuritySettings("本机 TianceWeb IP 名单格式无效。") from exc
+    name = values.get("webClientName", "")
+    if not isinstance(name, str) or len(name) > 128 or (name and not name.isprintable()):
+        raise InvalidSecuritySettings("TianceWeb 客户端名称无效。")
     hashed, salt = values["passwordHash"], values["passwordSalt"]
     if (hashed, salt) != (None, None) and not (
         isinstance(hashed, str) and re.fullmatch("[0-9a-fA-F]{64}", hashed)

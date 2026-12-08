@@ -56,7 +56,7 @@ async function setup() {
   };
   const http = { HttpRequestError: class extends Error {}, fetchJson: async (url, options) => {
     assert.equal(url, "/api/workspace/last-opened");
-    if (!options) return structuredClone(saved);
+    if ((options?.method ?? "GET") === "GET") return structuredClone(saved);
     assert.equal(options.method, "PUT");
     return new Promise((resolve, reject) => writes.push({ input: JSON.parse(options.body), resolve, reject }));
   } };
@@ -224,11 +224,14 @@ test("deleting a project preserves other categories and an emptied category has 
 });
 
 
-test("project navigation persists before session loading; session confirmation never writes global state", async () => {
+test("project navigation shares the explicit session before loading and avoids a duplicate save on confirmation", async () => {
   await setup();
   await act(async () => catalog.selectProject("a3", "explicit-session"));
   assert.equal(catalog.selectedSessionId, "explicit-session");
-  assert.deepEqual(writes.map(item => item.input), [{ category_id: "a", project_id: "a3" }]);
+  assert.equal(writes.length, 1);
+  const { origin, ...selection } = writes[0].input;
+  assert.ok(origin);
+  assert.deepEqual(selection, { project_id: "a3", session_id: "explicit-session" });
   await act(async () => writes[0].resolve(workspace()));
   await act(async () => catalog.confirmSessionSelection("a3", "confirmed-session"));
   assert.equal(catalog.selectedSessionId, "confirmed-session");

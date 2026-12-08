@@ -9,6 +9,7 @@ import {
 } from "../../../shared/theme";
 import type { ClientToolExecutor } from "../../client-tools/model/clientToolBridge";
 import { unsupportedClientToolResult } from "../../client-tools/model/clientToolBridge";
+import { isTianceWebOrigin } from "../../../services/http/relayReads";
 import {
   cancelClientToolRequest,
   runClientToolRequestOnce,
@@ -18,6 +19,7 @@ export async function handleClientToolRequest(
   request: ChatClientToolRequestEvent,
   executor: ClientToolExecutor | null | undefined,
 ) {
+  if (request.project_id && request.session_id && request.client_capability && isTianceWebOrigin()) return;
   const resolvedExecutor: ClientToolExecutor = executor
     ?? (async (pendingRequest) => unsupportedClientToolResult(pendingRequest.name));
   await runClientToolRequestOnce(request, resolvedExecutor);

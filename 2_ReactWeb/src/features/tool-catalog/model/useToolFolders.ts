@@ -62,6 +62,7 @@ export function useToolFolders(
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [displayedToolsetId, setDisplayedToolsetId] = useState<string | null>(null);
   const [displayedReadonly, setDisplayedReadonly] = useState(true);
+  const loadingToolsetIdRef = useRef<string | null>(null);
   const displayedToolsetIdRef = useRef<string | null>(null);
   const folderCacheRef = useRef(new Map<string, ToolFolderCacheEntry>());
 
@@ -79,7 +80,7 @@ export function useToolFolders(
       setDisplayedReadonly(true);
       setExpandedFolderId(null);
       setSelectedFolderId(null);
-      return () => { cancelled = true; };
+      return;
     }
 
     const cached = folderCacheRef.current.get(toolsetId);
@@ -103,6 +104,7 @@ export function useToolFolders(
     }
 
     const load = async () => {
+      loadingToolsetIdRef.current = toolsetId;
       if (!cached) {
         setState("loading");
         setError(null);
@@ -141,17 +143,34 @@ export function useToolFolders(
           setDisplayedToolsetId(previousDisplayedToolsetId);
         }
         setState(hasDisplayedContent ? "ready" : "error");
+      } finally {
+        if (!cancelled) loadingToolsetIdRef.current = null;
       }
     };
 
     void load();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      loadingToolsetIdRef.current = null;
+    };
   }, [readonly, requestKey, toolsetId]);
 
   useEffect(() =>
     subscribeToolCatalogChanges((change) => {
       if (change.sourceId === sourceIdRef.current) return;
       if (change.kind !== "folders" && change.kind !== "metadata") return;
+      if (change.kind === "metadata" && change.toolsetId && change.folderId && change.runtimeSettings) {
+        const cached = folderCacheRef.current.get(change.toolsetId);
+        if (cached) {
+          const items = cached.items.map((folder) => folder.project_id === change.folderId
+            ? { ...folder, runtime_settings: change.runtimeSettings } : folder);
+          folderCacheRef.current.set(change.toolsetId, { ...cached, items });
+          if (change.toolsetId === displayedToolsetIdRef.current) setItems(items);
+        }
+        // Revalidate any list read that might have started before the save.
+        if (loadingToolsetIdRef.current === change.toolsetId) setRequestKey((current) => current + 1);
+        return;
+      }
       if (change.toolsetId && change.toolsetId !== displayedToolsetIdRef.current) {
         folderCacheRef.current.delete(change.toolsetId);
         return;

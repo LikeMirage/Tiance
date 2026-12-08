@@ -932,6 +932,7 @@ class ProjectConversationStreamService:
                 self._persistence.settle_run,
                 request,
                 status="done",
+                reply_id=assistant_message.message_id,
                 attempt_count=upstream_attempt_index,
             )
             await self._settlement.record_ai_run_elapsed(
@@ -1016,7 +1017,8 @@ class ProjectConversationStreamService:
                 # A follow-up failure cannot invalidate an already saved answer.
                 await asyncio.to_thread(self._persistence.save_runtime_status, request, "idle")
                 await asyncio.to_thread(self._persistence.settle_run, request,
-                                        status="done", attempt_count=upstream_attempt_index)
+                                        status="done", reply_id=final_assistant_message.message_id,
+                                        attempt_count=upstream_attempt_index)
                 await self._settlement.record_ai_run_elapsed(
                     request, run_user_message, final_assistant_message, run_started_at=run_started_at,
                 )

@@ -1,6 +1,11 @@
 {
   "version": 1,
   "actions": {
+    "frames": [
+      {
+        "op": "frames"
+      }
+    ],
     "observe": [
       {
         "op": "inspect",
@@ -9,7 +14,9 @@
           "limit": "limit",
           "query": "query",
           "kind": "kind",
-          "scope": "scope"
+          "scope": "scope",
+          "frame_id": "frame_id",
+          "frame_scope": "frame_scope"
         }
       }
     ],
@@ -19,7 +26,9 @@
         "bind": {
           "offset": "offset",
           "limit": "limit",
-          "scope": "scope"
+          "scope": "scope",
+          "frame_id": "frame_id",
+          "frame_scope": "frame_scope"
         }
       }
     ],
@@ -30,7 +39,9 @@
           "query": "query",
           "offset": "offset",
           "limit": "limit",
-          "scope": "scope"
+          "scope": "scope",
+          "frame_id": "frame_id",
+          "frame_scope": "frame_scope"
         }
       }
     ],
@@ -40,10 +51,13 @@
         "defaults": {
           "text_limit": 600,
           "limit": 6,
-          "scope": "main"
+          "scope": "main",
+          "frame_scope": "all"
         },
         "bind": {
-          "scope": "scope"
+          "scope": "scope",
+          "frame_scope": "frame_scope",
+          "frame_id": "frame_id"
         }
       }
     ],
@@ -53,7 +67,8 @@
         "bind": {
           "offset": "offset",
           "limit": "limit",
-          "ref": "select_ref"
+          "ref": "select_ref",
+          "frame_id": "frame_id"
         }
       }
     ],
@@ -64,7 +79,17 @@
           "query": "query",
           "condition": "condition",
           "kind": "kind",
-          "scope": "scope"
+          "scope": "scope",
+          "frame_id": "frame_id",
+          "frame_scope": "frame_scope",
+          "ref": "ref",
+          "expected_value": "expected_value",
+          "baseline_value": "baseline_value",
+          "attribute": "attribute",
+          "baseline_count": "baseline_count",
+          "stable_ms": "stable_ms",
+          "timeout_ms": "timeout_ms",
+          "poll_interval_ms": "poll_interval_ms"
         }
       }
     ],
@@ -72,7 +97,8 @@
       {
         "op": "click",
         "bind": {
-          "ref": "ref"
+          "ref": "ref",
+          "frame_id": "frame_id"
         }
       }
     ],
@@ -80,7 +106,8 @@
       {
         "op": "click",
         "bind": {
-          "ref": "ref"
+          "ref": "ref",
+          "frame_id": "frame_id"
         }
       },
       {
@@ -89,7 +116,17 @@
           "query": "query",
           "condition": "condition",
           "kind": "kind",
-          "scope": "scope"
+          "scope": "scope",
+          "frame_id": "frame_id",
+          "frame_scope": "frame_scope",
+          "expected_value": "expected_value",
+          "baseline_value": "baseline_value",
+          "attribute": "attribute",
+          "baseline_count": "baseline_count",
+          "stable_ms": "stable_ms",
+          "timeout_ms": "timeout_ms",
+          "poll_interval_ms": "poll_interval_ms",
+          "ref": "check_ref"
         }
       }
     ],
@@ -98,7 +135,8 @@
         "op": "fill",
         "bind": {
           "ref": "ref",
-          "text": "text"
+          "text": "text",
+          "frame_id": "frame_id"
         }
       }
     ],
@@ -107,13 +145,15 @@
         "op": "fill",
         "bind": {
           "ref": "ref",
-          "text": "text"
+          "text": "text",
+          "frame_id": "frame_id"
         }
       },
       {
         "op": "click",
         "bind": {
-          "ref": "button_ref"
+          "ref": "button_ref",
+          "frame_id": "frame_id"
         }
       }
     ],
@@ -122,8 +162,71 @@
         "op": "scroll",
         "bind": {
           "pixels": "pixels",
-          "ref": "region_ref"
+          "ref": "region_ref",
+          "frame_id": "frame_id"
         }
+      }
+    ],
+    "hover": [
+      {
+        "op": "hover",
+        "bind": {
+          "ref": "hover_ref",
+          "frame_id": "frame_id"
+        }
+      }
+    ],
+    "press": [
+      {
+        "op": "press",
+        "bind": {
+          "ref": "ref",
+          "key": "key",
+          "modifiers": "modifiers",
+          "frame_id": "frame_id"
+        }
+      }
+    ],
+    "set_checked": [
+      {
+        "op": "set_checked",
+        "bind": {
+          "ref": "ref",
+          "checked": "checked",
+          "frame_id": "frame_id"
+        }
+      }
+    ],
+    "upload": [
+      {
+        "op": "upload",
+        "bind": {
+          "ref": "ref",
+          "file_paths": "file_paths",
+          "frame_id": "frame_id"
+        }
+      }
+    ],
+    "download": [
+      {
+        "op": "click",
+        "bind": {
+          "ref": "ref",
+          "frame_id": "frame_id"
+        }
+      },
+      {
+        "op": "wait_download",
+        "bind": {
+          "expected_name": "expected_name",
+          "timeout_ms": "timeout_ms",
+          "poll_interval_ms": "poll_interval_ms"
+        }
+      }
+    ],
+    "downloads": [
+      {
+        "op": "read_downloads"
       }
     ]
   }

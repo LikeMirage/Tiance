@@ -2,6 +2,9 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from json import dumps, loads
 from typing import Any
+from threading import Lock
+
+from app.infra.workspace_catalog_changes import workspace_catalog_changes
 
 from app.core.errors import BadRequestError, NotFoundError
 from app.domain.workspace_state import (
@@ -39,6 +42,7 @@ class WorkspaceStateService:
         project_repository: ProjectRepository,
     ) -> None:
         self._project_repository = project_repository
+        self._selection_lock = Lock()
 
     def get_last_opened(self) -> WorkspaceLastOpenedState:
         raw = self._project_repository.get_metadata_value(WORKSPACE_LAST_OPENED_KEY)
@@ -216,7 +220,19 @@ class WorkspaceStateService:
         *,
         category_id: str | None = None,
         project_id: str | None = None,
+        session_id: str | None = None,
+        origin: str | None = None,
     ) -> WorkspaceLastOpenedState:
+        with self._selection_lock:
+            state = self._save_selection(category_id, project_id)
+            if origin and state.project_id:
+                workspace_catalog_changes.publish_selection({
+                    "project_id": state.project_id, "session_id": session_id,
+                    "origin": origin, "updated_at": state.updated_at,
+                })
+            return state
+
+    def _save_selection(self, category_id: str | None, project_id: str | None) -> WorkspaceLastOpenedState:
         category = _request_category_id(category_id)
         project = None
         if project_id is not None and project_id.strip():

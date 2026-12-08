@@ -328,12 +328,6 @@
   pointer-events: none;
 }
 
-.toolset-overview--summary-loading .toolset-overview__runtime-switch,
-.toolset-overview--summary-loading .toolset-overview__runtime-switch i,
-.toolset-overview--summary-loading .toolset-overview__runtime-switch i::after {
-  transition: none;
-}
-
 html.ds-window-resizing .toolset-overview__card,
 html.ds-window-resizing .toolset-overview__card-actions,
 html.ds-window-resizing .toolset-overview__card-action,

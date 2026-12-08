@@ -52,11 +52,10 @@ export function useProviderCanvasController({
   const [testingModelIds, setTestingModelIds] = useState<string[]>([]);
   const [modelCheckStates, setModelCheckStates] = useState<Record<string, ModelCheckState>>({});
   const [providerProtocolError, setProviderProtocolError] = useState<string | null>(null);
-  const hasAnyProviderApiKey =
-    selectedProviderDraft !== null &&
-    selectedProviderDraft.apiKeys.some(
-      (apiKey) => apiKey.value.trim().length > 0 || apiKey.hasStoredApiKey,
-    );
+  const canTestModels = Boolean(selectedProviderDraft?.apiBaseUrl.trim())
+    && !providerConfigState.isLoading
+    && !providerConfigState.selectedLoadError
+    && providerConfigState.savingProviderId === null;
 
   const clearModelCheckResetTimer = (modelId: string) => {
     const timerId = modelCheckResetTimersRef.current.get(modelId);
@@ -199,12 +198,12 @@ export function useProviderCanvasController({
       setModelCheckStates((current) => ({
         ...current,
         [modelId]: {
-          message: t("providerCanvas.modelCheck.passed", {
-            key: result.selected_api_key_hint
-              ?? result.selected_key_id
-              ?? t("providerCanvas.modelCheck.currentKey"),
-            model: label || result.model_id,
-          }),
+          message: result.selected_key_id
+            ? t("providerCanvas.modelCheck.passed", {
+              key: result.selected_api_key_hint || result.selected_key_id,
+              model: label || result.model_id,
+            })
+            : t("providerCanvas.modelManagement.test.success"),
           tone: "success",
         },
       }));
@@ -244,7 +243,7 @@ export function useProviderCanvasController({
   ];
   return {
     apiKeyInputRefs,
-    hasAnyProviderApiKey,
+    canTestModels,
     modelCheckStates,
     modelManagementPanel,
     modelModeTabs,

@@ -29,13 +29,13 @@ def prepare(services, monkeypatch):
 def test_role_is_complete_base_and_explicit_caller_model_is_last(services, monkeypatch):
     project, parent, role = prepare(services, monkeypatch)
     exact = routes.create_project_conversation(project.project_id, ProjectConversationCreateRequest(
-        created_by="ai", parent_session_id=parent.session_id, activate=False, role_project_id=role.project_id))
+        folder_name="任务", created_by="ai", parent_session_id=parent.session_id, activate=False, role_project_id=role.project_id))
     assert exact.provider_id == "role-provider" and exact.model_id == "role-model"
     assert exact.reasoning_mode is None
     assert exact.settings.system_prompt == "role prompt"
     assert exact.role_project_id == role.project_id
     custom = routes.create_project_conversation(project.project_id, ProjectConversationCreateRequest(
-        created_by="ai", parent_session_id=parent.session_id, activate=False, role_project_id=role.project_id,
+        folder_name="任务", created_by="ai", parent_session_id=parent.session_id, activate=False, role_project_id=role.project_id,
         provider_id=parent.provider_id, model_id=parent.model_id, reasoning_mode=None,
         settings={"system_prompt": "override"}))
     assert custom.model_id == parent.model_id and custom.reasoning_mode is None
@@ -48,7 +48,7 @@ def test_no_model_in_role_does_not_secretly_fall_back_to_parent(services, monkey
     project, parent, role = prepare(services, monkeypatch)
     (Path(role.root_path) / "model.json").write_text(dumps({"provider_id": None, "model_id": None, "reasoning_mode": None}), encoding="utf-8")
     child = routes.create_project_conversation(project.project_id, ProjectConversationCreateRequest(
-        created_by="ai", parent_session_id=parent.session_id, activate=False, role_project_id=role.project_id))
+        folder_name="任务", created_by="ai", parent_session_id=parent.session_id, activate=False, role_project_id=role.project_id))
     assert child.provider_id is None and child.model_id is None and child.reasoning_mode is None
 
 
@@ -69,13 +69,13 @@ def test_customized_inherited_child_does_not_keep_stale_role_identity(services, 
     project, _, role = prepare(services, monkeypatch)
     source = routes.create_project_conversation(project.project_id, ProjectConversationCreateRequest(role_project_id=role.project_id))
     child = routes.create_project_conversation(project.project_id, ProjectConversationCreateRequest(
-        created_by="ai", parent_session_id=source.session_id, activate=False, settings={"system_prompt": "child override"}))
+        folder_name="任务", created_by="ai", parent_session_id=source.session_id, activate=False, settings={"system_prompt": "child override"}))
     assert child.role_project_id is None and child.role_status == "custom"
     assert services[1].get_session(project.project_id, child.session_id).role_configuration_hash is None
     repository = services[1]
     message = repository.append_message(project.project_id, source.session_id, role="user", content="question", status="done", provider_id=None, model_id=None)
     clone = repository.fork_session(project.project_id, source.session_id, source_message_id=message.message_id,
-        draft=None, references=None, created_by="ai", configuration={"settings": {"system_prompt": "clone override"}})
+        draft=None, references=None, folder_name="任务", created_by="ai", configuration={"settings": {"system_prompt": "clone override"}})
     assert clone.session.role_project_id is None and clone.session.role_configuration_hash is None
 
 
@@ -84,7 +84,7 @@ def test_clone_api_settles_copy_and_returns_draft_without_switching_active_sessi
     services[1].append_message(project.project_id, parent.session_id, role="user", content="task",
         provider_id=None, model_id=None, status="done")
     result = asyncio.run(routes.clone_project_conversation(project.project_id, parent.session_id,
-        ProjectConversationCloneRequest(configuration={"role_project_id": role.project_id})))
+        ProjectConversationCloneRequest(folder_name="任务", configuration={"role_project_id": role.project_id})))
     assert result["activated"] is False
     assert result["branch"].relation_kind == "child"
     assert result["session"].model_id == "role-model"

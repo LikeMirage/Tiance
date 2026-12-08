@@ -48,13 +48,14 @@ class ToolProjectService:
         self._require_tool_category_id(category_id)
         self._project_service.delete_project_category(category_id)
 
-    def list_tool_folders(self, category_id: str) -> tuple[ToolFolder, ...]:
-        self._require_tool_category_id(category_id)
+    def list_tool_folders(self, category_id: str | None = None) -> tuple[ToolFolder, ...]:
+        if category_id is not None:
+            self._require_tool_category_id(category_id)
         return tuple(
             self._to_tool_folder(project)
             for project in self._project_service.list_projects()
             if project.project_kind is ProjectKind.TOOL
-            and project.category_id == category_id
+            and (category_id is None or project.category_id == category_id)
         )
 
     def create_tool_folder(self, category_id: str, *, name: str | None = None) -> ToolFolder:

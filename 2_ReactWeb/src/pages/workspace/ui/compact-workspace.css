@@ -41,9 +41,24 @@
   color: var(--color-text-primary);
 }
 .compact-navigator[open] { display: flex; flex-direction: column; }
-.compact-navigator > .hover-sidebar__theme-selector { flex: none; }
+.compact-navigator__footer {
+  position: relative; display: flex; flex: none; align-items: stretch;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.compact-navigator__footer-action {
+  display: flex; flex: none; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px;
+  border: 0; background: transparent;
+  color: var(--color-text-secondary); font: inherit; text-align: start;
+}
+.compact-navigator__footer-action:focus-visible, .compact-navigator__footer-action:active { color: var(--color-accent); }
+.compact-navigator__footer .hover-sidebar__theme-selector { position: static; flex: 1; }
+.compact-navigator__footer .hover-sidebar__theme-selector .hover-sidebar__theme-surface { border: 0; overflow: visible; }
 .compact-navigator .hover-sidebar__theme-trigger { padding-inline: 12px; }
-.compact-navigator .hover-sidebar__theme-panel { max-height: calc(var(--compact-viewport-height, 100dvh) * .48); }
+.compact-navigator .hover-sidebar__theme-panel {
+  position: absolute; inset: auto 0 100%; z-index: 1;
+  max-height: calc(var(--compact-viewport-height, 100dvh) * .48);
+  background: var(--color-surface-sidebar); border-top: 1px solid var(--color-border-subtle);
+}
 .compact-navigator .hover-sidebar__theme-option,
 .compact-navigator .hover-sidebar__theme-category { min-height: 42px; }
 .compact-navigator .hover-sidebar__theme-search-input { font-size: 16px; }
@@ -95,10 +110,13 @@
 .compact-navigator__columns p { margin: 12px 8px; font-size: .75rem; color: var(--color-text-muted); }
 .compact-navigator .project-list-panel__sessions { --project-category-overview-card-padding-x: 4px; margin: 0; }
 .compact-navigator .project-list-panel__session-viewport { max-height: none; }
-.compact-navigator .project-category-overview__session-rows { --project-session-row-height: 42px; }
+.compact-navigator .project-category-overview__session-rows {
+  --project-session-row-height: 42px;
+  --session-action-width: 32px;
+  --session-end-padding: 0px;
+}
 .compact-navigator .project-category-overview__session {
-  grid-template-columns: minmax(0, 1fr) 32px;
-  padding-inline: min(calc(4px + var(--project-overview-session-indent)), 16%) 0;
+  padding-inline-start: min(calc(4px + var(--project-overview-session-indent)), 16%);
 }
 .compact-navigator .project-category-overview__session-main { gap: 4px; grid-template-columns: auto minmax(0,1fr); }
 .compact-navigator .project-category-overview__session-usage,
@@ -106,12 +124,13 @@
 .compact-navigator .project-category-overview__session-title-text {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere;
 }
-.compact-navigator .project-category-overview__session-toggle { width: 100%; height: 100%; }
+.compact-navigator .project-category-overview__session-toggle { height: 100%; }
 .compact-navigator .project-category-overview__session-group,
 .compact-navigator .project-category-overview__session-group-empty {
   min-height: 34px;
-  padding-inline: min(calc(4px + var(--project-overview-session-indent)), 16%) 7px;
+  padding-inline-start: min(calc(4px + var(--project-overview-session-indent)), 16%);
 }
+.compact-navigator .project-category-overview__session-group-empty { padding-inline-end: 7px; }
 
 .compact-workspace__chat, .compact-files, .compact-files__browse, .compact-files__tree,
 .compact-file-preview, .compact-file-preview__body {
@@ -122,7 +141,9 @@
   min-height: 0;
   overflow: hidden;
 }
-.compact-workspace__chat[hidden], .compact-files__browse[hidden] { display: none; }
+.compact-workspace__chat[hidden], .compact-files[hidden], .compact-files__browse[hidden] { display: none; }
+.compact-files__loading .ds-loading-strip__label { display: none; }
+.compact-files__loading .ds-loading-strip__bar { width: min(40%, 140px); height: 3px; }
 .compact-files__header {
   display: flex; align-items: center; gap: 3px; flex: 0 0 44px;
   padding-inline: 5px; border-bottom: 1px solid var(--color-border-subtle);

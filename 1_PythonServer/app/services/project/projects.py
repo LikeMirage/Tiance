@@ -379,6 +379,9 @@ class ProjectService:
                 ) from exc
             raise
 
+    def managed_paths_for_projects(self, projects: tuple[Project, ...]) -> set[str]:
+        return self._storage.managed_project_paths(tuple(project.root_path for project in projects))
+
     def is_managed_project(self, project: Project) -> bool:
         """判断项目是否为天策内部托管目录。"""
         return self._storage.is_managed_project_root(project.root_path)

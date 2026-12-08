@@ -13,7 +13,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 
 from proxy import valid_path
 from relay import hex_value
-from settings_file import visitor_ip
+from settings_file import denies_visitor, visitor_ip
 from state import Session, Sessions, hash_password, matches, protect, tls_context
 
 COOKIE = "tiance_access_session"
@@ -53,6 +53,18 @@ def login_source(request, ingress):
 
 def desktop_required():
     return error(403, "DESKTOP_REQUIRED", "请在天策桌面端修改访问设置。")
+
+
+def browser_slot_allowed(headers, limit, needs_slot):
+    if limit == 0:
+        return False
+    ranks = headers.getlist("x-tiance-browser-rank")
+    if not ranks:
+        return not needs_slot
+    rank = ranks[0]
+    if len(ranks) != 1 or not 1 <= len(rank) <= 10 or not rank.isascii() or not rank.isdigit():
+        return False
+    return int(needs_slot) <= int(rank) <= limit
 
 
 async def json_object(request):
@@ -126,9 +138,13 @@ class Gateway:
                     or (origin and origin != "https://" + host)
                     or (not origin and headers.get("sec-fetch-site") == "cross-site")):
                 blocked = 403
-            elif self.settings.values["webIpBans"]:
-                ip = login_source(req, True)[1]
-                if ip == "unknown" or ip in self.settings.values["webIpBans"]:
+            elif denies_visitor(self.settings.values, login_source(req, True)[1]):
+                blocked = 403
+            else:
+                limit = self.settings.values["maxWebBrowsers"]
+                # The private relay supplies the browser's newest-first login position.
+                # Status probes and login pages can precede admission.
+                if not browser_slot_allowed(headers, limit, getattr(self.relay, "sends_browser_rank", False) and below(path, "/api")):
                     blocked = 403
         elif hostname != "localhost" and not host_ip and hostname not in self.allowed_hosts:
             blocked = 400
@@ -154,6 +170,8 @@ class Gateway:
                 response.headers["Cache-Control"] = "no-store"
         elif not is_asset and not authorized:
             response = required()
+        elif below(path, "/api/llm/client-tools/desktop-events") and not desktop:
+            response = desktop_required()
         elif (below(path, "/api/network") and not desktop
               and scope.get("method") not in {"GET", "HEAD", "OPTIONS"}
               and (scope.get("method"), path.rstrip("/")) != ("POST", "/api/network/diagnostics/github")):
@@ -178,6 +196,12 @@ class Gateway:
     def restart_required(self):
         return any(self.initial[k] != self.settings.values[k] for k in TLS_KEYS)
 
+    def cut_denied_visitors(self):
+        for ip, tasks in self.visitor_tasks.items():
+            if denies_visitor(self.settings.values, ip):
+                for task in tasks:
+                    task.cancel()
+
     def with_cookie(self, payload, secure):
         response = JSONResponse(payload)
         response.set_cookie(COOKIE, self.sessions.create(), httponly=True, secure=secure, samesite="strict")
@@ -197,6 +221,31 @@ class Gateway:
         if below(path, "/gateway/web"):
             if not desktop or not authorized:
                 return Response(status_code=403)
+            if path == "/gateway/web/client-name" and method == "PUT":
+                name = (await json_object(r)).get("name")
+                if not isinstance(name, str) or len(name) > 128 or (name and not name.isprintable()):
+                    raise ValueError
+                if not authorized_now():
+                    return required()
+                if not self.settings.values["invite"]:
+                    return Response(status_code=409)
+                self.settings.update(webClientName=name.strip())
+                self.relay.policy_changed.set()
+                return JSONResponse(self.relay.status())
+            if path == "/gateway/web/ip-list" and method == "PUT":
+                data = await json_object(r)
+                if set(data) == {"mode"} and data["mode"] in ("black", "white"):
+                    changes = {"webListMode": data["mode"]}
+                elif set(data) == {"enabled"} and type(data["enabled"]) is bool:
+                    changes = {"webListEnabled": data["enabled"]}
+                else:
+                    raise ValueError
+                if not authorized_now():
+                    return required()
+                self.settings.update(**changes)
+                self.cut_denied_visitors()
+                self.relay.policy_changed.set()
+                return JSONResponse(self.relay.status())
             if path == "/gateway/web/browser-limit" and method == "PUT":
                 limit = (await json_object(r)).get("max_browsers")
                 if type(limit) is not int or not 0 <= limit <= 2**31 - 1:
@@ -204,6 +253,11 @@ class Gateway:
                 if not authorized_now():
                     return required()
                 self.settings.update(maxWebBrowsers=limit)
+                if limit == 0:
+                    for tasks in self.visitor_tasks.values():
+                        for task in tasks:
+                            task.cancel()
+                self.relay.policy_changed.set()
                 return JSONResponse(self.relay.status())
             if path == "/gateway/web":
                 if method == "PUT":
@@ -218,7 +272,7 @@ class Gateway:
                 return JSONResponse(self.relay.status())
             if path.startswith("/gateway/web/visitors/"):
                 action = path.rsplit("/", 1)[1]
-                if action in {"ban", "unban"} and method == "POST":
+                if action in {"ban", "unban", "allow", "unallow"} and method == "POST":
                     ips = r.query_params.getlist("ip")
                     if len(ips) != 1:
                         raise ValueError
@@ -226,10 +280,9 @@ class Gateway:
                     details = await json_object(r) if r.headers.get("content-type", "").startswith("application/json") and r.headers.get("content-length") != "0" else {}
                     if not authorized_now():
                         return required()
-                    self.relay.set_local_ban(ip, action == "ban", details)
-                    if action == "ban":
-                        for task in tuple(self.visitor_tasks.get(ip, ())):
-                            task.cancel()
+                    kind = "black" if action in {"ban", "unban"} else "white"
+                    self.relay.set_list_entry(kind, ip, action in {"ban", "allow"}, details)
+                    self.cut_denied_visitors()
                     return Response(status_code=204)
                 return await self.relay.visitors(r, action)
         if action == "status" and method == "GET":
@@ -241,7 +294,8 @@ class Gateway:
                                      can_manage_security=desktop and authorized,
                                      lan_tls_unavailable=self.proxy.lan_tls_unavailable,
                                      certificate_path=cfg["certificatePath"] if desktop and authorized else "", restart_required=self.restart_required(),
-                                     **({"max_browsers": cfg["maxWebBrowsers"]} if ingress and authorized else {})))
+                                     **({"max_browsers": cfg["maxWebBrowsers"], "client_name": self.relay.client_name()}
+                                        if ingress and authorized else {})))
         secure = scheme == "https"
         if action == "login" and method == "POST":
             response = await self.login(r, secure, login_source(r, ingress))
@@ -272,8 +326,8 @@ class Gateway:
                     response.delete_cookie(COOKIE, secure=secure, httponly=True, samesite="strict")
                     return response
                 password = data["newPassword"]
-                if not isinstance(password, str) or not 8 <= len(password) <= 256:
-                    return error(400, "INVALID_PASSWORD_LENGTH", "密码长度必须为 8 至 256 个字符。")
+                if not isinstance(password, str) or not password:
+                    return error(400, "INVALID_PASSWORD", "请输入新密码。")
                 password_fields = await asyncio.to_thread(hash_password, password)
                 if not authorized_now():
                     return required()

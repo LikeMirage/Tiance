@@ -11,7 +11,10 @@ const require = createRequire(import.meta.url);
 // Exercise the real drawer, replacing the independently tested server-backed tree.
 function SessionTree() { return null; }
 const injected = {
-  "@phosphor-icons/react": { CaretRight: "svg", CaretDown: "svg", NotePencil: "svg", X: "svg" },
+  "@phosphor-icons/react": { CaretRight: "svg", CaretDown: "svg", NotePencil: "svg", SignOut: "svg", X: "svg" },
+  "../../../services/http/relayReads": { isTianceWebOrigin: () => false },
+  "../../../services/desktop/androidNavigation": { androidNavigation: () => undefined },
+  "../../../services/security/gatewaySecurity": { logoutGateway: async () => {} },
   "../../../shared/i18n": { useI18n: () => ({ t: key => key }) },
   "../../../shared/ui/edge-scrollbar": { EdgeScrollArea: ({ children }) => children },
   "../../../features/project-catalog/ui/ProjectListSessions": { ProjectListSessions: SessionTree },

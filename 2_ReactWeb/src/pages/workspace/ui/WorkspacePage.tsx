@@ -62,6 +62,7 @@ import {
 import type { WorkspaceSettingsSectionId } from "../model/workspaceSettingsSections";
 import { markFrontendStartup } from "../../../shared/model/startup-timing/startupTiming";
 import { useI18n } from "../../../shared/i18n";
+import { getFollowingSelection, shareWorkspaceSelection, useFollowingSelection } from "../../../services/workspace/sharedWorkspaceSelection";
 import { WorkspaceNavigationProvider } from "../../../shared/model/workspaceNavigation";
 import { ReferenceProjectNavigationContext } from "../../../entities/editor/model/referenceProjectNavigation";
 import type { ReferenceProject } from "../../../entities/editor/model/editorReference";
@@ -78,6 +79,11 @@ type WorkspacePageProps = {
   initialLayoutPreferences: WorkspaceLayoutPreferences | null;
   pendingLayout?: Promise<WorkspaceLayoutPreferences | null>;
   themeControl: AppThemeControl;
+};
+
+const projectSections: Record<string, HoverSidebarSectionId> = {
+  project: "overview", knowledge: "knowledge", experience: "experience",
+  role: "roles", theme: "themes", provider: "models", tool: "tools",
 };
 
 export function WorkspacePage({
@@ -185,14 +191,6 @@ export function WorkspacePage({
     providerCatalog.selectedProviderId,
   );
   const providerModelDiscovery = useProviderModelDiscovery(providerCatalog.selectedProviderId);
-  const providerCatalogIdentityKey = providerCatalog.items
-    .map((provider) => `${provider.provider_id}:${provider.display_name}`)
-    .join("\n");
-
-  useEffect(() => {
-    if (providerCatalog.state !== "ready") return;
-    projectCatalog.reload();
-  }, [providerCatalog.state, providerCatalogIdentityKey, projectCatalog.reload]);
 
   useEffect(() => {
     const project = projectCatalog.selectedProject;
@@ -513,7 +511,7 @@ export function WorkspacePage({
     void requestUnsavedTransition(
       [toolDocumentTabs],
       "switch",
-      () => toolFolders.expandFolder(folderId),
+      () => { toolFolders.expandFolder(folderId); shareWorkspaceSelection(folderId, null); },
     );
   }, [
     requestUnsavedTransition,
@@ -534,11 +532,16 @@ export function WorkspacePage({
     toolCatalog.selectedToolsetId,
     toolDocumentTabs,
   ]);
+  const handleSelectToolFolder = useCallback((folderId: string) => {
+    toolFolders.selectFolder(folderId);
+    shareWorkspaceSelection(folderId, null);
+  }, [toolFolders.selectFolder]);
   const guardedToolFolders = useMemo(() => ({
     ...toolFolders,
     collapseFolder: handleCollapseToolFolder,
     expandFolder: handleOpenToolFolder,
-  }), [handleCollapseToolFolder, handleOpenToolFolder, toolFolders]);
+    selectFolder: handleSelectToolFolder,
+  }), [handleCollapseToolFolder, handleOpenToolFolder, handleSelectToolFolder, toolFolders]);
   const hoverSidebarProjectCatalog = useMemo(() => buildHoverProjectCatalog({
     catalog: projectCatalog,
     categories: projectCategories,
@@ -636,9 +639,6 @@ export function WorkspacePage({
     selectedCategoryId: experienceSelectedCategoryId,
     selectedProject: experienceSelectedProject,
   }), [projectCatalog, experienceProjectCategories, handleCollapseProject, handleExpandProject, handleSelectProject, experienceExpandedProject, experienceProjects, handleJumpToImportConflictProject, handlePrepareProject, experienceSelectedCategoryId, experienceSelectedProject]);
-  const handleSelectToolFolder = useCallback((folderId: string) => {
-    toolFolders.selectFolder(folderId);
-  }, [toolFolders.selectFolder]);
   const hoverSidebarRoleCatalog = useMemo(() => buildHoverProjectCatalog({
     catalog: projectCatalog,
     categories: roleProjectCategories,
@@ -932,16 +932,13 @@ export function WorkspacePage({
     [handleOpenGithubSettings],
   );
   const handleOpenReferencedProject = useCallback(async (target: ReferenceProject) => {
-    const sections: Record<string, HoverSidebarSectionId> = {
-      project: "overview", knowledge: "knowledge", experience: "experience",
-      role: "roles", theme: "themes", provider: "models", tool: "tools",
-    };
-    const section = sections[target.project_kind];
+    const section = projectSections[target.project_kind];
     if (!section) throw new Error("无法识别这个项目所属的项目集。");
     await requestUnsavedTransition([projectDocumentTabs, toolDocumentTabs], "switch", () => {
       if (target.project_kind === "tool") {
         toolCatalog.selectToolset(target.category_id);
         toolFolders.expandFolder(target.project_id);
+        shareWorkspaceSelection(target.project_id, null);
       } else {
         projectCatalog.selectCategory(target.category_id, { persistWorkspaceSelection: target.project_kind === "project" });
         projectCatalog.expandProject(target.project_id);
@@ -950,14 +947,45 @@ export function WorkspacePage({
     });
   }, [requestUnsavedTransition, projectDocumentTabs, toolDocumentTabs, toolCatalog.selectToolset,
     toolFolders.expandFolder, projectCatalog.selectCategory, projectCatalog.expandProject]);
+  const following = useFollowingSelection();
+  const followed = useRef<typeof following>(null);
+  const guardInProgress = useRef(false);
+  useEffect(() => {
+    if (!following) { followed.current = null; return; }
+    const target = projectCatalog.items.find(item => item.project_id === following.project_id);
+    if (!target || followed.current === following || guardInProgress.current) return;
+    const section = projectSections[target.project_kind];
+    const currentProject = activeSection === "tools" ? toolFolders.selectedFolderId : projectCatalog.selectedProjectId;
+    if (section === activeSection && currentProject === target.project_id) {
+      followed.current = following;
+      return;
+    }
+    guardInProgress.current = true;
+    void requestUnsavedTransition([projectDocumentTabs, toolDocumentTabs], "switch", () => {
+      const latest = getFollowingSelection();
+      if (!latest?.project_id) return;
+      const item = projectCatalog.items.find(project => project.project_id === latest.project_id);
+      if (!item) return;
+      if (item.project_kind === "tool") {
+        toolCatalog.selectToolset(item.category_id);
+        toolFolders.selectFolder(item.project_id);
+      } else {
+        projectCatalog.selectProject(item.project_id, latest.session_id, true);
+      }
+      setActiveSection(projectSections[item.project_kind]);
+    }).finally(() => {
+      followed.current = getFollowingSelection();
+      guardInProgress.current = false;
+    });
+  }, [following, activeSection, projectCatalog.items, projectCatalog.selectedProjectId, projectCatalog.selectProject,
+    requestUnsavedTransition, projectDocumentTabs, toolDocumentTabs, toolCatalog.selectToolset,
+    toolFolders.selectedFolderId, toolFolders.selectFolder]);
+
   const handleSelectNetworkSettings = useCallback(() => {
     setActiveSettingsSectionId("network");
   }, []);
   const handleSelectAccessManagementSettings = useCallback(() => {
     setActiveSettingsSectionId("access-management");
-  }, []);
-  const handleSelectAccessSecuritySettings = useCallback(() => {
-    setActiveSettingsSectionId("access-security");
   }, []);
   const handleReferenceProjectFile = useCallback((file: ProjectFileDragData) => {
     projectFileReferenceRequestIdRef.current += 1;
@@ -1024,7 +1052,6 @@ export function WorkspacePage({
           onSelectAnnouncementSettings={handleSelectAnnouncementSettings}
           onSelectNetworkSettings={handleSelectNetworkSettings}
           onSelectAccessManagementSettings={handleSelectAccessManagementSettings}
-          onSelectAccessSecuritySettings={handleSelectAccessSecuritySettings}
           onSelectDefaultRolesSettings={handleSelectDefaultRolesSettings}
           onSelectTokenEstimationSettings={handleSelectTokenEstimationSettings}
           onToggleFunctionalModelGroup={functionalModelSectionSelection.toggleSectionGroup}

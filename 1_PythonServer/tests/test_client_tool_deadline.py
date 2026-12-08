@@ -2,13 +2,38 @@ import asyncio
 
 import pytest
 
-from app.domain.llm.chat import ChatToolCall
+from app.domain.llm.chat import ChatClientCapability, ChatToolCall
 from app.services.tools.client_tool_bridge import ClientToolBridgeService, ClientToolResultPayload
 
 
 async def create(bridge, timeout=600):
     return await bridge.create_request(ChatToolCall(call_id="call", name="test", arguments="{}"),
                                        project_id="project", session_id="session", timeout_seconds=timeout)
+
+
+def test_desktop_filters_capability_versions_and_observes_cancellation():
+    async def run():
+        bridge = ClientToolBridgeService()
+        async def request(version):
+            return await bridge.create_request(
+                ChatToolCall(call_id="call", name="test", arguments="{}"),
+                project_id="project", session_id="parent", timeout_seconds=60,
+                capability=ChatClientCapability("editor.tabs", version),
+            )
+        newer = await request(5)
+        supported = await request(3)
+        events = bridge.desktop_requests("desktop", {"editor.tabs": 4})
+        try:
+            assert await anext(events) == (supported.request_id, supported)
+            assert (await bridge.claim_request(newer.request_id, executor_id="compatible-page")).acquired
+            assert not (await bridge.claim_request(supported.request_id, executor_id="other-page")).acquired
+            await bridge.discard_request(supported.request_id)
+            assert await asyncio.wait_for(anext(events), 1) == (supported.request_id, None)
+            assert not (await bridge.claim_request(supported.request_id, executor_id="desktop")).acquired
+        finally:
+            await events.aclose()
+            await bridge.discard_request(newer.request_id)
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("operation", ["claim", "renew", "submit", "replay"])

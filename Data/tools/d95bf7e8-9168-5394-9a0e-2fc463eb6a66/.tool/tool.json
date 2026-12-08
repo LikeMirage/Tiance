@@ -1,0 +1,29 @@
+{
+  "description": "浏览、检索、校验与解压工作区中的 ZIP、7z、RAR，或将文件和目录打包为 ZIP、7z。",
+  "execution": {
+    "parallel": false
+  },
+  "files": {
+    "examples": ".tool/examples.json",
+    "input_schema": ".tool/input.schema.json",
+    "output_schema": ".tool/output.schema.json",
+    "permissions": ".tool/permissions.json"
+  },
+  "io": {
+    "input": "stdin_json",
+    "output": "stdout_json"
+  },
+  "loading": {
+    "dynamic": true
+  },
+  "name": "archive_files",
+  "registration_name": "压缩与解压",
+  "runtime": {
+    "entry": "program/main.py",
+    "timeout_seconds": 600,
+    "type": "python"
+  },
+  "state": {
+    "enabled": false
+  }
+}

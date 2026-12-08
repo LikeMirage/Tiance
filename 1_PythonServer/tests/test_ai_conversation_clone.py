@@ -14,7 +14,7 @@ def test_ai_clone_running_session_copies_stable_prefix_without_activating(tmp_pa
     repo.save_state(PROJECT_ID, active_session_id=None, should_update_active_session=False, session_drafts={}, session_references={}, session_runtime_statuses={source.session_id: "running"})
     active_before, _ = repo.get_state(PROJECT_ID)
     result = repo.fork_session(PROJECT_ID, source.session_id, source_message_id=None,
-        draft=None, references=None, created_by="ai",
+        draft=None, references=None, folder_name="任务", created_by="ai",
         configuration={"provider_id": "other", "model_id": "plain", "reasoning_mode": None,
                        "settings": {"system_prompt": "child instructions"}})
     copied = repo.list_messages(PROJECT_ID, result.session.session_id)
@@ -52,7 +52,7 @@ def test_human_branch_keeps_existing_running_guard_and_ai_invalid_boundary_has_n
     for boundary, error in [(assistant.message_id, ConflictError), ("missing", NotFoundError)]:
         with pytest.raises(error):
             repo.fork_session(PROJECT_ID, source.session_id, source_message_id=boundary,
-                draft=None, references=None, created_by="ai")
+                draft=None, references=None, folder_name="任务", created_by="ai")
     assert len(repo.list_sessions(PROJECT_ID)) == 1
 
 
@@ -63,11 +63,11 @@ def test_ai_explicit_earlier_boundary_and_nested_child_use_same_copy_pipeline(tm
     _append(repo, source.session_id, "assistant", "old answer")
     _append(repo, source.session_id, "user", "new question")
     child = repo.fork_session(PROJECT_ID, source.session_id, source_message_id=user.message_id,
-        draft=None, references=None, created_by="ai")
+        draft=None, references=None, folder_name="任务", created_by="ai")
     assert child.state.draft == "old question"
     assert not repo.list_messages(PROJECT_ID, child.session.session_id)
     _append(repo, child.session.session_id, "user", "child question")
     nested = repo.fork_session(PROJECT_ID, child.session.session_id, source_message_id=None,
-        draft=None, references=None, created_by="ai")
+        draft=None, references=None, folder_name="任务", created_by="ai")
     assert nested.branch.parent_session_id == child.session.session_id
     assert nested.branch.relation_kind == "child"

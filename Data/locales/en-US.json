@@ -925,7 +925,12 @@
       },
       "card": {
         "branchGroup": "Conversation branches",
-        "childSessionGroup": "AI child conversations",
+        "childSessionGroup": "Child conversations",
+        "newChildFolder": "New folder",
+        "newChildSession": "New child conversation",
+        "childFolderName": "Folder name",
+        "deleteChildFolder": "Delete “{name}”?",
+        "deleteChildFolderContents": "All {count} conversations, including their descendants, will be deleted. This cannot be undone.",
         "functionalSessionGroup": "Functional branches",
         "automaticNamingGroup": "Automatic naming",
         "memoryCompactionGroup": "Memory compaction",

@@ -19,6 +19,7 @@ import { buildEditorContentResetKey, EditorLazyBoundary } from "./EditorContentB
 import { FilePreviewGate } from "../../file-preview/ui/FilePreviewGate";
 import type { FilePreviewInspection } from "../../file-preview/model/filePreview";
 
+const ArchivePreview = lazy(() => import("../../archive-preview/ArchivePreview").then(module => ({ default: module.ArchivePreview })));
 const DatabasePreview = lazy(() =>
   import("../../database-preview/ui/DatabasePreview").then((module) => ({ default: module.DatabasePreview })),
 );
@@ -39,6 +40,7 @@ export function isDocumentAssetPreviewKind(kind: DocumentTab["kind"]) {
   return kind === "image"
     || kind === "video"
     || kind === "pdf"
+    || kind === "archive"
     || kind === "database"
     || kind === "office";
 }
@@ -46,6 +48,11 @@ export function isDocumentAssetPreviewKind(kind: DocumentTab["kind"]) {
 export function DocumentAssetPreviewContent(props: DocumentAssetPreviewProps) {
   const src = resolveDocumentAssetUrl(props.activeTab);
   if (!src) return <div className="doc-editor__empty">文件来源无效，无法预览。</div>;
+  if (props.activeTab.kind === "archive") {
+    return <EditorLazyBoundary resetKey={buildEditorContentResetKey(props.activeTab)}>
+      <ArchivePreview key={src} src={src} fileName={props.activeTab.title} allowExtract={props.allowExtract} onMissing={props.onMissing} />
+    </EditorLazyBoundary>;
+  }
   return (
     <FilePreviewGate key={props.activeTab.id} src={src} tab={props.activeTab} onMissing={props.onMissing}>
       {(inspection, checkedSrc) => <PreparedDocumentAssetPreview {...props} inspection={inspection} assetSrc={checkedSrc} />}
@@ -55,6 +62,7 @@ export function DocumentAssetPreviewContent(props: DocumentAssetPreviewProps) {
 
 type DocumentAssetPreviewProps = {
   activeTab: DocumentTab;
+  allowExtract?: boolean;
   onCreatePdfPageImageReference?: (request: EditorPdfPageImageReferenceRequest) => Promise<void>;
   onCreatePresentationSlideImageReference?: (request: EditorPresentationSlideImageReferenceRequest) => Promise<void>;
   onCreateSpreadsheetRangeImageReference?: (request: EditorSpreadsheetRangeImageReferenceRequest) => Promise<void>;
@@ -82,6 +90,7 @@ function PreparedDocumentAssetPreview({
   const externalFileActions = createDocumentExternalFileActions(activeTab);
   const sourceFilePath = getEditorDocumentPath(activeTab);
   const workspaceFileReference = createEditorWorkspaceFileReference(activeTab);
+
 
   if (activeTab.kind === "image") {
     return (

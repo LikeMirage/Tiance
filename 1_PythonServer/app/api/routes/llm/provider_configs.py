@@ -172,15 +172,15 @@ async def check_provider_config_model(
         ) from exc
 
     if result is None:
-        raise AppError("先保存 API KEY 后再测试模型。")
+        raise AppError("请检查供应商配置及已设置密钥的轮询权重。")
 
     return ProviderModelCheckResponse(
         provider_id=provider_id,
         model_id=str(result.get("model_id", normalized_model_id)),
         ok=bool(result.get("ok", False)),
         checked_url=str(result.get("checked_url", "")),
-        selected_key_id=str(result.get("selected_key_id", "")) or None,
-        selected_api_key_hint=str(result.get("selected_api_key_hint", "")) or None,
+        selected_key_id=result.get("selected_key_id") or None,
+        selected_api_key_hint=result.get("selected_api_key_hint") or None,
     )
 
 

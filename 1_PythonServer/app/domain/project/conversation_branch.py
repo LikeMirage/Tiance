@@ -12,6 +12,12 @@ def build_derived_session_title(source_title: str, sibling_index: int) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class ChildSessionFolder:
+    folder_id: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectConversationBranchNode:
     branch_id: str
     tree_id: str
@@ -26,6 +32,8 @@ class ProjectConversationBranchNode:
     sibling_index: int
     created_at: str
     deleted_at: str | None = None
+    folder_id: str | None = None
+    child_folders: tuple[ChildSessionFolder, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

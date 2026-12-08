@@ -33,10 +33,11 @@ export function GatewayLoginPage({ onAuthenticated, sessionMissing }: { onAuthen
             <use href={`${startupWordmark}#wordmark-art`} />
           </svg>
         </h1>
-        <label htmlFor="gateway-password">密码</label>
         <input
           id="gateway-password"
           type="password"
+          aria-label="密码"
+          placeholder="密码"
           autoComplete="current-password"
           autoFocus
           readOnly={stage !== "idle"}

@@ -6,6 +6,7 @@ import type {
   ConversationSessionState,
 } from "../../../entities/llm-chat/model/conversation";
 import type { ChatMessage } from "./chatMessage";
+import { shareWorkspaceSelection } from "../../../services/workspace/sharedWorkspaceSelection";
 import { createDefaultConversation } from "./createDefaultConversation";
 import { emptyConversationDraftReferences } from "./conversationDraftReferences";
 
@@ -65,6 +66,7 @@ export function useChatConversationCreator({
           updated_at: new Date().toISOString(),
         },
       }));
+      shareWorkspaceSelection(projectId, session.session_id);
       setActiveSessionId(session.session_id);
       activeSessionIdRef.current = session.session_id;
       replaceSessionMessages(projectId, session.session_id, []);

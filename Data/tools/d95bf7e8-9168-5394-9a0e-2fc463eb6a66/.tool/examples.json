@@ -1,0 +1,26 @@
+[
+  {
+    "title": "浏览交付包",
+    "content": "{\"action\":\"list\",\"archive\":\"资料/交付.zip\"}",
+    "enabled": true,
+    "inject_content": false
+  },
+  {
+    "title": "只解压包内一个目录",
+    "content": "{\"action\":\"extract\",\"archive\":\"资料/交付.zip\",\"members\":[\"会议记录\"],\"destination\":\"会议记录解压\"}",
+    "enabled": true,
+    "inject_content": false
+  },
+  {
+    "title": "打包文件和目录",
+    "content": "{\"action\":\"create\",\"sources\":[\"报告.md\",\"图表\"],\"destination\":\"交付.7z\"}",
+    "enabled": true,
+    "inject_content": false
+  },
+  {
+    "title": "校验归档",
+    "content": "{\"action\":\"test\",\"archive\":\"交付.7z\"}",
+    "enabled": true,
+    "inject_content": false
+  }
+]

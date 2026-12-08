@@ -28,6 +28,7 @@ from app.domain.project.project_conversation import (
     ProjectConversationSessionState,
 )
 from app.domain.project.conversation_branch import (
+    ChildSessionFolder,
     ProjectConversationBranchNode,
     ProjectConversationForkResult,
     ProjectConversationMessageVariant,
@@ -60,12 +61,16 @@ from app.repositories.project.conversation_database import (
     append_event,
     append_journal_event,
     begin_conversation_run,
+    read_connection_for_path,
+    database_path_from_conversations,
     latest_user_message_id,
     list_conversation_run_attempt_failures,
     list_conversation_run_outcomes,
     read_conversation_run,
+    read_session_draft,
     read_received_parts_digest,
     read_task_excerpt,
+    acknowledge_reply,
     settle_conversation_run,
     user_message_id_for_message,
     transaction_for_conversations,
@@ -229,6 +234,24 @@ class ProjectConversationRepository:
             session_states,
         )
 
+    def get_draft(self, project_id: str, session_id: str) -> str:
+        directory = self._session_store.conversations_dir(project_id)
+        draft = read_session_draft(directory, session_id)
+        if draft is None:
+            raise NotFoundError(f"Conversation session '{session_id}' was not found.")
+        return draft
+
+    def edit_draft(self, project_id: str, session_id: str, base: str, draft: str) -> tuple[bool, str]:
+        directory = self._session_store.conversations_dir(project_id, for_write=True)
+        with transaction_for_conversations(directory):
+            current = self.get_draft(project_id, session_id)
+            if current == draft:
+                return True, current
+            if current != base:
+                return False, current
+            self._state_store.write_draft(directory, session_id, draft, _utc_now())
+            return True, draft
+
     def save_state(
         self,
         project_id: str,
@@ -341,6 +364,112 @@ class ProjectConversationRepository:
             self._session_store.write_index(conversations_dir, index)
             return replace(session, pinned=pinned)
 
+    def create_child_folder(self, project_id: str, parent_session_id: str, name: str | None = None) -> ChildSessionFolder:
+        conversations_dir = self._session_store.conversations_dir(project_id, for_write=True)
+        with conversation_write_lock(conversations_dir):
+            parent = self._session_store.read_session(project_id, parent_session_id)
+            if parent is None:
+                raise NotFoundError(f"Conversation session '{parent_session_id}' was not found.")
+            graph = self._branch_store.read_graph(conversations_dir)
+            owner = self._branch_store.ensure_root_node(graph, parent, created_at=parent.created_at)
+            folder = self._branch_store.create_folder(graph, owner, name)
+            self._branch_store.write_graph(conversations_dir, graph)
+            return folder
+
+    def rename_child_folder(self, project_id: str, owner_id: str, folder_id: str, name: str) -> ChildSessionFolder:
+        directory = self._session_store.conversations_dir(project_id, for_write=True)
+        with conversation_write_lock(directory):
+            graph = self._branch_store.read_graph(directory)
+            folder = self._branch_store.require_folder(graph, owner_id, folder_id)
+            siblings = self._branch_store.folder_owner(graph, owner_id)["child_folders"]
+            folder["name"] = self._branch_store.folder_name(siblings, name, folder_id)
+            self._branch_store.write_graph(directory, graph)
+            return ChildSessionFolder(folder_id, folder["name"])
+
+    def list_child_folders(self, project_id: str, owner_id: str) -> list[dict]:
+        directory = self._session_store.conversations_dir(project_id)
+        if self._session_store.read_session(project_id, owner_id) is None:
+            raise NotFoundError("找不到所属会话。")
+        nodes = self._branch_store.read_graph(directory)["nodes"]
+        owner = next((n for n in nodes if n["session_id"] == owner_id and not n.get("deleted_at")), {})
+        counts = {}
+        for node in nodes:
+            if node.get("parent_session_id") == owner_id and node.get("relation_kind") == "child" and not node.get("deleted_at"):
+                key = node.get("folder_id")
+                counts[key] = counts.get(key, 0) + 1
+        return [{**folder, "child_count": counts.get(folder["folder_id"], 0)}
+                for folder in owner.get("child_folders", [])]
+
+    def grouped_session_activity(self, project_id, owner_id, folder_id, folder_name):
+        directory = self._session_store.conversations_dir(project_id)
+        with read_connection_for_path(database_path_from_conversations(directory)) as conn:
+            if conn is None:
+                raise NotFoundError("找不到所属会话。")
+            if not conn.in_transaction:
+                conn.execute("BEGIN")
+            raw = conn.execute("SELECT value_json FROM conversation_meta WHERE key='branch_graph'").fetchone()
+            graph = self._branch_store.normalize_graph_payload(json.loads(raw[0]) if raw else None)
+            owner = self._branch_store.folder_owner(graph, owner_id)
+            if folder_id is not None:
+                folder = self._branch_store.require_folder(graph, owner_id, folder_id)
+            else:
+                name = folder_name.strip().casefold()
+                folder = next((f for f in owner.get("child_folders", []) if f["name"].casefold() == name), None)
+                if folder is None:
+                    raise NotFoundError("当前会话中找不到指定的分组。")
+            members = [n["session_id"] for n in graph["nodes"] if n.get("parent_session_id") == owner_id
+                       and n.get("folder_id") == folder["folder_id"] and n.get("relation_kind") == "child"
+                       and not n.get("deleted_at")]
+            rows = conn.execute("""
+                SELECT s.session_id, json_extract(s.payload_json, '$.title'), COALESCE(st.runtime_status,'idle'),
+                       (SELECT MAX(settled_at) FROM conversation_runs
+                        WHERE session_id=s.session_id AND status='done'),
+                       (SELECT CASE WHEN status='error' THEN settled_at END FROM conversation_runs
+                        WHERE session_id=s.session_id ORDER BY started_at DESC, rowid DESC LIMIT 1)
+                FROM json_each(?) AS members
+                JOIN conversation_sessions AS s ON s.session_id=members.value
+                LEFT JOIN conversation_session_runtime_states AS st ON st.session_id=s.session_id
+                ORDER BY CAST(json_extract(s.payload_json, '$.sequence_number') AS INTEGER) DESC
+            """, (json.dumps(members),)).fetchall()
+        return folder, rows
+
+    def move_child_sessions(self, project_id: str, owner_id: str, folder_id: str, session_ids: list[str]) -> list[str]:
+        directory = self._session_store.conversations_dir(project_id, for_write=True)
+        with conversation_write_lock(directory):
+            graph = self._branch_store.read_graph(directory)
+            self._branch_store.require_folder(graph, owner_id, folder_id)
+            targets = dict.fromkeys(session_ids)
+            members = {n["session_id"]: n for n in graph["nodes"] if n.get("parent_session_id") == owner_id
+                       and n.get("relation_kind") == "child" and not n.get("deleted_at")}
+            if not targets or not targets.keys() <= members.keys():
+                raise ConflictError("只能移动同一父会话下的直属子会话。")
+            changed = [sid for sid in targets if members[sid].get("folder_id") != folder_id]
+            if changed:
+                for sid in changed:
+                    members[sid]["folder_id"] = folder_id
+                self._branch_store.write_graph(directory, graph)
+            return changed
+
+    def folder_session_ids(self, project_id: str, owner_id: str, folder_id: str) -> tuple[str, ...]:
+        directory = self._session_store.conversations_dir(project_id)
+        return self._branch_store.folder_session_ids(self._branch_store.read_graph(directory), owner_id, folder_id)
+
+    def delete_child_folder(self, project_id: str, owner_id: str, folder_id: str, confirmed_ids: tuple[str, ...],
+                            protected_session_id: str | None = None) -> None:
+        directory = self._session_store.conversations_dir(project_id, for_write=True)
+        with conversation_write_lock(directory):
+            graph = self._branch_store.read_graph(directory)
+            ids = self._branch_store.folder_session_ids(graph, owner_id, folder_id)
+            if ids != confirmed_ids:
+                raise ConflictError("分组中的会话已变更，请重新确认删除。")
+            owner = self._branch_store.folder_owner(graph, owner_id)
+            owner["child_folders"] = [f for f in owner["child_folders"] if f["folder_id"] != folder_id]
+            if owner.get("default_child_folder_id") == folder_id:
+                owner.pop("default_child_folder_id")
+            self._branch_store.write_graph(directory, graph)
+            if ids:
+                self.delete_session(project_id, None, session_ids=ids, protected_session_id=protected_session_id)
+
     def create_session(
         self,
         project_id: str,
@@ -354,17 +483,20 @@ class ProjectConversationRepository:
         settings: dict | None = None,
         role_project_id: str | None = None,
         parent_session_id: str | None = None,
+        folder_id: str | None = None,
+        folder_name: str | None = None,
         created_by: str = "user",
         inherit_configuration: bool = True,
         reasoning_mode_set: bool = False,
     ) -> ProjectConversationSession:
-        if created_by == "ai":
-            if not parent_session_id:
-                raise ConflictError("AI 创建会话必须指定父会话。")
-            return self._relation_repository.create_ai_child_session(
+        if parent_session_id:
+            return self._relation_repository.create_child_sessions(
                 project_id,
                 parent_session_id,
-                title=title,
+                created_by=created_by,
+                folder_id=folder_id,
+                folder_name=folder_name,
+                titles=[title],
                 provider_id=provider_id,
                 model_id=model_id,
                 reasoning_mode=reasoning_mode,
@@ -374,9 +506,9 @@ class ProjectConversationRepository:
                 role_project_id=role_project_id,
                 inherit_configuration=inherit_configuration,
                 reasoning_mode_set=reasoning_mode_set,
-            )
-        if parent_session_id:
-            raise ConflictError("普通新建会话不能指定父会话。")
+            )[0]
+        if created_by == "ai" or folder_id is not None or folder_name is not None:
+            raise ConflictError("新建子会话必须指定父会话。")
         conversations_dir = self._session_store.conversations_dir(project_id, for_write=True)
         with conversation_write_lock(conversations_dir):
             return self._create_session_unlocked(
@@ -391,6 +523,12 @@ class ProjectConversationRepository:
                 settings=settings,
                 role_project_id=role_project_id,
             )
+
+    def create_grouped_sessions(self, project_id: str, owner_id: str, folder_name: str, titles: list[str], **configuration):
+        return self._relation_repository.create_child_sessions(
+            project_id, owner_id, titles=titles, folder_name=folder_name, folder_id=None,
+            created_by="ai", manual_title=True, set_active=False, **configuration,
+        )
 
     def _create_session_unlocked(
         self,
@@ -719,6 +857,7 @@ class ProjectConversationRepository:
         references: list[dict] | None,
         created_by: str = "user",
         configuration: dict | None = None,
+        folder_name: str | None = None,
     ) -> ProjectConversationForkResult:
         return self._branch_repository.fork_session(
             project_id,
@@ -728,6 +867,7 @@ class ProjectConversationRepository:
             references=references,
             created_by=created_by,
             configuration=configuration,
+            folder_name=folder_name,
         )
 
     def list_messages(
@@ -897,6 +1037,9 @@ class ProjectConversationRepository:
             started_at=started_at,
         )
 
+    def acknowledge_reply(self, project_id: str, session_id: str, message_id: str) -> bool:
+        return acknowledge_reply(self._session_store.require_session_dir(project_id, session_id), message_id)
+
     def settle_run(
         self,
         project_id: str,
@@ -908,6 +1051,7 @@ class ProjectConversationRepository:
         error_message: str | None,
         attempt_count: int,
         settled_at: str,
+        unread_reply_id: str | None = None,
     ) -> bool:
         session_dir = self._session_store.require_session_dir(project_id, session_id)
         return settle_conversation_run(
@@ -919,6 +1063,7 @@ class ProjectConversationRepository:
             error_message=error_message,
             attempt_count=attempt_count,
             settled_at=settled_at,
+            unread_reply_id=unread_reply_id,
         )
 
     def get_run(

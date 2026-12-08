@@ -26,6 +26,8 @@ const mocks = {
     return () => { diagnosticSources.delete(source); };
   } },
   "./sessionKey": { buildSessionKey: key },
+  "./androidHistoryCache": { usesAndroidHistory: () => false },
+  "../../../services/http/relayReads": { isTianceWebOrigin: () => false },
   "../../../services/project/getProjectConversationMessages": {
     CONVERSATION_TURN_PAGE_SIZE: 30,
     getProjectConversationMessages(p, s, options) {

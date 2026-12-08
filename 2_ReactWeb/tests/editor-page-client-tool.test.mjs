@@ -78,7 +78,7 @@ test("unknown click outcome is returned once and never replayed", async t => {
 test("overview uses a bounded main-content excerpt and a short control list", async t => {
   const { call, steps } = setup(t);
   assert.equal((await call({ action: "overview" })).ok, true);
-  assert.deepEqual(steps, [{ op: "snapshot", text_limit: 600, limit: 6, scope: "main" }]);
+  assert.deepEqual(steps, [{ op: "snapshot", text_limit: 600, limit: 6, scope: "main", frame_scope: "all" }]);
 });
 
 test("click-and-wait polls just the condition and returns no intermediate observations", async t => {

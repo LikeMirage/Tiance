@@ -17,7 +17,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus, WebSocketException
 
 from state import protect, reveal
-from settings_file import visitor_ip
+from settings_file import IP_LIST_KEYS, ip_list_enabled, visitor_ip
 
 MAX_RELAY_CHANNELS = 128
 
@@ -61,14 +61,21 @@ class Relay:
         self.ws_base = base.replace("http", "ws", 1)
         self.task = self.host = self.url = None
         self.ingress_clients = set()
+        self.sends_browser_rank = False
         self.phase = "disabled"
         self.change_lock = asyncio.Lock()
-        self.bans_changed = asyncio.Event()
+        self.policy_changed = asyncio.Event()
         self.frontend_build = frontend_build
 
     def status(self):
-        return dict(enabled=bool(self.settings.values["invite"]), registered=bool(self.settings.values["deviceId"]),
-                    phase=self.phase, url=self.url, max_browsers=self.settings.values.get("maxWebBrowsers", 1))
+        cfg = self.settings.values
+        enabled = bool(cfg["invite"])
+        return dict(enabled=enabled, registered=bool(cfg["deviceId"]), phase=self.phase, url=self.url,
+                    max_browsers=cfg.get("maxWebBrowsers", 1), client_name=self.client_name() if enabled else None,
+                    list_enabled=ip_list_enabled(cfg), list_mode=cfg["webListMode"])
+
+    def client_name(self):
+        return self.settings.values["webClientName"] or socket.gethostname()[:128] or "Tiance"
 
     async def http_client(self):
         # Remote TLS setup can take seconds on Windows. The
@@ -136,7 +143,7 @@ class Relay:
         if not replace_missing and self.settings.values["deviceId"] and self.settings.values["deviceKey"]:
             return
         client = await self.http_client()
-        response = await client.post(self.base + "/_tiance/register", json={"name": socket.gethostname()[:128]}, timeout=12)
+        response = await client.post(self.base + "/_tiance/register", json={"name": self.client_name()}, timeout=12)
         response.raise_for_status()
         try:
             data = response.json()
@@ -148,7 +155,7 @@ class Relay:
 
     async def visitors(self, request, action):
         read = request.method == "GET"
-        if not (read and action in {"groups", "visits", "blocked"} or
+        if not (read and action in {"groups", "visits", "blocked", "allowed", "registration"} or
                 request.method == "POST" and action == "disconnect"):
             return Response(status_code=404)
         params = {}
@@ -158,15 +165,18 @@ class Relay:
                 if len(values) != 1 or len(values[0]) > 64:
                     return Response(status_code=400)
                 params[field] = values[0]
-        if read and action == "blocked":
+        if read and action in {"blocked", "allowed"}:
             offset = params.get("offset", "0")
             if not re.fullmatch("[0-9]{1,10}", offset):
                 return Response(status_code=400)
-            items = sorted((row | {"ip":ip} for ip,row in self.settings.values["webIpBans"].items()),
+            entries = self.settings.values["webIpBans" if action == "blocked" else "webIpAllows"]
+            items = sorted((row | {"ip":ip} for ip,row in entries.items()),
                            key=lambda row: (-row["added"], row["ip"]))
             start = int(offset)
             return JSONResponse(dict(items=items[start:start+40], more=start+40<len(items), size=40))
         if not self.settings.values["deviceId"]:
+            if action == "registration":
+                return Response(status_code=404)
             return JSONResponse(dict(items=[], more=False, size=40)) if read else Response(status_code=409)
         try:
             client = await self.http_client()
@@ -177,6 +187,8 @@ class Relay:
             if not read:
                 return Response(status_code=204)
             page = res.json()
+            if action == "registration":
+                return JSONResponse({k: page.get(k) for k in ("name", "registered_ip", "registered_at", "last_ip", "last_seen")})
             if action == "groups":
                 for row in page["items"]:
                     row["blocked"] = row["ip"] in self.settings.values["webIpBans"]
@@ -188,23 +200,25 @@ class Relay:
         return DirectSocket(self.ws_base + "/_tiance/" + path, additional_headers=headers,
                             open_timeout=10, close_timeout=1, proxy=None, compression=None)
 
-    def set_local_ban(self, ip, blocked, details):
-        bans = self.settings.values["webIpBans"].copy()
-        if blocked == (ip in bans):
+    def set_list_entry(self, kind, ip, add, details):
+        cfg = self.settings.values
+        key = IP_LIST_KEYS[kind]
+        entries = cfg[key].copy()
+        if add == (ip in entries):
             return
-        if blocked:
-            if len(bans) >= 8192:
-                raise ValueError("黑名单已满。")
+        if add:
+            if len(entries) >= 8192:
+                raise ValueError("IP 名单已满。")
             client = details.get("client", "")
             location = details.get("location", {})
             if not isinstance(client, str) or not isinstance(location, dict):
                 raise ValueError
-            bans[ip] = {"added":int(time.time()), "client":client[:128], "location":{
+            entries[ip] = {"added":int(time.time()), "client":client[:128], "location":{
                 key:value[:256] for key,value in location.items() if key in {"zh-CN","en","ru"} and isinstance(value,str)}}
         else:
-            del bans[ip]
-        self.settings.update(webIpBans=bans)
-        self.bans_changed.set()
+            del entries[ip]
+        self.settings.update(**{key: entries}, webListEnabled=ip_list_enabled(cfg))
+        self.policy_changed.set()
 
     def import_legacy_bans(self, raw):
         legacy = json.loads(raw)
@@ -218,15 +232,21 @@ class Relay:
             if len(bans) > 8192:
                 raise ValueError("黑名单已满。")
             self.settings.update(webBanOwner=device, webIpBans=bans)
-    async def send_bans(self, ws):
-        self.bans_changed.clear()
-        await asyncio.wait_for(ws.send("policy " + json.dumps(list(self.settings.values["webIpBans"]))), 10)
+    async def send_policy(self, ws, version=2):
+        self.policy_changed.clear()
+        cfg = self.settings.values
+        mode = cfg["webListMode"] if ip_list_enabled(cfg) else "off"
+        ips = list(cfg[IP_LIST_KEYS[mode]]) if mode != "off" else []
+        policy = {"mode":mode, "ips":ips, "name":self.client_name()}
+        if version == 3:
+            policy["max_browsers"] = cfg["maxWebBrowsers"]
+        await asyncio.wait_for(ws.send(f"policy{version} " + json.dumps(policy)), 10)
 
-    async def watch_bans(self, ws):
+    async def watch_policy(self, ws, version):
         try:
             while True:
-                await self.bans_changed.wait()
-                await self.send_bans(ws)
+                await self.policy_changed.wait()
+                await self.send_policy(ws, version)
         except (OSError, WebSocketException, TimeoutError):
             await ws.close()
 
@@ -249,6 +269,7 @@ class Relay:
         while True:
             streams = set()
             policy_task = None
+            policy_sent = False
             frontend_task = None
             minimum = 0
             try:
@@ -264,6 +285,8 @@ class Relay:
                 headers = identity | {"X-Tiance-Invite": hashlib.sha256(invite.encode()).hexdigest(),
                                       "X-Tiance-Recovery": "missing-device-v1",
                                       "X-Tiance-Visitor-Policy": "1",
+                                      "X-Tiance-Ip-Lists": "2",
+                                      "X-Tiance-Browser-Policy": "1",
                                       "X-Tiance-Max-Channels": str(MAX_RELAY_CHANNELS),
                                       "X-Tiance-Revision": str(revision)}
                 if self.frontend_build:
@@ -272,15 +295,18 @@ class Relay:
                     async for text in ws:
                         if not isinstance(text, str):
                             break
-                        if text.startswith("policy ") and policy_task is None:
-                            self.import_legacy_bans(text[7:])
-                            await self.send_bans(ws)
-                            policy_task = asyncio.create_task(self.watch_bans(ws))
+                        if text.startswith(("policy2 ", "policy3 ")) and not policy_sent:
+                            version = int(text[6])
+                            self.import_legacy_bans(text[8:])
+                            await self.send_policy(ws, version)
+                            policy_sent = True
                         elif text == "frontend?" and self.frontend_build and frontend_task is None:
                             build = await self.frontend_build()
                             await asyncio.wait_for(ws.send("frontend " + build), 10)
                             frontend_task = asyncio.create_task(self.watch_frontend(ws, build))
-                        elif text.startswith("ready ") and hex_value(text[6:], 32) and policy_task:
+                        elif text.startswith("ready ") and hex_value(text[6:], 32) and policy_sent and policy_task is None:
+                            self.sends_browser_rank = version == 3
+                            policy_task = asyncio.create_task(self.watch_policy(ws, version))
                             self.host = f"w-{text[6:]}.{self.domain}"
                             self.url = f"https://{self.host}/#{invite}"
                             self.phase, delay = "online", 1
@@ -316,6 +342,7 @@ class Relay:
                 if delay == 1:
                     print("TianceWeb connection interrupted:", type(exc).__name__, file=sys.stderr)
             finally:
+                self.sends_browser_rank = False
                 if policy_task is not None:
                     await cancel_all([policy_task])
                 if frontend_task is not None:

@@ -1,5 +1,7 @@
 import { env } from "../../shared/config/env";
 import { fetchJson } from "../http/httpClient";
+import { isTianceWebOrigin } from "../http/relayReads";
+import { androidNavigation } from "../desktop/androidNavigation";
 import { notifyGatewayAuthenticationRequired } from "./gatewayAuthenticationEvents";
 import { configureGatewaySession, type GatewaySessionKind } from "./gatewaySessionLifecycle";
 
@@ -8,6 +10,7 @@ export type GatewaySecurityStatus = {
   local_bypass_enabled: boolean;
   local_bypass_active: boolean;
   authenticated: boolean;
+  client_name?: string;
   can_manage_security: boolean;
   lan_tls_unavailable: boolean;
   session_kind: GatewaySessionKind;
@@ -17,8 +20,10 @@ export type GatewaySecurityStatus = {
   restart_required: boolean;
 };
 
-export function getGatewaySecurityStatus(signal?: AbortSignal) {
-  return fetchJson<GatewaySecurityStatus>("/gateway/security/status", { signal });
+export async function getGatewaySecurityStatus(signal?: AbortSignal) {
+  const status = await fetchJson<GatewaySecurityStatus>("/gateway/security/status", { signal });
+  if (status.authenticated && status.client_name) androidNavigation()?.postMessage("name:" + status.client_name);
+  return status;
 }
 
 export function loginGateway(password: string) {
@@ -30,7 +35,8 @@ export function loginGateway(password: string) {
 
 export async function logoutGateway() {
   const result = await fetchJson<{ authenticated: false }>("/gateway/security/logout", { method: "POST" });
-  notifyGatewayAuthenticationRequired();
+  if (isTianceWebOrigin()) window.location.replace("/_tiance/access-ended");
+  else notifyGatewayAuthenticationRequired();
   return result;
 }
 

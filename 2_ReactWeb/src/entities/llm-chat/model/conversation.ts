@@ -53,6 +53,7 @@ export type ConversationDraftReferences = ConversationMessageReferences;
 
 export type ConversationSessionState = {
   runtime_status: ConversationRuntimeStatus;
+  unread_reply_id?: string | null;
   draft: string;
   references?: ConversationDraftReferences;
   updated_at: string;
@@ -70,7 +71,14 @@ export type ConversationSessionListResponse = {
   message_variants: ConversationMessageVariant[];
 };
 
+export type ChildSessionFolder = {
+  folder_id: string;
+  name: string;
+};
+
 export type ConversationBranchNode = {
+  child_folders?: ChildSessionFolder[];
+  folder_id?: string | null;
   branch_id: string;
   tree_id: string;
   session_id: string;
@@ -110,6 +118,11 @@ export type ConversationMessage = {
   content_parts?: ChatCompletionMessageContentPart[];
   references?: ConversationMessageReferences;
   thinking_content?: string;
+  deferred_process?: {
+    thinking: boolean;
+    call_titles: string[];
+    tool: { name: string; call_id: string; ok: boolean | null; title: string } | null;
+  } | null;
   finish_reason?: string | null;
   include_in_context?: boolean;
   message_source?: string | null;

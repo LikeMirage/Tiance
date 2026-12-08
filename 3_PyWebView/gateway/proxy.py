@@ -63,7 +63,7 @@ class BackendProxy:
         return target
 
     def headers(self, scope):
-        blocked = {b"host", b"cookie", b"x-tiance-gateway-token", b"x-tiance-client-ip", b"x-tiance-lan-tls-unavailable", b"forwarded"}
+        blocked = {b"host", b"cookie", b"x-tiance-gateway-token", b"x-tiance-client-ip", b"x-tiance-browser-rank", b"x-tiance-lan-tls-unavailable", b"forwarded"}
         headers = [(k, v) for k, v in end_to_end(scope["headers"])
                    if k not in blocked and not k.startswith((b"x-forwarded-", b"sec-websocket-"))]
         headers.append((b"x-tiance-gateway-token", self.token))

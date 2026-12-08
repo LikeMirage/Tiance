@@ -20,11 +20,14 @@ from app.repositories.tools.tool_call_record_index import record_index
 _RECORDS_RELATIVE_PATH = Path(".Tiance") / "tool-calls" / "records.jsonl"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ToolCallStatistic:
+    tool_project_id: str
     tool_name: str
     created_at: str
     ok: bool
+    elapsed_ms: int | None
+    dynamic: bool | None
 
 
 @dataclass
@@ -66,7 +69,10 @@ class ToolCallRecordRepository:
             for line in stream:
                 if line.strip():
                     record = _payload_to_record(json.loads(line))
-                    added.append(ToolCallStatistic(record.tool_name, record.created_at, record.ok))
+                    added.append(ToolCallStatistic(
+                        record.tool_project_id, record.tool_name, record.created_at,
+                        record.ok, record.elapsed_ms, record.dynamic,
+                    ))
         rows = cached.rows if append_only else []
         rows.extend(added)
         self._statistics_cache[path] = _StatisticsCache(signature, rows)

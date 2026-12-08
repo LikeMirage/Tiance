@@ -55,6 +55,7 @@ class ProjectConversationBranchRepository:
         references: list[dict] | None,
         created_by: str = "user",
         configuration: dict | None = None,
+        folder_name: str | None = None,
     ) -> ProjectConversationForkResult:
         conversations_dir = self._session_store.conversations_dir(project_id, for_write=True)
         with conversation_write_lock(conversations_dir):
@@ -106,6 +107,7 @@ class ProjectConversationBranchRepository:
                 created_by=created_by,
                 relation_kind=RELATION_KIND_CHILD if created_by == "ai" else RELATION_KIND_FORK,
                 history_mode="fork",
+                folder_name=folder_name,
                 source_message_id=source_message_id,
             )
             source_origin_id = source_message.origin_message_id or source_message.message_id

@@ -11,7 +11,7 @@ import type { ModelCheckState } from "./providerModelManagementUiTypes";
 export type { ModelCheckState } from "./providerModelManagementUiTypes";
 
 type ProviderModelManagementProps = {
-  hasAnyProviderApiKey: boolean;
+  canTestModels: boolean;
   mode: ModelManagementMode;
   modelCheckStates: Record<string, ModelCheckState>;
   modelManagementPanel: UseModelManagementPanelResult;
@@ -22,7 +22,7 @@ type ProviderModelManagementProps = {
 };
 
 export function ProviderModelManagement({
-  hasAnyProviderApiKey,
+  canTestModels,
   mode,
   modelCheckStates,
   modelManagementPanel,
@@ -34,7 +34,7 @@ export function ProviderModelManagement({
   if (mode === "added") {
     return (
       <AddedModelsView
-        hasAnyProviderApiKey={hasAnyProviderApiKey}
+        canTestModels={canTestModels}
         modelCheckStates={modelCheckStates}
         modelManagementPanel={modelManagementPanel}
         onTestModel={onTestModel}
@@ -46,7 +46,7 @@ export function ProviderModelManagement({
   if (mode === "cloud") {
     return (
       <CloudModelsView
-        hasAnyProviderApiKey={hasAnyProviderApiKey}
+        canTestModels={canTestModels}
         modelCheckStates={modelCheckStates}
         modelManagementPanel={modelManagementPanel}
         onTestModel={onTestModel}

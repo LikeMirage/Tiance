@@ -2829,6 +2829,7 @@ class _FakeConversationService:
         error_message,
         attempt_count,
         settled_at,
+        unread_reply_id=None,
     ):
         current = self.runs.get(run_id)
         if current is None or current.status != "running":

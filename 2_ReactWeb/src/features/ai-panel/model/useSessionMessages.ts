@@ -9,6 +9,7 @@ import { buildSessionKey } from "./sessionKey";
 import { mergeLiveChatNotifications, reuseChatMessageRevisions } from "./chatNotifications";
 import { completeHistoryTail, HistorySnapshotChangedError } from "./chatHistorySnapshot";
 import { readAndroidHistory, saveAndroidHistory, usesAndroidHistory, type HistoryPage } from "./androidHistoryCache";
+import { isTianceWebOrigin } from "../../../services/http/relayReads";
 
 import { getConversationMessageState, type ConversationMessageState } from "../../../services/project/watchConversationChanges";
 import type { ConversationMessageListResponse } from "../../../entities/llm-chat/model/conversation";
@@ -181,6 +182,7 @@ export function useSessionMessages({
         ? await readAndroidHistory(key) : undefined;
       const current = sessionMessageSnapshotsRef.current[key] ?? [];
       const preservingLive = shouldPreserveLiveMessages(request, current);
+      const deferProcess = isTianceWebOrigin() && !nativeCache;
       if (request.older && !previousPage?.before) return;
       // A socket-ready event can arrive during initial hydration. Use its revision
       // to confirm that same page without requesting the same state again.
@@ -210,6 +212,7 @@ export function useSessionMessages({
         let response: ConversationMessageListResponse;
         try {
           response = await getProjectConversationMessages(pid, sessionId, {
+            deferProcess,
             turnLimit: CONVERSATION_TURN_PAGE_SIZE,
             beforeMessageId: request.older ? previousPage?.before : null,
             afterMessageId: cursor, signal: controller.signal,
@@ -218,7 +221,7 @@ export function useSessionMessages({
           if (!(cursor || request.older) || !error || typeof error !== "object" ||
               !("status" in error) || ![400, 409].includes(Number(error.status))) throw error;
           response = await getProjectConversationMessages(pid, sessionId, {
-            turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
+            deferProcess, turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
           });
           incremental = false;
           request = { ...request, older: false };
@@ -226,14 +229,14 @@ export function useSessionMessages({
         // A history replacement can commit between the state check and page read.
         if (previousPage && response.reset_revision !== previousPage.reset && (incremental || request.older)) {
           response = await getProjectConversationMessages(pid, sessionId, {
-            turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
+            deferProcess, turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
           });
           incremental = false;
           request = { ...request, older: false };
         }
         if (incremental && !response.items.length) {
           response = await getProjectConversationMessages(pid, sessionId, {
-            turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
+            deferProcess, turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
           });
           incremental = false;
         }
@@ -245,7 +248,7 @@ export function useSessionMessages({
           try {
             response = await completeHistoryTail(response, checkpoint, (before) =>
               getProjectConversationMessages(pid, sessionId, {
-                beforeMessageId: before, turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
+                deferProcess, beforeMessageId: before, turnLimit: CONVERSATION_TURN_PAGE_SIZE, signal: controller.signal,
               }), Boolean(request.older));
           } catch (error) {
             if (!(error instanceof HistorySnapshotChangedError)) throw error;
@@ -255,7 +258,7 @@ export function useSessionMessages({
           }
         }
         if (controller.signal.aborted) return;
-        const nextMessages = mapConversationMessages(response.items, response.run_outcomes, response.run_attempt_failures);
+        const nextMessages = mapConversationMessages(response.items, response.run_outcomes, response.run_attempt_failures, pid);
         const latest = sessionMessageSnapshotsRef.current[key] ?? [];
         const durable = durableMessagesRef.current[key] ?? checkpoint?.messages ?? [];
         const keepLive = shouldPreserveLiveMessages(request, latest);

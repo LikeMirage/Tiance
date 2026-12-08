@@ -58,7 +58,6 @@ type WorkspaceSidePanelProps = {
   onSelectAnnouncementSettings: () => void;
   onSelectNetworkSettings: () => void;
   onSelectAccessManagementSettings: () => void;
-  onSelectAccessSecuritySettings: () => void;
   onSelectDefaultRolesSettings: () => void;
   onSelectTokenEstimationSettings: () => void;
   onToggleFunctionalModelGroup: () => void;
@@ -107,7 +106,6 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
   onSelectAnnouncementSettings,
   onSelectNetworkSettings,
   onSelectAccessManagementSettings,
-  onSelectAccessSecuritySettings,
   onSelectDefaultRolesSettings,
   onSelectTokenEstimationSettings,
   onToggleFunctionalModelGroup,
@@ -133,7 +131,6 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
   const isGlobalMemorySettingsActive = activeSettingsSectionId === "global-memory";
   const isNetworkSettingsActive = activeSettingsSectionId === "network";
   const isAccessManagementSettingsActive = activeSettingsSectionId === "access-management";
-  const isAccessSecuritySettingsActive = activeSettingsSectionId === "access-security";
   const isFunctionalModelGroupActive =
     isFunctionalModelSettingsSection(activeSettingsSectionId);
   const shouldShowTokenEstimationSearchResult =
@@ -149,12 +146,8 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
   const shouldShowAccessManagementSearchResult =
     !isSearchingSettings
     || normalizeSettingsSearchText(
-      `${t("workspace.settings.accessManagement")} ${t("accessManagement.tabs.external")} remote external lan tianceapp tianceweb mobile browser wechat feishu telegram 访问管理 外部访问 网页 浏览器 手机 微信 飞书`,
+      `${t("workspace.settings.accessManagement")} ${t("accessManagement.tabs.external")} ${t("accessManagement.tabs.password")} ${t("accessSecurity.localBypass")} 安全设置 密码 登录 security password login remote external lan tianceapp tianceweb mobile browser wechat feishu telegram 访问管理 外部访问 网页 浏览器 手机 微信 飞书`,
     ).includes(normalizedSettingsSearchKeyword);
-  const shouldShowAccessSecuritySearchResult =
-    !isSearchingSettings
-    || normalizeSettingsSearchText(`${t("workspace.settings.accessSecurity")} ${t("accessSecurity.localBypass")} 免密 登录 会话 security password login`)
-      .includes(normalizedSettingsSearchKeyword);
   const shouldShowLanguageSettingsSearchResult =
     !isSearchingSettings
     || normalizeSettingsSearchText(
@@ -314,19 +307,6 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
                 </span>
               </button>
             ) : null}
-            {shouldShowAccessSecuritySearchResult ? (
-              <button
-                className={isAccessSecuritySettingsActive
-                  ? "workspace-settings-panel__search-result workspace-settings-panel__search-result--active"
-                  : "workspace-settings-panel__search-result"}
-                type="button"
-                aria-current={isAccessSecuritySettingsActive ? "page" : undefined}
-                onClick={onSelectAccessSecuritySettings}
-              >
-                <span className="workspace-settings-panel__search-result-title">安全设置</span>
-                <span className="workspace-settings-panel__search-result-meta">密码与登录会话</span>
-              </button>
-            ) : null}
             {shouldShowGithubSettingsSearchResult ? (
               <button
                 className={
@@ -446,7 +426,6 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
               && !shouldShowGlobalMemorySettingsSearchResult
               && !shouldShowNetworkSettingsSearchResult
               && !shouldShowAccessManagementSearchResult
-              && !shouldShowAccessSecuritySearchResult
               && !shouldShowDefaultRolesSearchResult
               && !shouldShowTokenEstimationSearchResult
               && filteredFunctionalModelSections.length === 0 ? (
@@ -536,16 +515,6 @@ export const WorkspaceSidePanel = memo(function WorkspaceSidePanel({
               onClick={onSelectAccessManagementSettings}
             >
               {t("workspace.settings.accessManagement")}
-            </button>
-            <button
-              className={isAccessSecuritySettingsActive
-                ? "workspace-settings-panel__standalone workspace-settings-panel__standalone--active"
-                : "workspace-settings-panel__standalone"}
-              type="button"
-              aria-current={isAccessSecuritySettingsActive ? "page" : undefined}
-              onClick={onSelectAccessSecuritySettings}
-            >
-              {t("workspace.settings.accessSecurity")}
             </button>
             <button
               className={

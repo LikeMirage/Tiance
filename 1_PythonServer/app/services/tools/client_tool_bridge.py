@@ -31,6 +31,18 @@ class ClientToolClaimLease:
     attempt_id: str | None = None
 
 
+@dataclass(eq=False, slots=True)
+class _DesktopListener:
+    executor_id: str
+    capabilities: dict[str, int]
+    changed: asyncio.Event
+
+    def supports(self, request: ChatClientToolRequest) -> bool:
+        required = request.capability
+        return bool(request.project_id and request.session_id and required
+                    and self.capabilities.get(required.name, 0) >= required.version)
+
+
 @dataclass(slots=True)
 class _PendingClientToolRequest:
     request: ChatClientToolRequest
@@ -38,6 +50,7 @@ class _PendingClientToolRequest:
     loop: asyncio.AbstractEventLoop
     execution_deadline: float
     submitted: bool = False
+    desktop_reserved: bool = False
     claimed_by: str | None = None
     claim_id: str | None = None
     attempt_id: str | None = None
@@ -56,6 +69,7 @@ class ClientToolBridgeService:
         if lease_duration_seconds <= 0:
             raise ValueError("Client tool executor lease duration must be positive.")
         self._pending: dict[str, _PendingClientToolRequest] = {}
+        self._desktops: set[_DesktopListener] = set()
         self._lock = asyncio.Lock()
         self._lease_duration_seconds = float(lease_duration_seconds)
 
@@ -91,7 +105,37 @@ class ClientToolBridgeService:
         )
         async with self._lock:
             self._pending[request.request_id] = pending
+            for desktop in self._desktops:
+                if desktop.supports(request):
+                    pending.desktop_reserved = True
+                    desktop.changed.set()
         return request
+
+    async def desktop_requests(self, executor_id: str, capabilities: dict[str, int]):
+        """Only pending tool calls, independent of subscriptions to conversation output."""
+        desktop = _DesktopListener(executor_id, capabilities, asyncio.Event())
+        delivered = set()
+        self._desktops.add(desktop)
+        try:
+            while True:
+                async with self._lock:
+                    desktop.changed.clear()
+                    current = {}
+                    for key, pending in self._pending.items():
+                        self._expire_request(pending)
+                        if (not pending.future.done() and desktop.supports(pending.request)
+                                and pending.claimed_by in (None, executor_id)):
+                            pending.desktop_reserved = True
+                            current[key] = pending.request
+                for key in delivered - current.keys():
+                    yield key, None
+                for key, request in current.items():
+                    if key not in delivered:
+                        yield key, request
+                delivered = set(current)
+                await desktop.changed.wait()
+        finally:
+            self._desktops.discard(desktop)
 
     async def wait_for_result(
         self,
@@ -129,10 +173,18 @@ class ClientToolBridgeService:
                         raise TimeoutError
                     return future.result()
         finally:
-            async with self._lock:
-                pending = self._pending.pop(request_id, None)
-                if pending is not None and not pending.future.done():
-                    pending.future.cancel()
+            await self.discard_request(request_id)
+
+    async def discard_request(self, request_id: str) -> None:
+        async with self._lock:
+            pending = self._pending.pop(request_id, None)
+            if pending is None:
+                return
+            if not pending.future.done():
+                pending.future.cancel()
+            if pending.desktop_reserved:
+                for desktop in self._desktops:
+                    desktop.changed.set()
 
     async def submit_result(
         self,
@@ -183,6 +235,11 @@ class ClientToolBridgeService:
                 return ClientToolClaimLease(acquired=False)
 
             resumed = pending.claimed_by == normalized_executor_id
+            if (not resumed and pending.desktop_reserved and not any(
+                desktop.executor_id == normalized_executor_id and desktop.supports(pending.request)
+                for desktop in self._desktops
+            )):
+                return ClientToolClaimLease(acquired=False)
             if pending.claimed_by is not None and not resumed:
                 return ClientToolClaimLease(acquired=False)
             if not resumed:

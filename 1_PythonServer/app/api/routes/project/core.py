@@ -4,6 +4,7 @@ from contextlib import aclosing
 from fastapi import APIRouter, Query, Response, WebSocket, status
 from fastapi.responses import StreamingResponse
 from app.api.event_socket import serve_event_socket
+from app.infra.workspace_catalog_changes import workspace_catalog_changes
 
 from app.schemas.project import (
     ProjectCategoryAssignRequest,
@@ -90,9 +91,12 @@ async def _project_workspace_events():
 
 @router.get("", response_model=ProjectListResponse, summary="List projects")
 def list_projects() -> ProjectListResponse:
+    revision = workspace_catalog_changes.catalog_revision
     service = get_project_service()
-    items = [_project_response(service, project) for project in service.list_projects()]
-    return ProjectListResponse(count=len(items), items=items)
+    projects = service.list_projects()
+    managed = service.managed_paths_for_projects(projects)
+    items = [ProjectResponse.from_domain(project, is_managed=project.root_path in managed) for project in projects]
+    return ProjectListResponse(count=len(items), items=items, catalog_revision=revision)
 
 
 @router.post(
@@ -173,12 +177,13 @@ def get_role_effective_configuration(role_project_id: str) -> dict:
     summary="List project categories",
 )
 def list_project_categories() -> ProjectCategoryListResponse:
+    revision = workspace_catalog_changes.catalog_revision
     service = get_project_service()
     items = [
         ProjectCategoryResponse.from_domain(category)
         for category in service.list_project_categories()
     ]
-    return ProjectCategoryListResponse(count=len(items), items=items)
+    return ProjectCategoryListResponse(count=len(items), items=items, catalog_revision=revision)
 
 
 @router.post(
@@ -297,9 +302,10 @@ async def delete_project(
 
 @router.get("/order", response_model=ProjectOrderResponse, summary="Get project order")
 def get_project_order() -> ProjectOrderResponse:
+    revision = workspace_catalog_changes.catalog_revision
     service = get_project_service()
     ids = service.get_project_order()
-    return ProjectOrderResponse(count=len(ids), project_ids=list(ids))
+    return ProjectOrderResponse(count=len(ids), project_ids=list(ids), catalog_revision=revision)
 
 
 @router.put("/order", response_model=ProjectOrderResponse, summary="Save project order")

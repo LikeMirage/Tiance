@@ -27,6 +27,13 @@ function setup(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
 }
 
+const previousDocument = globalThis.document;
+globalThis.document = new EventTarget();
+after(() => {
+  if (previousDocument === undefined) delete globalThis.document;
+  else globalThis.document = previousDocument;
+});
+
 test("全局列表通知覆盖远端新会话，合并重复项目，重连后核对所有集", (t) => {
   setup(t);
   const events = [];

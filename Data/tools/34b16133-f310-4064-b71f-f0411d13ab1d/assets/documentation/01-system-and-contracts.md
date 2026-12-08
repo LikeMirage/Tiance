@@ -81,6 +81,8 @@ output.schema.json 应描述真实返回。Python stdout 必须是 JSON 对象�
 
 ## 使用说明与示例
 
+工具可以在输入 Schema 中声明可选字符串 `call_summary`，设置 `permission_type` 为 `none`，并在参数说明中举一个本工具的标题示例。AI 可先写这个字段，卡片收到完整字符串即显示。省略或留空时显示工具名。动态调用填写在目标工具参数里。
+
 examples.json 可以承载操作指南、特殊情况、注意事项和真实调用示例，不要求每条都是实际案例。它是数组，条目为 `{ "title": "名称", "content": "说明和真实参数示例", "enabled": true, "inject_content": false }`。已启用标题会进入目录/说明，正文只有明确开启 inject_content 才注入。正文默认按需读取，可减少上下文占用。正文只读取 `content` 字符串，不支持把示例参数另放在 `input` 字段。JSON 调用示例也应序列化后写入 content；验证反序列化后的参数与 Schema 一致，尤其检查反斜杠、换行和相对路径。不要增加程序尚不支持的操作。
 
 摘要只负责帮助选择工具，例如“编辑已有 Word 文档；首次使用前读取『定位与编辑流程』”。字段含义、默认值和取值范围放在对应参数中；跨参数约束放在 Schema 根部 description；长流程保存在有明确标题的说明条目中，通过 load_tool_info 的 get_examples 和 example_titles 按需读取。不要新增第二套摘要字段，也不要靠截断文字控制长度。

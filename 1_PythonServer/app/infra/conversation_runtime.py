@@ -6,7 +6,8 @@ The event feed carries identities/counters only, never bodies or list invalidati
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from threading import Lock
 
 
@@ -18,8 +19,11 @@ class ConversationRuntime:
     phase: str = "running"
     output_seq: int = 0
 
+    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
     def payload(self):
-        return vars(self).copy()
+        return {"project_id": self.project_id, "session_id": self.session_id, "run_id": self.run_id,
+                "phase": self.phase, "output_seq": self.output_seq}
 
 
 class ConversationRuntimeRegistry:
@@ -32,14 +36,20 @@ class ConversationRuntimeRegistry:
         with self._lock:
             return (project_id, session_id) in self._active
 
+    def active_start_times(self, project_id: str, session_ids):
+        with self._lock:
+            return {sid: run.started_at for sid in session_ids
+                    if (run := self._active.get((project_id, sid))) is not None}
+
+    @staticmethod
+    def effective_status(stored: str, active: bool) -> str:
+        return "running" if active else "idle" if stored == "running" else stored
+
     def project_states(self, project_id: str, states: dict):
         with self._lock:
             active_ids = {sid for pid, sid in self._active if pid == project_id}
         return {
-            sid: replace(state, runtime_status=(
-                "running" if sid in active_ids else
-                "idle" if state.runtime_status == "running" else state.runtime_status
-            ))
+            sid: replace(state, runtime_status=self.effective_status(state.runtime_status, sid in active_ids))
             for sid, state in states.items()
         }
 

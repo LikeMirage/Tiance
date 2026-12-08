@@ -30,6 +30,7 @@ class ProjectOverviewSession:
     updated_at: str
     pinned: bool
     usage: ProjectOverviewUsage
+    unread_reply_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

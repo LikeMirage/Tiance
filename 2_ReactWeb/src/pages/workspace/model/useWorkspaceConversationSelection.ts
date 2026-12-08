@@ -11,6 +11,7 @@ import {
   type ConversationSelectionRequest,
 } from "../../../features/ai-panel/model/conversationSelectionMachine";
 import { createDefaultConversation } from "../../../features/ai-panel/model/createDefaultConversation";
+import { useFollowingSelection, confirmSharedProject } from "../../../services/workspace/sharedWorkspaceSelection";
 import type { ProjectNavigationOptions } from "../../../entities/project/model/project";
 
 type ProjectSelectionHandler = (
@@ -19,6 +20,7 @@ type ProjectSelectionHandler = (
 ) => boolean | void | Promise<boolean | void>;
 
 type UseWorkspaceConversationSelectionOptions = {
+  isActive?: boolean;
   onConfirmProjectSession: (projectId: string, sessionId: string | null) => void;
   onExpandProject: ProjectSelectionHandler;
   onSelectProject: ProjectSelectionHandler;
@@ -32,7 +34,10 @@ export function useWorkspaceConversationSelection({
   onSelectProject,
   projectId,
   selectedSessionId,
+  isActive = true,
 }: UseWorkspaceConversationSelectionOptions) {
+  const following = useFollowingSelection();
+  const applied = useRef<typeof following>(null);
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const selectionRequestIdRef = useRef(0);
@@ -88,6 +93,14 @@ export function useWorkspaceConversationSelection({
     dispatchSelection({ type: "project_ready", requestId });
   }, []);
 
+  useEffect(() => {
+    if (!following) { applied.current = null; return; }
+    if (!isActive || applied.current === following || following.project_id !== projectId || !following.session_id || !projectId) return;
+    applied.current = following;
+    const { requestId } = startSessionSelection(projectId, following.session_id, "overview");
+    markProjectReady(requestId);
+  }, [following, isActive, projectId, markProjectReady, startSessionSelection]);
+
   const failProjectSelection = useCallback((requestId: number, error: unknown) => {
     dispatchSelection({
       type: "failed",
@@ -127,8 +140,9 @@ export function useWorkspaceConversationSelection({
     } else {
       dispatchSelection({ type: "sync_current", target });
     }
+    if (isActive) confirmSharedProject(nextProjectId, nextSessionId);
     onConfirmProjectSession(nextProjectId, nextSessionId);
-  }, [completeSelection, onConfirmProjectSession]);
+  }, [completeSelection, isActive, onConfirmProjectSession]);
 
   const handleChatSessionSelectionResult = useCallback((
     result: ChatPanelSessionSelectionResult,

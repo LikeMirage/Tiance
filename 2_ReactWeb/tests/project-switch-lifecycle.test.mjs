@@ -26,6 +26,7 @@ function load(path, mocks = {}) {
 }
 
 const { useWorkspaceConversationSelection } = load("pages/workspace/model/useWorkspaceConversationSelection.ts", {
+  "../../../services/workspace/sharedWorkspaceSelection": { useFollowingSelection: () => null, confirmSharedProject() {} },
   "../../../features/ai-panel/model/conversationSelectionMachine": load("features/ai-panel/model/conversationSelectionMachine.ts"),
   "../../../features/ai-panel/model/createDefaultConversation": { createDefaultConversation() { throw new Error("Unexpected creation"); } },
 });

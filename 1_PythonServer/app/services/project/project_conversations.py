@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Protocol
 
@@ -16,6 +17,7 @@ from app.domain.project.project_conversation import (
     ProjectConversationSessionState,
 )
 from app.domain.project.conversation_branch import (
+    ChildSessionFolder,
     ProjectConversationBranchNode,
     ProjectConversationForkResult,
     ProjectConversationMessageVariant,
@@ -161,6 +163,15 @@ class ProjectConversationService:
         active_id, states = self._repository.get_state(project_id)
         return active_id, conversation_runtime.project_states(project_id, states)
 
+    def get_draft(self, project_id: str, session_id: str) -> str:
+        return self._repository.get_draft(project_id, session_id)
+
+    def edit_draft(self, project_id: str, session_id: str, base: str, draft: str, origin: str) -> dict:
+        applied, current = self._repository.edit_draft(project_id, session_id, base, draft)
+        if applied and base != draft:
+            workspace_catalog_changes.publish_draft(project_id, session_id, origin)
+        return {"applied": applied, "draft": current}
+
     def save_state(
         self,
         project_id: str,
@@ -181,7 +192,36 @@ class ProjectConversationService:
             session_references=session_references,
             include_full_state=include_full_state,
         )
+        for session_id in session_drafts:
+            workspace_catalog_changes.publish_draft(project_id, session_id)
         return active_id, conversation_runtime.project_states(project_id, states)
+
+    def create_child_folder(self, project_id: str, parent_session_id: str, name: str | None = None) -> ChildSessionFolder:
+        folder = self._repository.create_child_folder(project_id, parent_session_id, name)
+        workspace_catalog_changes.publish(project_id)
+        return folder
+
+    def rename_child_folder(self, project_id: str, owner_id: str, folder_id: str, name: str) -> ChildSessionFolder:
+        folder = self._repository.rename_child_folder(project_id, owner_id, folder_id, name)
+        workspace_catalog_changes.publish(project_id)
+        return folder
+
+    def list_child_folders(self, project_id: str, owner_id: str) -> list[dict]:
+        return self._repository.list_child_folders(project_id, owner_id)
+
+    def move_child_sessions(self, project_id: str, owner_id: str, folder_id: str, session_ids: list[str]) -> list[str]:
+        changed = self._repository.move_child_sessions(project_id, owner_id, folder_id, session_ids)
+        if changed:
+            workspace_catalog_changes.publish(project_id)
+        return changed
+
+    def folder_session_ids(self, project_id: str, owner_id: str, folder_id: str) -> tuple[str, ...]:
+        return self._repository.folder_session_ids(project_id, owner_id, folder_id)
+
+    def delete_child_folder(self, project_id: str, owner_id: str, folder_id: str, confirmed_ids: tuple[str, ...],
+                            protected_session_id: str | None = None) -> None:
+        self._repository.delete_child_folder(project_id, owner_id, folder_id, confirmed_ids, protected_session_id)
+        workspace_catalog_changes.publish(project_id)
 
     def create_session(
         self,
@@ -196,6 +236,8 @@ class ProjectConversationService:
         settings: dict | None = None,
         role_project_id: str | None = None,
         parent_session_id: str | None = None,
+        folder_id: str | None = None,
+        folder_name: str | None = None,
         created_by: str = "user",
         inherit_configuration: bool = True,
         reasoning_mode_set: bool = False,
@@ -211,6 +253,8 @@ class ProjectConversationService:
             settings=settings,
             role_project_id=role_project_id,
             parent_session_id=parent_session_id,
+            folder_id=folder_id,
+            folder_name=folder_name,
             created_by=created_by,
             inherit_configuration=inherit_configuration,
             reasoning_mode_set=reasoning_mode_set,
@@ -218,6 +262,31 @@ class ProjectConversationService:
         self._record_conversation_created(session)
         workspace_catalog_changes.publish(project_id)
         return session
+
+    def list_grouped_sessions(self, project_id, owner_id, folder_id, folder_name):
+        folder, rows = self._repository.grouped_session_activity(project_id, owner_id, folder_id, folder_name)
+        starts = conversation_runtime.active_start_times(project_id, (row[0] for row in rows))
+        now = datetime.now(UTC)
+        sessions = []
+        for session_id, title, stored_status, completed_at, error_at in rows:
+            start = starts.get(session_id)
+            status = conversation_runtime.effective_status(stored_status, start is not None)
+            entry = {"session_id": session_id, "title": title, "runtime_status": status}
+            if start is not None:
+                entry.update(started_at=start.isoformat(), elapsed_seconds=max(0, int((now - start).total_seconds())))
+            elif status == "error":
+                entry["error_at"] = error_at
+            else:
+                entry["last_reply_completed_at"] = completed_at
+            sessions.append(entry)
+        return {"folder_id": folder["folder_id"], "folder_name": folder["name"], "sessions": sessions}
+
+    def create_grouped_sessions(self, project_id, owner_id, folder_name, titles, **configuration):
+        sessions = self._repository.create_grouped_sessions(project_id, owner_id, folder_name, titles, **configuration)
+        for session in sessions:
+            self._record_conversation_created(session)
+        workspace_catalog_changes.publish(project_id)
+        return sessions
 
     def update_session(
         self,
@@ -318,6 +387,7 @@ class ProjectConversationService:
         references: list[dict] | None,
         created_by: str = "user",
         configuration: dict | None = None,
+        folder_name: str | None = None,
     ) -> ProjectConversationForkResult:
         result = self._repository.fork_session(
             project_id,
@@ -327,6 +397,7 @@ class ProjectConversationService:
             references=references,
             created_by=created_by,
             configuration=configuration,
+            folder_name=folder_name,
         )
         self._record_conversation_created(result.session)
         workspace_catalog_changes.publish(project_id)
@@ -459,6 +530,12 @@ class ProjectConversationService:
             started_at=started_at,
         )
 
+    def acknowledge_reply(self, project_id: str, session_id: str, message_id: str) -> bool:
+        changed = self._repository.acknowledge_reply(project_id, session_id, message_id)
+        if changed:
+            workspace_catalog_changes.publish(project_id)
+        return changed
+
     def settle_run(
         self,
         project_id: str,
@@ -470,6 +547,7 @@ class ProjectConversationService:
         error_message: str | None,
         attempt_count: int,
         settled_at: str,
+        unread_reply_id: str | None = None,
     ) -> bool:
         return self._repository.settle_run(
             project_id,
@@ -480,6 +558,7 @@ class ProjectConversationService:
             error_message=error_message,
             attempt_count=attempt_count,
             settled_at=settled_at,
+            unread_reply_id=unread_reply_id,
         )
 
     def get_run(

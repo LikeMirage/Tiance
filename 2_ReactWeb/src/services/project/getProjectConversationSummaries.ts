@@ -7,14 +7,14 @@ export type ConversationSummaries = Omit<ConversationSessionListResponse, "sessi
   session_states: Record<string, Omit<ConversationSessionState, "draft" | "references">>;
 };
 
-export function getProjectConversationSummaries(projectId: string, signal?: AbortSignal) {
+export function getProjectConversationSummaries(projectId: string, signal?: AbortSignal, priority: RequestInit["priority"] = "high") {
   return fetchJson<ConversationSummaries>(
     `/api/projects/${encodeURIComponent(projectId)}/conversations/summaries`,
-    { cache: "no-store", signal },
+    { cache: "no-store", signal, priority },
   );
 }
 
-const summaryPrefetch = createProjectHoverPrefetch(getProjectConversationSummaries);
+const summaryPrefetch = createProjectHoverPrefetch((projectId, signal) => getProjectConversationSummaries(projectId, signal, "auto"));
 export const prefetchConversationSummaries = summaryPrefetch.prepare;
 
 export async function loadSelectedConversationList(

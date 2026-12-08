@@ -12,17 +12,22 @@ import { useToolFolderBrowserController } from "../../../features/tool-browser/m
 import { downloadBrowserFile } from "../../../services/editor/fileAssetUrls";
 import { getToolsets } from "../../../services/tools/getToolsets";
 import { useI18n } from "../../../shared/i18n";
+import { LoadingStrip } from "../../../shared/ui/loading-strip";
 
 import { CompactFilePreview } from "./CompactFilePreview";
 
 type Props = {
   project: Project;
+  visible: boolean;
   onNavigation: () => void;
   onChat: () => void;
   onReference?: (file: ProjectFileDragData) => void;
 };
 
 export default function CompactProjectFiles(props: Props) {
+  const [visited, setVisited] = useState(false);
+  useEffect(() => { if (props.visible) setVisited(true); }, [props.visible]);
+  if (!props.visible && !visited) return null;
   return props.project.project_kind === "tool" ? <ToolFiles {...props} /> : <ProjectFiles {...props} />;
 }
 
@@ -39,16 +44,17 @@ function ToolFiles(props: Props) {
   const source = useMemo(() => createToolFolderDocumentSource(category_id, project_id, name, project_id), [category_id, project_id, name]);
   const [writable, setWritable] = useState(false);
   useEffect(() => {
+    if (!props.visible) { setWritable(false); return; }
     let current = true;
     void getToolsets().then(({ items }) => {
       if (current) setWritable(items.some(item => item.category_id === category_id && !item.readonly));
     }).catch(() => { if (current) setWritable(false); });
     return () => { current = false; };
-  }, [category_id]);
+  }, [category_id, props.visible]);
   return <Files {...props} source={source} browser={browser} writable={writable} />;
 }
 
-function Files({ project, onNavigation, onChat, onReference, source, browser, writable }: Props & {
+function Files({ project, visible, onNavigation, onChat, onReference, source, browser, writable }: Props & {
   source: DocumentFileSourceRuntime; browser: UseFileWorkspaceBrowserResult; writable: boolean;
 }) {
   const { t } = useI18n();
@@ -58,7 +64,15 @@ function Files({ project, onNavigation, onChat, onReference, source, browser, wr
     if (resolveDocumentPreview(node).kind === "unsupported") setActions(node);
     else setPreview(node);
   }, []);
-  return <section className="compact-files" aria-label={t("fileWorkspace.files")}>
+  // Tool folders have no filesystem watcher. Reconcile their retained rows on return.
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (visible && !wasVisible.current && (project.project_kind === "tool" || browser.errorMessage)) {
+      browser.refreshTree();
+    }
+    wasVisible.current = visible;
+  }, [visible, project.project_kind, browser.errorMessage, browser.refreshTree]);
+  return <section className="compact-files" hidden={!visible} aria-label={t("fileWorkspace.files")}>
     <div className="compact-files__browse" hidden={Boolean(preview)}>
       <header className="compact-files__header">
         <button type="button" onClick={onNavigation} aria-haspopup="dialog" aria-label={t("sidebar.sessionNavigator")}><List size={20} /></button>
@@ -75,9 +89,11 @@ function Files({ project, onNavigation, onChat, onReference, source, browser, wr
           event.preventDefault(); event.stopPropagation();
         }
       }}>
-        <FileWorkspaceTree browser={browser} onOpenFile={openFile} onShowNodeActions={setActions}
+        {browser.isLoading && !browser.treeData.length
+          ? <LoadingStrip className="compact-files__loading" ariaLabel={t("fileWorkspace.loading")} label="" />
+          : <FileWorkspaceTree browser={browser} onOpenFile={openFile} onShowNodeActions={setActions}
           onCreateFile={browser.createFile} onCreateFolder={browser.createFolder} onDeleteNode={browser.deleteNode}
-          onRenameStart={browser.startInlineEdit} />
+          onRenameStart={browser.startInlineEdit} />}
       </div>
     </div>
     {actions && <FileActions node={actions} browser={browser} writable={writable}

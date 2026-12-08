@@ -223,7 +223,7 @@ test("创建子会话只提交显式覆盖项并由后端继承父配置", async
     name: "manage_ai_conversations",
     sessionId: "session-a",
     arguments: {
-      action: "create_session",
+      action: "create_session", folder_name: "工作组",
       configuration: { title: "子会话" },
     },
   }));
@@ -232,6 +232,7 @@ test("创建子会话只提交显式覆盖项并由后端继承父配置", async
   assert.equal(createBody.activate, false);
   assert.equal(createBody.created_by, "ai");
   assert.equal(createBody.parent_session_id, "session-a");
+  assert.equal(createBody.folder_name, "工作组");
   assert.equal(createBody.title, "子会话");
   assert.equal(Object.hasOwn(createBody, "provider_id"), false);
   assert.equal(Object.hasOwn(createBody, "model_id"), false);
@@ -296,6 +297,101 @@ test("配置会话可关闭自动命名，显式 false 经请求和配置回读�
   assert.equal(result.ok, true, result.error);
   assert.deepEqual(savedSettings, { automatic_naming_enabled: false });
   assert.equal(result.content.session.configuration.settings.automatic_naming_enabled, false);
+});
+
+test("创建和复刻必须声明分组，删除必须确认，参数错误时不会发请求", async () => {
+  let requests = 0;
+  installFetchRouter(() => { requests++; throw new Error("意外请求"); });
+  const tool = createManagementRegistration();
+  for (const [args, expected] of [
+    [{ action: "create_session" }, /folder_name/],
+    [{ action: "clone_session", folder_name: " " }, /folder_name/],
+    [{ action: "move_sessions", folder_id: "f", session_id: "s", session_ids: ["s"] }, /只能选一个/],
+    [{ action: "delete_folder", folder_id: "f" }, /confirm=true/],
+    [{ action: "delete_folder", folder_id: "f", confirm: true }, /confirmed_session_ids/],
+  ]) {
+    const result = await tool.execute(clientToolRequest({ name: "manage_ai_conversations", arguments: args }));
+    assert.equal(result.ok, false);
+    assert.match(result.error, expected);
+  }
+  const canceled = await tool.execute(clientToolRequest({ name: "manage_ai_conversations",
+    arguments: { action: "delete_folder", folder_id: "f", confirmed_session_ids: [], confirm: true },
+  }), { signal: AbortSignal.abort() });
+  assert.equal(canceled.ok, false);
+  assert.equal(requests, 0);
+});
+
+test("分组管理通过所属会话操作，删除回传完整预览并保护调用者", async () => {
+  const tool = createManagementRegistration();
+  const folder = { folder_id: "f", name: "审阅" };
+  const requests = [];
+  installFetchRouter(({ method, url, init }) => {
+    const body = init.body ? JSON.parse(init.body) : null;
+    const path = url.pathname.split("/conversations/")[1];
+    requests.push([method, path, body]);
+    if (path.endsWith("/move")) return { moved_session_ids: body.session_ids };
+    if (path.endsWith("/deletion-preview")) return { session_ids: ["s", "child"] };
+    if (method === "DELETE") return new Response(null, { status: 204 });
+    if (method === "GET") return { folders: [{ ...folder, child_count: 0 }] };
+    return { ...folder, name: body.name };
+  });
+  async function act(action, fields = {}) {
+    const result = await tool.execute(clientToolRequest({ name: "manage_ai_conversations", arguments: { action, ...fields } }));
+    assert.equal(result.ok, true, result.error);
+    return result.content;
+  }
+  assert.equal((await act("list_folders")).folders[0].child_count, 0);
+  assert.equal((await act("create_folder", { folder_name: "审阅" })).folder_id, "f");
+  const target = { owner_session_id: "owner", folder_id: "f" };
+  assert.deepEqual((await act("move_sessions", { ...target, session_ids: ["s", "other", "s"] })).moved_session_ids, ["s", "other"]);
+  assert.equal((await act("move_sessions", { ...target, session_id: "s" })).count, 1);
+  assert.equal((await act("rename_folder", { ...target, folder_name: "终稿" })).folder_name, "终稿");
+  const preview = await act("preview_delete_folder", target);
+  assert.equal((await act("delete_folder", { ...target, confirmed_session_ids: preview.session_ids, confirm: true })).count, 2);
+  assert.deepEqual(requests, [
+    ["GET", "caller-session/child-folders", null],
+    ["POST", "caller-session/child-folders", { name: "审阅" }],
+    ["POST", "owner/child-folders/f/move", { session_ids: ["s", "other"] }],
+    ["POST", "owner/child-folders/f/move", { session_ids: ["s"] }],
+    ["PATCH", "owner/child-folders/f", { name: "终稿" }],
+    ["GET", "owner/child-folders/f/deletion-preview", null],
+    ["DELETE", "owner/child-folders/f", { session_ids: ["s", "child"], protected_session_id: "caller-session" }],
+  ]);
+});
+
+test("批量创建只提交一次，保留顺序与同名标题的各自 ID；按组查询复用直属成员状态", async () => {
+  const tool = createManagementRegistration();
+  const calls = [];
+  async function act(args) {
+    return tool.execute(clientToolRequest({ name: "manage_ai_conversations", arguments: args }));
+  }
+  const identities = [{ title: "译稿", session_id: "one" }, { title: "译稿", session_id: "two" }];
+  installFetchRouter(({ method, init, url }) => {
+    calls.push([method, url.pathname, url.search, init.body && JSON.parse(init.body)]);
+    if (url.pathname.endsWith("/child-sessions") && method === "POST") return { sessions: identities };
+    if (url.pathname.endsWith("/child-sessions")) return { folder_id: "f", folder_name: "甲 & 乙", sessions: [
+      { ...identities[0], runtime_status: "idle", last_reply_completed_at: null },
+      { ...identities[1], runtime_status: "running", started_at: "2026-01-01T00:00:00Z", elapsed_seconds: 80 },
+    ] };
+    throw new Error("意外请求");
+  });
+  const bad = await act({ action: "create_sessions", folder_name: "甲", titles: ["一", "  "] });
+  assert.equal(bad.ok, false);
+  assert.equal(calls.length, 0);
+  const created = await act({ action: "create_sessions", folder_name: "甲 & 乙", titles: ["译稿","译稿"] });
+  assert.equal(created.ok, true, created.error);
+  assert.deepEqual(created.content.sessions, identities);
+  assert.deepEqual(calls[0], ["POST","/api/projects/project-a/conversations/caller-session/child-sessions","",
+    { folder_name: "甲 & 乙", titles: ["译稿","译稿"], configuration: {} }]);
+  const queried = await act({ action: "list_sessions", folder_name: "甲 & 乙", owner_session_id: "parent", runtime_status: "running" });
+  assert.equal(queried.ok, true, queried.error);
+  assert.equal(queried.content.count, 1);
+  assert.equal(queried.content.sessions[0].elapsed_seconds, 80);
+  assert.equal(new URLSearchParams(calls[1][2]).get("folder_name"), "甲 & 乙");
+  assert.ok(calls[1][1].endsWith("/parent/child-sessions"));
+  const ambiguous = await act({ action: "list_sessions", folder_name: "x", folder_id: "id" });
+  assert.equal(ambiguous.ok, false);
+  assert.equal(calls.length, 2);
 });
 
 function createManagementRegistration(overrides = {}) {

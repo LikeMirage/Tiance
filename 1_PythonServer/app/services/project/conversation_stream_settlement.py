@@ -124,6 +124,7 @@ class ConversationStreamSettlement:
             self._persistence.settle_run,
             request,
             status=status,
+            reply_id=assistant_message.message_id if assistant_message and not assistant_message.tool_calls else None,
             attempt_count=max(1, request.upstream_attempt_index) if last_model_request is not None else 0,
         )
         return (

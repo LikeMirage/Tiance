@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ProjectNavigationOptions } from "../../../entities/project/model/project";
 import type { EditorReferenceViewerPayload } from "../../../entities/editor/model/editorReference";
 import { referenceOriginalFile } from "../../../entities/editor/model/referenceNavigation";
@@ -7,17 +7,23 @@ import type { UseProjectCatalogResult } from "../../../features/project-catalog/
 import { saveProjectCodeBlock } from "../../../features/document-editor-canvas/model/saveProjectCodeBlock";
 import type { CodeBlockSavePayload } from "../../../features/markdown-preview/model/codeBlockFile";
 import { showBrowserExplorer } from "../../../services/desktop/browserFileExplorer";
+import { androidNavigation } from "../../../services/desktop/androidNavigation";
 import { useI18n } from "../../../shared/i18n";
 import type { AppThemeControl } from "../../../shared/theme";
+import { useFollowingSelection } from "../../../services/workspace/sharedWorkspaceSelection";
 import { useWorkspaceConversationSelection } from "../model/useWorkspaceConversationSelection";
 import { useWorkspaceEditorReferences } from "../model/useWorkspaceEditorReferences";
 import { CompactSessionNavigator } from "./CompactSessionNavigator";
+import CompactProjectFiles from "./CompactProjectFiles";
 import "./compact-workspace.css";
-
-const CompactProjectFiles = lazy(() => import("./CompactProjectFiles"));
 
 export default function CompactWorkspace({ catalog, themeControl }: { catalog: UseProjectCatalogResult; themeControl: AppThemeControl }) {
   const { t } = useI18n();
+  useLayoutEffect(() => {
+    const navigation = androidNavigation();
+    navigation?.postMessage("workspace");
+    return () => navigation?.postMessage("entry");
+  }, []);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
@@ -31,6 +37,13 @@ export default function CompactWorkspace({ catalog, themeControl }: { catalog: U
   const selectProject = useCallback((id: string, options?: ProjectNavigationOptions) => {
     catalog.selectProject(id, options?.sessionId);
   }, [catalog.selectProject]);
+  const following = useFollowingSelection();
+  useEffect(() => {
+    if (following?.project_id && catalog.state === "ready" && following.project_id !== projectId &&
+        catalog.items.some(item => item.project_id === following.project_id)) {
+      catalog.selectProject(following.project_id, following.session_id, true);
+    }
+  }, [following, catalog.state, catalog.items, catalog.selectProject, projectId]);
   const selection = useWorkspaceConversationSelection({
     projectId, selectedSessionId: catalog.selectedSessionId,
     onConfirmProjectSession: catalog.confirmSessionSelection,
@@ -78,7 +91,7 @@ export default function CompactWorkspace({ catalog, themeControl }: { catalog: U
     </div>}
     <div className="compact-workspace__chat" hidden={filesVisible}>
       <ChatPanel
-        isActive={!filesVisible} keepSessionSelectionActive={filesVisible}
+        isActive={!filesVisible} keepSessionSelectionActive={filesVisible} isChatCovered={navigationOpen}
         projectId={projectId} projectRootPath={project?.root_path} projectFilesVisible={false}
         preferredSessionId={catalog.selectedSessionId} projectReferenceCatalog={referenceCatalog}
         sessionSelectionRequest={selection.chatSessionSelectionRequest} sessionSelectionError={selection.sessionSelectionError}
@@ -92,10 +105,8 @@ export default function CompactWorkspace({ catalog, themeControl }: { catalog: U
         onOpenProjectFiles={project ? openFiles : undefined}
       />
     </div>
-    {showFiles && project && <Suspense fallback={<div role="status" className="fwt-status">{t("fileWorkspace.loading")}</div>}>
-      <CompactProjectFiles key={project.project_id} project={project} onNavigation={openNavigation} onChat={openChat}
-        onReference={sessionId ? refs.handleReferenceProjectFile : undefined} />
-    </Suspense>}
+    {project && <CompactProjectFiles key={project.project_id} project={project} visible={filesVisible}
+      onNavigation={openNavigation} onChat={openChat} onReference={sessionId ? refs.handleReferenceProjectFile : undefined} />}
     {navigationOpen && <CompactSessionNavigator catalog={catalog} themeControl={themeControl} activeSessionId={sessionId} onClose={closeNavigation}
       onSelectFileProject={showFiles ? id => { if (id !== projectId) catalog.selectProject(id); } : undefined}
       onSelectSession={(id, sid) => {

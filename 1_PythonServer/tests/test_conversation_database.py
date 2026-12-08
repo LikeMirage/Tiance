@@ -112,6 +112,34 @@ def test_conversation_run_failure_is_durable_without_becoming_a_message(tmp_path
     assert not (tmp_path / ".Tiance" / "conversations" / "tiance.db").exists()
 
 
+def test_only_reading_the_latest_completed_reply_clears_the_session_marker(tmp_path: Path) -> None:
+    repository = ProjectConversationRepository(_Projects(tmp_path))
+    project = "project-1"
+    session = repository.create_session(project, title="Unread", provider_id=None, model_id=None, reasoning_mode=None)
+    sid = session.session_id
+
+    def unread():
+        return repository.get_list_data(project, summaries_only=True)[-1][sid].unread_reply_id
+
+    def settle(run, status, reply):
+        repository.begin_run(project, sid, run_id=run, user_message_id=f"user-{run}", started_at="now")
+        return repository.settle_run(project, sid, run_id=run, status=status, error_code=None,
+                                     error_message=None, attempt_count=1, settled_at="later", unread_reply_id=reply)
+
+    assert unread() is None
+    assert settle("1", "done", "first")
+    assert settle("2", "done", "second")
+    assert not settle("1", "done", "first")
+    assert settle("3", "cancelled", "partial")
+    assert settle("4", "error", None)
+    assert not repository.acknowledge_reply(project, sid, "first")
+    assert unread() == "second"
+    assert ProjectConversationRepository(_Projects(tmp_path)).get_overview_data(project)[-1][sid].unread_reply_id == "second"
+    assert repository.acknowledge_reply(project, sid, "second")
+    assert not repository.acknowledge_reply(project, sid, "second")
+    assert unread() is None
+
+
 def test_journal_keeps_project_order_and_artifact_reference(tmp_path: Path) -> None:
     projects = _Projects(tmp_path)
     conversations = ProjectConversationRepository(projects)

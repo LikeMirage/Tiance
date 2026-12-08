@@ -48,6 +48,7 @@ class ProjectResponse(BaseModel):
 
 
 class ProjectListResponse(BaseModel):
+    catalog_revision: str | None = None
     count: int
     items: list[ProjectResponse] = Field(default_factory=list)
 
@@ -77,6 +78,7 @@ class ProjectCategoryResponse(BaseModel):
 
 
 class ProjectCategoryListResponse(BaseModel):
+    catalog_revision: str | None = None
     count: int
     items: list[ProjectCategoryResponse] = Field(default_factory=list)
 
@@ -114,6 +116,7 @@ class ProjectCategoryAssignRequest(BaseModel):
 
 class ProjectOrderResponse(BaseModel):
     """项目排序响应"""
+    catalog_revision: str | None = None
 
     count: int
     project_ids: list[str] = Field(default_factory=list)
@@ -160,6 +163,7 @@ class ProjectOverviewSessionResponse(BaseModel):
     sequence_number: int
     title: str
     runtime_status: str
+    unread_reply_id: str | None = None
     provider_id: str | None = None
     model_id: str | None = None
     message_count: int
@@ -175,6 +179,7 @@ class ProjectOverviewSessionResponse(BaseModel):
             sequence_number=session.sequence_number,
             title=session.title,
             runtime_status=session.runtime_status,
+            unread_reply_id=session.unread_reply_id,
             provider_id=session.provider_id,
             model_id=session.model_id,
             message_count=session.message_count,

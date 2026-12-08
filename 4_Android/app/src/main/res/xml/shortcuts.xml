@@ -1,0 +1,10 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="scan" android:shortcutShortLabel="@string/scan_shortcut" android:icon="@drawable/tiance">
+        <intent android:action="app.tiance.mobile.SCAN" android:targetPackage="app.tiance.mobile"
+            android:targetClass="app.tiance.mobile.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="connections" android:shortcutShortLabel="@string/devices_shortcut" android:icon="@drawable/tiance">
+        <intent android:action="app.tiance.mobile.CONNECTIONS" android:targetPackage="app.tiance.mobile"
+            android:targetClass="app.tiance.mobile.MainActivity" />
+    </shortcut>
+</shortcuts>

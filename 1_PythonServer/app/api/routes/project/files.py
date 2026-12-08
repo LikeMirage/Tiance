@@ -35,9 +35,17 @@ from app.schemas.project import (
 from app.services.project import get_project_file_service
 from app.services.file_preview.assets import asset_media_type as _asset_media_type
 from app.services.file_preview.runtime import preview_file, validate_asset_version
+from app.api.routes.archive_preview import add_archive_preview
 from app.services.file_workspace_scan import read_content_snapshot
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+def _archive_file(project_id: str, path: str):
+    return Path(get_project_file_service().get_file_path(project_id, target_path=path))
+
+
+add_archive_preview(router, "/{project_id}/files/preview", _archive_file)
 
 
 class ProjectScaffoldRequest(TextFilesSaveRequest):

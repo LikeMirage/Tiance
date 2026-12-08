@@ -80,6 +80,9 @@
       }
     },
     "sidebar": {
+      "devices": "Devices",
+      "logout": "Sign out",
+      "logoutFailed": "Could not sign out. Try again.",
       "sessionNavigator": "Conversation navigation",
       "collections": "Collections",
       "projects": "Projects",
@@ -994,6 +997,15 @@
     },
     "accessManagement": {
       "visitors": {
+        "ipLists": "IP access restrictions",
+        "filter": "Enable IP filtering",
+        "black": "Blocklist",
+        "white": "Allowlist",
+        "blackHint": "When enabled, listed IPs are blocked.",
+        "whiteHint": "When enabled, only listed IPs can connect. An empty allowlist blocks all external IPs.",
+        "addEntry": "Add to IP restriction list",
+        "removeEntry": "Remove",
+        "emptyList": "This list is empty.",
         "label": "Visitor access",
         "groups": "Connections",
         "blacklist": "IPs blocked on this device",
@@ -1011,7 +1023,7 @@
         "noVisits": "No connections recorded",
         "replaced": "Signed out by a newer login",
         "noBans": "No blocked IP addresses",
-        "added": "Blocked {time}",
+        "added": "Added {time}",
         "online": "Online",
         "offline": "Ended",
         "disconnected": "Disconnected",
@@ -1031,14 +1043,39 @@
       "tabs": {
         "external": "LAN Access",
         "app": "TianceAPP",
+        "password": "Remote password",
         "web": "TianceWeb",
         "wechat": "WeChat",
         "feishu": "Feishu",
         "telegram": "Telegram"
       },
       "web": {
+        "terms": "Service notice",
+        "agreeEnable": "Agree and enable",
+        "registration": "Device registration",
+        "registrationUnavailable": "Registration details are unavailable.",
+        "registeredFields": {
+          "name": "Client name",
+          "registered_ip": "Registration IP",
+          "registered_at": "Registered",
+          "last_ip": "Last connection IP",
+          "last_seen": "Last connected"
+        },
+        "notice": {
+          "serviceTitle": "About the service",
+          "service": "TianceWeb is a free relay maintained in spare time for personal office use and shared with a small group of users. Enable it to reach your running desktop from a browser.",
+          "dataTitle": "Data and records",
+          "data": "Workspace files, conversation content and attachments are forwarded in transit. The relay does not log their contents or keep file copies. It stores device registration, IPs, browser type, visit times, usage counts and traffic, credential digests and access rules for connections and abuse prevention.",
+          "protectionTitle": "Protect your workspace",
+          "protection": "The browser and desktop use encrypted connections to the relay. You can set a remote password, limit IPs and online browsers, or regenerate the link to invalidate the old one. Keep your link and QR code private. Turn off remote access when finished.",
+          "limitsTitle": "Service limits",
+          "limits": "Shared capacity, quotas, maintenance and network faults can interrupt access. Continuous availability, speed and absolute security are not guaranteed. Workspace backup and recovery are not provided. Keep your own backups. Statutory liability is unaffected."
+        },
+        "clientName": "This client’s name",
+        "accessLink": "Access link",
+        "linkDisabled": "Enable remote browser access to see the link and QR code.",
         "enable": "Remote browser access",
-        "description": "Access this workspace from another browser while Tiance is running. The official relay records the computer name, connection IP and traffic per device.",
+        "description": "Open this Tiance workspace in a browser on another device.",
         "link": "Private link",
         "connecting": "Connecting",
         "online": "Connected",
@@ -1050,7 +1087,6 @@
         "shareInfo": "Anyone with the complete link can open this workspace. Setting an access password also requires visitors to sign in.",
         "rotate": "Generate new link",
         "browserLimit": "Maximum online browsers",
-        "browserLimitHint": "Use 0 for unlimited. When a new login exceeds the limit, the earliest login is signed out.",
         "rotateConfirm": "Generating a new link disconnects existing browsers and invalidates the old link. Continue?",
         "copied": "Copied",
         "desktopOnly": "Use the Tiance desktop app to enable, disable or replace the access link.",
@@ -1098,8 +1134,7 @@
       "passwordDisabled": "No access password set",
       "setPassword": "Set access password",
       "updatePassword": "Change access password",
-      "passwordDescription": "Use the same password to authenticate access to Tiance.",
-      "passwordRule": "The password must contain at least 8 characters.",
+
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Confirm new password",
@@ -1760,6 +1795,7 @@
       }
     },
     "projectOverview": {
+      "unreadReply": "Unread reply",
       "copySessionId": "Copy conversation ID",
       "copySessionName": "Copy conversation name",
       "sessionIdClipboard": "Conversation ID: {id}",
@@ -1822,7 +1858,12 @@
       },
       "card": {
         "branchGroup": "Conversation branches",
-        "childSessionGroup": "AI child conversations",
+        "childSessionGroup": "Child conversations",
+        "newChildFolder": "New folder",
+        "newChildSession": "New child conversation",
+        "childFolderName": "Folder name",
+        "deleteChildFolder": "Delete “{name}”?",
+        "deleteChildFolderContents": "All {count} conversations, including their descendants, will be deleted. This cannot be undone.",
         "functionalSessionGroup": "Functional branches",
         "automaticNamingGroup": "Automatic naming",
         "memoryCompactionGroup": "Memory compaction",

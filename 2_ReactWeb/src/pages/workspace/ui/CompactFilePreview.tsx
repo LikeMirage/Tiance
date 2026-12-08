@@ -73,7 +73,7 @@ export function CompactFilePreview({ node, source, writable, onClose }: {
     </div>}
     <div className="compact-file-preview__body" inert={saving}>
       <EditorLazyBoundary resetKey={tab.id}>
-        {tab.kind !== "text" ? <AssetPreview activeTab={tab} onRenderedTextContextMenu={nativeTextMenu} />
+        {tab.kind !== "text" ? <AssetPreview activeTab={tab} allowExtract={writable} onRenderedTextContextMenu={nativeTextMenu} />
           : !tab.textContentLoaded ? (!error && <p role="status">{t("fileWorkspace.loading")}</p>)
           : editing ? <CodeEditor value={tab.content} languageId={tab.languageId} saveCommandRef={saveCommand}
               onDirty={() => setDirty(true)} onChange={content => {

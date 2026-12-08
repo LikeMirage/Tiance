@@ -48,20 +48,10 @@ export function useConversationStatePersistence({
     return request;
   }, [unavailableProjectIdRef]);
 
-  const rememberPendingDraft = useCallback((
-    projectId: string,
-    sessionId: string,
-    draft: string,
-  ) => {
+  // Detail reads already in flight must not overwrite edits received while loading.
+  const noteDraft = useCallback((projectId: string, sessionId: string, draft: string) => {
     draftProtectionStore.rememberPendingDraft(projectId, sessionId, draft);
-  }, [draftProtectionStore]);
-
-  const clearPendingDraft = useCallback((
-    projectId: string,
-    sessionId: string,
-    savedDraft?: string,
-  ) => {
-    draftProtectionStore.clearPendingDraft(projectId, sessionId, savedDraft);
+    draftProtectionStore.clearPendingDraft(projectId, sessionId, draft);
   }, [draftProtectionStore]);
 
   const forgetDraft = useCallback((projectId: string, sessionId: string) => {
@@ -99,16 +89,11 @@ export function useConversationStatePersistence({
   const persistSessionState = useCallback((
     projectId: string,
     sessionId: string,
-    patch: ConversationSessionStatePatch,
+    patch: Omit<ConversationSessionStatePatch, "draft">,
   ) => {
-    const savedDraft = patch.draft;
-    if (savedDraft !== undefined) rememberPendingDraft(projectId, sessionId, savedDraft);
     const input: SaveProjectConversationStateInput = {};
     if (patch.runtime_status !== undefined) {
       input.session_runtime_statuses = { [sessionId]: patch.runtime_status };
-    }
-    if (patch.draft !== undefined) {
-      input.session_drafts = { [sessionId]: patch.draft };
     }
     if (patch.references !== undefined) {
       referenceProtection.rememberPendingDraft(projectId, sessionId, patch.references);
@@ -117,10 +102,9 @@ export function useConversationStatePersistence({
     void saveConversationState(projectId, {
       ...input,
     }).then(() => {
-      if (savedDraft !== undefined) clearPendingDraft(projectId, sessionId, savedDraft);
       if (patch.references !== undefined) referenceProtection.clearPendingDraft(projectId, sessionId, patch.references);
     }).catch(() => undefined);
-  }, [clearPendingDraft, rememberPendingDraft, referenceProtection, saveConversationState]);
+  }, [referenceProtection, saveConversationState]);
 
   return {
     clearProjectDrafts,
@@ -128,7 +112,7 @@ export function useConversationStatePersistence({
     mergeProtectedDrafts,
     persistSessionState,
     releaseDraftRequest,
-    rememberPendingDraft,
+    noteDraft,
     saveConversationState,
     snapshotDraftRequest,
   };

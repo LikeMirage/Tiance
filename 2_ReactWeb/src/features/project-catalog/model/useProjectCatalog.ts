@@ -23,6 +23,7 @@ import { renameProjectCategory as renameProjectCategoryRequest } from "../../../
 import { renameProject as renameProjectRequest } from "../../../services/project/renameProject";
 import { saveProjectOrder } from "../../../services/project/saveProjectOrder";
 import { watchProjectWorkspaceEvents } from "../../../services/project/watchProjectWorkspaceEvents";
+import { receiveWorkspaceSelection, shareWorkspaceSelection } from "../../../services/workspace/sharedWorkspaceSelection";
 import { watchWorkspaceCatalogChanges } from "../../../services/project/watchWorkspaceCatalogChanges";
 import {
   getWorkspaceLastOpened,
@@ -108,7 +109,7 @@ export type UseProjectCatalogResult = {
     categoryId: string,
     options?: { persistWorkspaceSelection?: boolean },
   ) => void;
-  selectProject: (projectId: string, sessionId?: string | null) => void;
+  selectProject: (projectId: string, sessionId?: string | null, follow?: boolean) => void;
   state: LoadState;
 };
 
@@ -128,6 +129,8 @@ export function useProjectCatalog(): UseProjectCatalogResult {
   } = useProjectCatalogSelection();
   const hasAppliedInitialWorkspaceStateRef = useRef(false);
   const hasLoadedCatalogRef = useRef(false);
+  const loadedRevision = useRef<string | null | undefined>(undefined);
+  const initialSubscriptionRevision = useRef<string | null>(null);
   const [items, setItems] = useState<Project[]>([]);
   const [categories, setCategories] = useState<ProjectCategory[]>([]);
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
@@ -150,7 +153,9 @@ export function useProjectCatalog(): UseProjectCatalogResult {
 
   const selectNavigation = useCallback((next: ProjectCatalogSelection, persist = true) => {
     applySelection(next);
-    if (persist && next.categoryId) {
+    if (persist && next.projectId) {
+      shareWorkspaceSelection(next.projectId, next.sessionId);
+    } else if (persist && next.categoryId) {
       void saveWorkspaceLastOpened({
         category_id: next.categoryId,
         project_id: next.projectId,
@@ -178,7 +183,10 @@ export function useProjectCatalog(): UseProjectCatalogResult {
     [],
   );
 
-  useEffect(() => watchWorkspaceCatalogChanges(() => itemsRef.current.map(item => item.project_id)), []);
+  useEffect(() => watchWorkspaceCatalogChanges(() => itemsRef.current.map(item => item.project_id), revision => {
+    if (loadedRevision.current === undefined) initialSubscriptionRevision.current = revision;
+    else if (revision !== loadedRevision.current) dispatchProjectCatalogChanged();
+  }), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -190,10 +198,11 @@ export function useProjectCatalog(): UseProjectCatalogResult {
       setError(null);
 
       try {
-        const [response, categoryResponse, orderResponse] = await Promise.all([
+        const [response, categoryResponse, orderResponse, workspaceState] = await Promise.all([
           getProjects(),
           getProjectCategories(),
           getProjectOrder().catch(() => null),
+          hasAppliedInitialWorkspaceStateRef.current ? null : getWorkspaceLastOpened().catch(() => null),
         ]);
         if (cancelled) return;
 
@@ -203,14 +212,11 @@ export function useProjectCatalog(): UseProjectCatalogResult {
         }
 
         const loadedCategories = categoryResponse.items;
-        const workspaceState = hasAppliedInitialWorkspaceStateRef.current
-          ? null
-          : await getWorkspaceLastOpened().catch(() => null);
-        if (cancelled) return;
 
         // Only initial hydration reads saved navigation. Catalog refreshes
         // validate the local choice; they do not reset category memories.
         restoreSavedSelections(workspaceState);
+        if (workspaceState) receiveWorkspaceSelection({ ...workspaceState, session_id: null, origin: "restore" });
         const requestedCategoryId =
           selectionRef.current.categoryId ?? workspaceState?.category_id ?? null;
         const requestedCategory = loadedCategories.find(
@@ -244,9 +250,19 @@ export function useProjectCatalog(): UseProjectCatalogResult {
             : null;
         });
         hasLoadedCatalogRef.current = true;
+        loadedRevision.current = response.catalog_revision && response.catalog_revision === categoryResponse.catalog_revision
+          && response.catalog_revision === orderResponse?.catalog_revision ? response.catalog_revision : null;
+        const expectedRevision = initialSubscriptionRevision.current;
+        initialSubscriptionRevision.current = null;
+        if (expectedRevision && expectedRevision !== loadedRevision.current) dispatchProjectCatalogChanged();
         setState("ready");
       } catch (loadError) {
         if (cancelled) return;
+        loadedRevision.current = null;
+        if (initialSubscriptionRevision.current) {
+          initialSubscriptionRevision.current = null;
+          dispatchProjectCatalogChanged();
+        }
         setError(loadError instanceof Error ? loadError.message : "项目列表载入失败。");
         if (!hasLoadedCatalogRef.current) {
           setState("error");
@@ -499,7 +515,7 @@ export function useProjectCatalog(): UseProjectCatalogResult {
     }
   }, [selectNavigation, getCategorySelection, selectionRef]);
   const dismissImportConflict = useCallback(() => setDuplicateImportConflict(null), []);
-  const selectProject = useCallback((projectId: string, sessionId?: string | null) => {
+  const selectProject = useCallback((projectId: string, sessionId?: string | null, follow = false) => {
     const project = itemsRef.current.find((item) => item.project_id === projectId);
     // Kept-alive collections can still show this project while the catalog's
     // active category belongs to another collection. Restore both together.
@@ -507,7 +523,7 @@ export function useProjectCatalog(): UseProjectCatalogResult {
       categoryId: project?.category_id ?? selectionRef.current.categoryId,
       projectId,
       sessionId: sessionId ?? null,
-    });
+    }, !follow);
   }, [selectNavigation, selectionRef]);
   const expandProject = useCallback((projectId: string, sessionId?: string | null) => {
     selectProject(projectId, sessionId);
@@ -648,7 +664,8 @@ export function useProjectCatalog(): UseProjectCatalogResult {
     categoryId: string,
     options: { persistWorkspaceSelection?: boolean } = {},
   ) => {
-    selectNavigation(getCategorySelection(itemsRef.current, categoryId), options.persistWorkspaceSelection !== false);
+    const next = getCategorySelection(itemsRef.current, categoryId);
+    selectNavigation(next, Boolean(next.projectId) || options.persistWorkspaceSelection !== false);
     setError(null);
     setDuplicateImportConflict(null);
     setExpandedProjectId(null);

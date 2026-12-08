@@ -4,7 +4,7 @@ import sqlite3
 from app.migrations.project_db import ensure_version
 from app.migrations.runner import schema_transaction
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 SCHEMA_STATEMENTS = (
     """CREATE TABLE conversation_schema (
             version INTEGER NOT NULL

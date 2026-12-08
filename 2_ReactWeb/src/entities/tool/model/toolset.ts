@@ -23,7 +23,14 @@ export type ToolsetRenameRequest = {
   name: string;
 };
 
+export type ToolRuntimeSwitches = {
+  enabled: boolean;
+  dynamic: boolean;
+  parallel: boolean;
+};
+
 export type ToolFolder = {
+  runtime_settings?: ToolRuntimeSwitches | null;
   project_id: string;
   category_id: string;
   name: string;
@@ -55,11 +62,8 @@ export type ToolFolderRuntimeSettingsRequest = {
   parallel?: boolean;
 };
 
-export type ToolFolderRuntimeSettingsResponse = {
+export type ToolFolderRuntimeSettingsResponse = ToolRuntimeSwitches & {
   category_id: string;
   project_id: string;
-  enabled: boolean;
-  dynamic: boolean;
-  parallel: boolean;
   updated_at: string;
 };

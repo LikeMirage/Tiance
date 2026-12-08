@@ -2,5 +2,5 @@ import type { ProjectCategoryListResponse } from "../../entities/project/model/p
 import { fetchJson } from "../http/httpClient";
 
 export function getProjectCategories() {
-  return fetchJson<ProjectCategoryListResponse>("/api/projects/categories");
+  return fetchJson<ProjectCategoryListResponse>("/api/projects/categories", { priority: "high" });
 }

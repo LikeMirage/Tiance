@@ -2,7 +2,7 @@ import type { DocumentLanguage } from "../../../entities/editor/model/editorDocu
 import { isTextFile, resolveLanguageId } from "../../../entities/editor/model/languageMapping";
 import type { ExplorerNode } from "../../../entities/explorer-node/model/explorerNode";
 
-export type PreviewKind = "text" | "image" | "video" | "pdf" | "office" | "database" | "unsupported";
+export type PreviewKind = "text" | "image" | "video" | "pdf" | "office" | "database" | "archive" | "unsupported";
 
 export type ResolvedPreview = {
   kind: PreviewKind;
@@ -16,6 +16,9 @@ export function resolveDocumentPreview(node: ExplorerNode | null): ResolvedPrevi
   }
   const dot = node.name.lastIndexOf(".");
   const extension = dot >= 0 ? node.name.slice(dot + 1) : "";
+  if (["zip", "7z", "rar"].includes(extension.toLowerCase())) {
+    return { kind: "archive", languageId: "plaintext", extension };
+  }
   if (isImageFileExtension(extension)) {
     return { kind: "image", languageId: "plaintext", extension };
   }

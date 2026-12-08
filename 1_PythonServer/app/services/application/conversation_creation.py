@@ -7,6 +7,16 @@ from app.schemas.project.project_conversations import ProjectConversationCreateR
 def create_conversation(project_id: str, payload: ProjectConversationCreateRequest, *,
                         service=None, projects=None, roles=None) -> ProjectConversationSessionResponse:
     service = service or get_project_conversation_service()
+    session = service.create_session(
+        project_id, title=payload.title, manual_title="title" in payload.model_fields_set,
+        set_active=payload.activate, parent_session_id=payload.parent_session_id,
+        folder_id=payload.folder_id, folder_name=payload.folder_name, created_by=payload.created_by,
+        **creation_configuration(project_id, payload, projects=projects, roles=roles),
+    )
+    return ProjectConversationSessionResponse.from_domain(session)
+
+
+def creation_configuration(project_id, payload, *, projects=None, roles=None):
     payload_settings = (
         payload.settings.model_dump(exclude_unset=True)
         if payload.settings
@@ -19,7 +29,7 @@ def create_conversation(project_id: str, payload: ProjectConversationCreateReque
     )
     settings = payload_settings
     role_project_id = payload.role_project_id
-    if payload.created_by == "user" or payload.role_project_id:
+    if (payload.created_by == "user" and not payload.parent_session_id) or payload.role_project_id:
         project = (projects or get_project_service()).get_project(project_id)
         if project is None:
             raise NotFoundError("项目不存在。")
@@ -59,19 +69,7 @@ def create_conversation(project_id: str, payload: ProjectConversationCreateReque
             or reasoning_mode != seed.reasoning_mode or settings != seed.settings
         ):
             role_project_id = None
-    session = service.create_session(
-        project_id,
-        title=payload.title,
-        provider_id=provider_id,
-        model_id=model_id,
-        reasoning_mode=reasoning_mode,
-        manual_title="title" in payload.model_fields_set,
-        set_active=payload.activate,
-        parent_session_id=payload.parent_session_id,
-        created_by=payload.created_by,
-        inherit_configuration=not bool(payload.role_project_id),
-        reasoning_mode_set="reasoning_mode" in payload.model_fields_set,
-        role_project_id=role_project_id,
-        settings=settings,
-    )
-    return ProjectConversationSessionResponse.from_domain(session)
+    return dict(provider_id=provider_id, model_id=model_id, reasoning_mode=reasoning_mode,
+                inherit_configuration=not bool(payload.role_project_id),
+                reasoning_mode_set="reasoning_mode" in payload.model_fields_set,
+                role_project_id=role_project_id, settings=settings)

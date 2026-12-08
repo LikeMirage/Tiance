@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "管理当前项目的会话。会话可任意层级嵌套：AI子会话 child、对话分支 fork、功能分支下的自动命名/记忆压缩/项目记忆/全局记忆。分组不是会话；操作用真实 session_id，不用界面序号。详见「会话结构与层级」「预览与精确删除」。",
+  "description": "管理当前项目的会话。会话可任意层级嵌套：子会话 child、对话分支 fork、功能分支下的自动命名/记忆压缩/项目记忆/全局记忆。分组不是会话；操作用真实 session_id，不用界面序号。详见「会话结构与层级」「预览与精确删除」。 创建或复刻子会话必须传 folder_name；在调用会话下按名称查找分组，不存在就自动创建。",
   "properties": {
     "call_summary": {
       "type": "string",
@@ -16,12 +16,19 @@
         "get_session_info",
         "get_session",
         "create_session",
+        "create_sessions",
         "configure_session",
         "stop_session",
         "preview_delete",
         "delete_session",
         "show_session",
-        "clone_session"
+        "clone_session",
+        "list_folders",
+        "create_folder",
+        "move_sessions",
+        "rename_folder",
+        "preview_delete_folder",
+        "delete_folder"
       ],
       "options": [
         {
@@ -29,7 +36,7 @@
           "value": "query_models"
         },
         {
-          "description": "列出名称、ID、状态、父级、分类、层数和同组显示编号。支持指定关系中心、范围、分类及运行状态；不读取全部会话正文和配置。",
+          "description": "列出名称、ID、状态、父级、分类、层数和同组显示编号。支持指定关系中心、范围、分类及运行状态；不读取全部会话正文和配置。 传 folder_id 或 folder_name 可查该组直属成员、运行状态和时间，支持 runtime_status 筛选。",
           "value": "list_sessions"
         },
         {
@@ -41,7 +48,7 @@
           "value": "get_session"
         },
         {
-          "description": "创建会话，默认完整继承调用会话的模型和全部可配置参数。",
+          "description": "必须指定 folder_name，分组不存在会自动创建。创建会话，默认完整继承调用会话的模型和全部可配置参数。",
           "value": "create_session"
         },
         {
@@ -66,7 +73,35 @@
         },
         {
           "value": "clone_session",
-          "description": "复刻调用会话，归入 AI 子会话；默认从最后一条已落盘用户消息创建分支，也可指定 source_message_id。复制此前历史、附件与符合边界的记忆；该用户消息进入草稿，尚未执行的当前轮不复制。不自动发送或切换界面。"
+          "description": "必须指定 folder_name，分组不存在会自动创建。复刻调用会话，归入 AI 子会话；默认从最后一条已落盘用户消息创建分支，也可指定 source_message_id。复制此前历史、附件与符合边界的记忆；该用户消息进入草稿，尚未执行的当前轮不复制。不自动发送或切换界面。"
+        },
+        {
+          "value": "list_folders",
+          "description": "列出所属会话下的子会话分组，含空组，返回分组 ID、名称和直属子会话数。"
+        },
+        {
+          "value": "create_folder",
+          "description": "创建一个具名空分组，可用于迁移已有子会话。folder_name 必填。"
+        },
+        {
+          "value": "move_sessions",
+          "description": "将一个或多个直属子会话移动到同一父会话下已有的目标分组。保留会话 ID、内容、所有后代；整批同时成功或失败。"
+        },
+        {
+          "value": "rename_folder",
+          "description": "按 folder_id 重命名所属会话下的分组，folder_name 是新名称。"
+        },
+        {
+          "value": "preview_delete_folder",
+          "description": "预览整组删除，返回全部受影响会话的 session_ids 和数量，包含任意深度的子会话、对话分支和功能分支。"
+        },
+        {
+          "value": "delete_folder",
+          "description": "删除分组、组内所有会话及其所有层级的后代。先 preview_delete_folder，再原样提供 confirmed_session_ids 和 confirm=true。不能删除当前调用会话或其祖先。"
+        },
+        {
+          "value": "create_sessions",
+          "description": "用一个 folder_name 和多个 titles 批量新建调用会话的子会话，缺少的分组自动创建。按输入顺序返回标题和 ID，供派任务。"
         }
       ],
       "title": "动作",
@@ -95,7 +130,7 @@
     },
     "session_id": {
       "permission_type": "tiance_data_read",
-      "description": "get_session_info/get_session/configure_session/stop_session/show_session 的目标 ID；list_sessions 的关系中心（省略为调用会话，all/roots 不传）；preview_delete/delete_session 的单个目标，与 session_ids 二选一。",
+      "description": "get_session_info/get_session/configure_session/stop_session/show_session 的目标 ID；list_sessions 的关系中心（省略为调用会话，all/roots 不传）；preview_delete/delete_session 的单个目标，与 session_ids 二选一。 move_sessions 的单个目标，与 session_ids 二选一。",
       "title": "会话 ID",
       "type": "string"
     },
@@ -355,7 +390,7 @@
     "confirm": {
       "permission_type": "tiance_data_write",
       "default": false,
-      "description": "仅 delete_session 必须为 true。preview_delete 不需要。确认执行传入的明确 ID 清单；不会弹出额外的业务确认窗口（工具权限询问仍按用户设置）。",
+      "description": "delete_folder 和 delete_session 必须明确传 true。工具权限仍按用户设置处理。",
       "title": "确认删除",
       "type": "boolean"
     },
@@ -368,7 +403,7 @@
       "minItems": 1,
       "permission_type": "tiance_data_delete",
       "title": "批量会话 ID",
-      "description": "仅 preview_delete/delete_session。当前项目内明确选择的多个会话，可跨同级或不同分支，与 session_id 二选一。不按名称或显示编号猜测。"
+      "description": "preview_delete/delete_session 可跨分支。move_sessions 的所有目标必须属于同一父会话。当前项目中多个明确 ID，与 session_id 二选一。不按名称或显示编号猜测。"
     },
     "include_descendants": {
       "type": "boolean",
@@ -391,7 +426,7 @@
       ],
       "permission_type": "tiance_data_read",
       "title": "会话分类",
-      "description": "仅 list_sessions，省略不过滤。root=当前顶层；child=AI子会话；fork=对话分支；functional=四种功能分组总称；其余四项为自动命名、记忆压缩、项目记忆管理、全局记忆管理。按当前可见分组筛选，保留返回的真实来源关系。"
+      "description": "仅 list_sessions，省略不过滤。root=当前顶层；child=子会话；fork=对话分支；functional=四种功能分组总称；其余四项为自动命名、记忆压缩、项目记忆管理、全局记忆管理。按当前可见分组筛选，保留返回的真实来源关系。"
     },
     "runtime_status": {
       "type": "string",
@@ -409,6 +444,48 @@
       "description": "仅 clone_session：从此已完成用户消息之前复制；省略取调用会话最后一条用户消息。消息进入新草稿，而非作为已完成历史。",
       "permission_type": "none",
       "minLength": 1
+    },
+    "folder_name": {
+      "type": "string",
+      "minLength": 1,
+      "title": "分组名",
+      "permission_type": "tiance_data_write",
+      "description": "create_session、clone_session 必填。填写调用会话下的分组名，同名复用，无则创建。rename_folder 时为新名称。 create_folder 时为要创建的空分组名称。 create_sessions 整批填一次。list_sessions 按分组查询时与 folder_id 二选一。"
+    },
+    "owner_session_id": {
+      "type": "string",
+      "minLength": 1,
+      "title": "分组所属会话",
+      "permission_type": "tiance_data_read",
+      "description": "分组管理操作的父会话 ID，默认当前调用会话。移动仅限该父会话的直属子会话。 按分组查询时可指定所属会话，默认调用者。"
+    },
+    "folder_id": {
+      "type": "string",
+      "minLength": 1,
+      "title": "分组 ID",
+      "permission_type": "tiance_data_read",
+      "description": "list_folders 返回的真实 ID。移动时传目标分组，重命名、删除预览、删除时传操作的分组。 list_sessions 可按此 ID 查询组内会话的状态和时间。"
+    },
+    "confirmed_session_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "title": "已核对的删除范围",
+      "permission_type": "tiance_data_delete",
+      "description": "delete_folder 必填。原样传 preview_delete_folder 的 session_ids，空组传 []。名单变化会拒绝删除。"
+    },
+    "titles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "title": "子会话标题列表",
+      "permission_type": "tiance_data_write",
+      "description": "create_sessions 必填，按顺序创建。可选 configuration 是整批共享配置，各会话标题只填在 titles。"
     }
   },
   "required": [

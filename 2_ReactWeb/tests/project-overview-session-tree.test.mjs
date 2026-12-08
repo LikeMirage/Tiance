@@ -366,6 +366,53 @@ test("选中子会话后可以直接收起上级，刷新用量保留折叠状�
   assert.equal(parentArrow().props["aria-expanded"], false);
 });
 
+test("子会话组可以建文件夹，文件夹只能建会话，并自动展开到新会话", async t => {
+  const sessions = [session("root", 1)];
+  const owner = relation("owner", "root", null, null, "root", "user", "empty");
+  const relations = [owner];
+  const requests = [];
+  const selected = [];
+  const events = [];
+  const browser = new EventTarget();
+  browser.location = new URL("http://localhost");
+  browser.addEventListener("tiance:project-conversation-updated", e => events.push(e.detail));
+  const oldWindow = globalThis.window;
+  globalThis.window = browser;
+  t.after(() => { if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow; });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push([new URL(url).pathname, JSON.parse(options.body)]);
+    return Response.json(requests.length === 1 ? { folder_id: "proof", name: "校对" } : { session_id: "child" });
+  });
+  const renderTree = activeSessionId => createElement(ProjectOverviewSessionTreeList, {
+    projectId: "project", activeSessionId, onSelectSession: id => selected.push(id),
+    tree: buildProjectOverviewSessionTree(sessions, relations),
+  });
+  let view;
+  await act(async () => { view = create(renderTree(null)); });
+  t.after(async () => { await act(async () => view.unmount()); });
+  await act(async () => view.root.findByProps({ className: "project-category-overview__session-toggle" }).props.onClick());
+  const action = (row, key) => row.findByProps({ "aria-label": "projectOverview.card." + key });
+  assert.equal(view.root.findAllByProps({ "aria-label": "projectOverview.card.newChildSession" }).length, 0);
+  await act(async () => action(view.root, "newChildFolder").props.onClick());
+  assert.equal(view.root.findAllByType("input").length, 0);
+  assert.deepEqual(requests[0], ["/api/projects/project/conversations/root/child-folders", {}]);
+  assert.deepEqual(selected, []);
+  assert.equal(events[0].kind, "structure");
+  owner.child_folders = [{ folder_id: "proof", name: "校对" }];
+  await act(async () => view.update(renderTree(null)));
+  const folderRow = () => view.root.findAllByProps({ className: "child-session-directory__row" })
+    .find(row => row.findAllByProps({ children: "校对" }).length);
+  assert.equal(folderRow().findAllByProps({ "aria-label": "projectOverview.card.newChildFolder" }).length, 0);
+  await act(async () => action(folderRow(), "newChildSession").props.onClick());
+  assert.deepEqual(requests[1], ["/api/projects/project/conversations", { parent_session_id: "root", folder_id: "proof" }]);
+  assert.deepEqual(selected, ["child"]);
+  sessions.push(session("child", 2));
+  relations.push({ ...relation("member", "child", "owner", "root", "child", "user", "empty"), folder_id: "proof" });
+  await act(async () => view.update(renderTree("child")));
+  assert.equal(folderRow().findByProps({ className: "project-category-overview__session-group" }).props["aria-expanded"], true);
+  assert.equal(view.root.findAllByProps({ children: "child" }).length, 1);
+});
+
 function session(sessionId, sequenceNumber) {
   return {
     session_id: sessionId,

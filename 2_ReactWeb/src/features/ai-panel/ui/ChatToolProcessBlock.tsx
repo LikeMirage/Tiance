@@ -5,6 +5,9 @@ import { CaretDown, CaretRight, Check, X } from "@phosphor-icons/react";
 import { submitToolPermissionDecision } from "../../../services/llm/submitToolPermissionDecision";
 import { useChatProcessFolds } from "../model/chatProcessFoldState";
 import { toolCallSummary } from "../model/toolCallSummary";
+import { readToolProcessItemFromMessage } from "../model/chatMessage";
+import { useProcessDetail } from "../model/useProcessDetail";
+import { ProcessDetailStatus } from "./ProcessDetailStatus";
 
 import type {
   ChatAssistantProcessItem,
@@ -197,7 +200,7 @@ function ToolPreparingRow({
   );
 }
 
-function ToolProcessCard({
+export function ToolProcessCard({
   clockTick,
   item,
 }: {
@@ -208,10 +211,14 @@ function ToolProcessCard({
   const foldKey = `tool:${item.callId || item.id}`;
   const isExpanded = states[foldKey] ?? false;
   const [submittingDecision, setSubmittingDecision] = useState<"allow" | "deny" | null>(null);
-  const result = item.error || item.result;
+  const detail = useProcessDetail(item.detailSource, isExpanded);
+  const full = detail.message?.role === "tool" ? readToolProcessItemFromMessage(detail.message)
+    : detail.message?.toolCalls?.find(call => call.id === item.id);
+  const payload = full ?? item;
+  const result = payload.error || payload.result;
   const elapsedSeconds = resolveToolProcessElapsedSeconds(item, clockTick);
   const permissionRequest = item.permissionRequest ?? null;
-  const summary = toolCallSummary(item);
+  const summary = item.title ?? toolCallSummary(item);
 
   const decidePermission = async (decision: "allow" | "deny") => {
     if (!permissionRequest || submittingDecision) return;
@@ -307,14 +314,15 @@ function ToolProcessCard({
       </div>
       <SlidingContent expanded={isExpanded}>
         <>
+          {item.detailSource && !detail.message ? <ProcessDetailStatus error={detail.error} retry={detail.retry} /> : null}
           {summary && item.name ? <ToolProcessPayload label="工具" value={item.name} /> : null}
-          {item.arguments ? (
-            <ToolProcessPayload label="参数" value={item.arguments} />
+          {payload.arguments ? (
+            <ToolProcessPayload label="参数" value={payload.arguments} />
           ) : null}
           {result ? (
             <ToolProcessPayload
-              label={item.error ? "错误" : "结果"}
-              tone={item.error ? "error" : "normal"}
+              label={payload.error ? "错误" : "结果"}
+              tone={payload.error ? "error" : "normal"}
               value={result}
             />
           ) : null}
