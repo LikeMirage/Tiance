@@ -83,6 +83,14 @@
       "sort_order": 9,
       "created_at": "2026-09-01T00:00:00+00:00",
       "updated_at": "2026-09-01T00:00:00+00:00"
+    },
+    {
+      "category_id": "56903d5d-eb9f-4fce-a68e-20a331caf804",
+      "name": "远程设备",
+      "is_default": false,
+      "sort_order": 10,
+      "created_at": "2026-11-10T08:23:22.371651+00:00",
+      "updated_at": "2026-11-10T08:23:22.371651+00:00"
     }
   ],
   "projects": [
@@ -249,22 +257,22 @@
       "updated_at": "2026-09-01T00:00:00+00:00"
     },
     {
-      "project_id": "31084ec1-b544-4654-a09a-2021b6406a70",
-      "name": "DMXAPI 绘图",
+      "project_id": "9f9ea2c1-4076-5d6e-936e-23a9f1c33088",
+      "name": "图标搜索与导出",
       "category_id": "f7889dde-1a63-41bf-bf79-f55da3961be3",
       "is_default": false,
       "sort_order": 1,
-      "created_at": "2026-09-18T10:07:59.924197+00:00",
-      "updated_at": "2026-09-18T10:07:59.924197+00:00"
+      "created_at": "2026-11-06T07:41:54.871711+00:00",
+      "updated_at": "2026-11-06T07:41:54.871711+00:00"
     },
     {
-      "project_id": "092dcd37-8d51-467d-b607-5a6441dd989a",
-      "name": "音视频转写",
-      "category_id": "toolset_eff52b03022144539c1f7253131b3199",
+      "project_id": "0efca349-3362-5aa1-8f15-203dab248ea2",
+      "name": "对外消息发送",
+      "category_id": "56903d5d-eb9f-4fce-a68e-20a331caf804",
       "is_default": false,
       "sort_order": 1,
-      "created_at": "2026-11-05T02:41:52.839443+00:00",
-      "updated_at": "2026-11-05T02:41:52.839443+00:00"
+      "created_at": "2026-11-11T06:31:13.315186+00:00",
+      "updated_at": "2026-11-11T06:31:13.315186+00:00"
     },
     {
       "project_id": "59dfc998-de87-586a-a617-439dbaa2e3d8",
@@ -330,6 +338,24 @@
       "updated_at": "2026-09-01T00:00:00+00:00"
     },
     {
+      "project_id": "9cab85d2-9b37-467b-9dea-36b9bacfc8e1",
+      "name": "网页操作",
+      "category_id": "toolset_7bcba56d109646e091d2ab3af6e99d56",
+      "is_default": false,
+      "sort_order": 2,
+      "created_at": "2026-12-01T04:00:00Z",
+      "updated_at": "2026-12-01T04:00:00Z"
+    },
+    {
+      "project_id": "4d1066b3-cdcd-5f53-a813-3a88214e75af",
+      "name": "DeepSeek 官方语音识别",
+      "category_id": "toolset_eff52b03022144539c1f7253131b3199",
+      "is_default": false,
+      "sort_order": 2,
+      "created_at": "2026-12-11T06:23:18.508260+00:00",
+      "updated_at": "2026-12-11T06:23:18.508260+00:00"
+    },
+    {
       "project_id": "0ba917ac-ea6b-5de5-ae1f-324e8134d74b",
       "name": "文件补丁编辑",
       "category_id": "3c9993eb-d134-48b9-b393-c720989a5d72",
@@ -382,6 +408,15 @@
       "sort_order": 3,
       "created_at": "2026-09-01T00:00:00+00:00",
       "updated_at": "2026-09-01T00:00:00+00:00"
+    },
+    {
+      "project_id": "d7aa7354-67d8-4ad3-b5c9-0af769a374ef",
+      "name": "音视频转写",
+      "category_id": "toolset_eff52b03022144539c1f7253131b3199",
+      "is_default": false,
+      "sort_order": 3,
+      "created_at": "2026-12-15T03:27:38.965547+00:00",
+      "updated_at": "2026-12-22T02:24:49.480289+00:00"
     },
     {
       "project_id": "2143d169-9bf4-55d3-88c3-3fb6608cbbb6",
@@ -501,6 +536,15 @@
       "updated_at": "2026-10-09T00:00:00+00:00"
     },
     {
+      "project_id": "030b5552-6e0c-5a24-b200-6a626038ce9e",
+      "name": "角色管理",
+      "category_id": "c3b8c681-bf0c-4ec5-8247-b66be22d8e5b",
+      "is_default": false,
+      "sort_order": 6,
+      "created_at": "2026-11-10T03:02:14.370499+00:00",
+      "updated_at": "2026-11-10T03:02:14.370499+00:00"
+    },
+    {
       "project_id": "76688823-672e-5919-bc46-df9126744776",
       "name": "精准替换",
       "category_id": "3c9993eb-d134-48b9-b393-c720989a5d72",
@@ -555,33 +599,6 @@
       "updated_at": "2026-09-18T07:49:37.039741+00:00"
     },
     {
-      "project_id": "9f9ea2c1-4076-5d6e-936e-23a9f1c33088",
-      "name": "图标搜索与导出",
-      "category_id": "f7889dde-1a63-41bf-bf79-f55da3961be3",
-      "is_default": false,
-      "sort_order": 13,
-      "created_at": "2026-11-06T07:41:54.871711+00:00",
-      "updated_at": "2026-11-06T07:41:54.871711+00:00"
-    },
-    {
-      "project_id": "030b5552-6e0c-5a24-b200-6a626038ce9e",
-      "name": "角色管理",
-      "category_id": "toolset_c14f6e2593194fe88f2b218a0d7c6a9e",
-      "is_default": false,
-      "sort_order": 6,
-      "created_at": "2026-11-10T03:02:14.370499+00:00",
-      "updated_at": "2026-11-10T03:02:14.370499+00:00"
-    },
-    {
-      "project_id": "0efca349-3362-5aa1-8f15-203dab248ea2",
-      "name": "对外消息发送",
-      "category_id": "toolset_c14f6e2593194fe88f2b218a0d7c6a9e",
-      "is_default": false,
-      "sort_order": 1,
-      "created_at": "2026-11-11T06:31:13.315186+00:00",
-      "updated_at": "2026-11-11T06:31:13.315186+00:00"
-    },
-    {
       "project_id": "d9466ecd-9e62-4b47-9c29-ef67289b9037",
       "name": "系统文件打开",
       "category_id": "3c9993eb-d134-48b9-b393-c720989a5d72",
@@ -591,15 +608,6 @@
       "updated_at": "2026-11-18T02:30:40.172006+00:00"
     },
     {
-      "project_id": "9cab85d2-9b37-467b-9dea-36b9bacfc8e1",
-      "name": "网页操作",
-      "category_id": "toolset_7bcba56d109646e091d2ab3af6e99d56",
-      "is_default": false,
-      "sort_order": 2,
-      "created_at": "2026-12-01T04:00:00Z",
-      "updated_at": "2026-12-01T04:00:00Z"
-    },
-    {
       "project_id": "d95bf7e8-9168-5394-9a0e-2fc463eb6a66",
       "name": "压缩与解压",
       "category_id": "3c9993eb-d134-48b9-b393-c720989a5d72",
@@ -607,6 +615,24 @@
       "sort_order": 14,
       "created_at": "2026-12-08T00:00:00+00:00",
       "updated_at": "2026-12-08T00:00:00+00:00"
+    },
+    {
+      "project_id": "7aad0e31-b495-4401-89bb-25f677ab1c9b",
+      "name": "邮件管理",
+      "category_id": "c2c208d3-0003-4972-8bdf-55170f6d2abe",
+      "is_default": false,
+      "sort_order": 15,
+      "created_at": "2026-12-18T17:54:44.482585+00:00",
+      "updated_at": "2026-12-18T17:54:44.482585+00:00"
+    },
+    {
+      "project_id": "01a2a09c-1f37-7d0c-afbd-5e16af43fed9",
+      "name": "终端管理器",
+      "category_id": "3c9993eb-d134-48b9-b393-c720989a5d72",
+      "is_default": false,
+      "sort_order": 15,
+      "created_at": "2026-12-23T01:52:01+00:00",
+      "updated_at": "2026-12-23T01:52:01+00:00"
     }
   ]
 }

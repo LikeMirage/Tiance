@@ -145,6 +145,8 @@ export function ProjectCategoryOverviewKeepAlive({
       <ProjectCategoryOverview
         categories={categories}
         categoryId={selectedCategoryId}
+        layout={layoutPreferences.projectOverviewLayout}
+        onLayoutPreferenceChange={onLayoutPreferenceChange}
         isActive={isActive}
         maximizedProjectId={
           !usesExternalOverviewViews || selectedOverviewView === "conversation"
@@ -261,6 +263,8 @@ export function ProjectCategoryOverviewKeepAlive({
             <ProjectCategoryOverview
               categories={categories}
               categoryId={categoryId}
+              layout={layoutPreferences.projectOverviewLayout}
+              onLayoutPreferenceChange={onLayoutPreferenceChange}
               isActive={isActive && isCurrentCategory}
               maximizedProjectId={
                 !usesExternalOverviewViews || categoryOverviewView === "conversation"

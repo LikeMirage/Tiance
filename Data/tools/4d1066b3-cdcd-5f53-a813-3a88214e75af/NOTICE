@@ -1,0 +1,6 @@
+The local media loader, SILK preprocessing code, common utilities and bundled
+audio decoder build are reused from Tiance's GPL-3.0-only jianying_transcribe
+package. Its upstream project is xifan2333/jianying-subtitle, copyright (C)
+2026 xifan2333, commit b14e42cfd29a9e829a4b5a2edb75166ced89de12.
+The DeepSeek tool performs transcription via the official DeepSeek API.
+See LICENSE, native-build/, and the original component licenses in program/vendor/.

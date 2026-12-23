@@ -312,6 +312,31 @@ test("虚拟消息中的延迟正文保留占位高度，同时工具卡片增�
   } finally { if (view) await act(async () => view.unmount()); }
 });
 
+test("折叠长回复时，上方补测的高度超过旧滚动上限仍保持当前轮次的位置", async () => {
+  environment();
+  const { element } = scrollDom();
+  const scrollParentRef = { current: element };
+  const messages = Array.from({ length: 12 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user" }));
+  const list = { getBoundingClientRect: () => ({ top: -element.scrollTop }) };
+  let hook, view;
+  function Harness() {
+    hook = useVirtualMessageList({ enabled: true, messages, estimateSize: 100, scrollParentRef });
+    element.scrollHeight = hook.totalSize;
+    return createElement("div", { ref: hook.listRef });
+  }
+  try {
+    element.scrollTop = 650;
+    await act(async () => { view = create(createElement(Harness), { createNodeMock: () => list }); });
+    await act(async () => {
+      hook.measureMessage("m3", 3, 950);
+      hook.measureMessage("m4", 4, 70);
+    });
+    assert.equal(element.scrollTop, 650 + 850 - 30);
+    await act(async () => hook.measureMessage("m9", 9, 200));
+    assert.equal(element.scrollTop, 1470);
+  } finally { if (view) await act(async () => view.unmount()); }
+});
+
 test("锁定底部后滚动和流式追加仍跟随，锁定按会话保留，解锁和历史定位允许阅读", async () => {
   const clock = environment();
   const { element, row } = scrollDom();

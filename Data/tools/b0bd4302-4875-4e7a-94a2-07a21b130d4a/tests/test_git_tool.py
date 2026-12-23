@@ -145,18 +145,24 @@ class GitToolTests(unittest.TestCase):
         self.assertEqual(summary, {"kind": "https", "available": True, "source": "tool_config"})
         self.assertNotIn("top-secret-token", json.dumps(summary))
 
-    def test_clone_target_cannot_escape_workspace(self) -> None:
-        result = service.execute(
-            {
-                "action": "clone",
-                "repository": "https://example.com/project.git",
-                "target_path": "../outside",
-                "dry_run": True,
-            }
-        )
-
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["error_info"]["code"], "PATH_OUTSIDE_WORKSPACE")
+    def test_clone_accepts_external_target_but_rejects_nonempty_directory(self) -> None:
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        os.environ["TIANCE_WORKSPACE_ROOT"] = str(workspace)
+        target = self.root / "outside"
+        args = {
+            "action": "clone",
+            "repository": "https://example.com/project.git",
+            "target_path": str(target),
+            "dry_run": True,
+        }
+        result = service.execute(args)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["preview"]["targetPath"], str(target))
+        self.assertFalse(target.exists())
+        target.mkdir()
+        (target / "keep.txt").write_text("keep", encoding="utf-8")
+        self.assertEqual(service.execute(args)["error_info"]["code"], "TARGET_NOT_EMPTY")
 
     def test_new_remote_rejects_credentials_embedded_in_url(self) -> None:
         result = service.execute(

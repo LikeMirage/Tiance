@@ -8,6 +8,7 @@ from app.infra.workspace_catalog_changes import workspace_catalog_changes
 
 from app.core.errors import BadRequestError, NotFoundError
 from app.domain.workspace_state import (
+    ProjectOverviewLayout,
     WorkspaceCategorySelection,
     WorkspaceCollectionOverviewView,
     WorkspaceLayoutPreferences,
@@ -75,6 +76,7 @@ class WorkspaceStateService:
         project_overview_maximized_category_id: str | None = None,
         project_overview_maximized_project_id: str | None = None,
         update_project_overview_maximized: bool = False,
+        project_overview_layout: ProjectOverviewLayout | None = None,
         project_overview_view_category_id: str | None = None,
         project_overview_view: str | None = None,
         tool_overview_view_category_id: str | None = None,
@@ -103,6 +105,11 @@ class WorkspaceStateService:
                 if project.category_id != category_id:
                     raise BadRequestError("项目不属于指定分类。")
                 project_overview_maximized[category_id] = project_id
+
+        if project_overview_layout is None:
+            project_overview_layout = current.project_overview_layout
+        elif project_overview_layout not in ("grid", "cards"):
+            raise BadRequestError("不支持的项目总览布局。")
 
         project_overview_views = {
             item.category_id: item.view
@@ -185,6 +192,7 @@ class WorkspaceStateService:
                 )
                 for category_id, project_id in sorted(project_overview_maximized.items())
             ),
+            project_overview_layout=project_overview_layout,
             project_overview_views=tuple(
                 WorkspaceProjectOverviewView(
                     category_id=category_id,
@@ -411,6 +419,7 @@ def _layout_preferences_from_payload(payload: dict[str, Any]) -> WorkspaceLayout
             MAX_COMPOSER_HEIGHT,
         ),
         project_overview_maximized=project_overview_maximized,
+        project_overview_layout=_project_overview_layout_from_payload(payload),
         project_overview_views=project_overview_views,
         tool_overview_views=_tool_overview_views_from_payload(
             payload.get("tool_overview_views"),
@@ -431,6 +440,7 @@ def _layout_preferences_payload(preferences: WorkspaceLayoutPreferences) -> dict
             item.category_id: item.project_id
             for item in preferences.project_overview_maximized
         },
+        "project_overview_layout": preferences.project_overview_layout,
         "project_overview_views": {
             item.category_id: item.view
             for item in preferences.project_overview_views
@@ -464,6 +474,17 @@ def _project_overview_maximized_from_payload(
             ),
         )
     return tuple(maximized)
+
+
+def _project_overview_layout_from_payload(payload: dict[str, Any]) -> ProjectOverviewLayout | None:
+    layout = payload.get("project_overview_layout")
+    if layout in ("grid", "cards"):
+        return layout
+    # Older desktop builds saved separate entries. The next save writes only the shared value.
+    legacy = payload.get("project_overview_layouts")
+    if isinstance(legacy, dict):
+        return next((item for item in legacy.values() if item in ("grid", "cards")), None)
+    return None
 
 
 def _project_overview_views_from_payload(

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from app.domain.llm.generation_params import LlmGenerationParams, LlmOutputOptions
 from app.domain.llm.reasoning_replay import ReasoningReplayMode
-from app.domain.llm.output_limit import DEFAULT_OUTPUT_LIMIT_MESSAGE, OutputLimitAction, OutputLimitRecoveryBudget
+from app.domain.llm.output_limit import DEFAULT_OUTPUT_LIMIT_MESSAGE, OutputLimitAction
 
 
 class ChatMessageRole(StrEnum):
@@ -119,23 +119,6 @@ class ChatClientToolRequest:
 
 
 @dataclass(frozen=True, slots=True)
-class ChatToolPermissionRequest:
-    request_id: str
-    call_id: str
-    name: str
-    project_id: str | None = None
-    session_id: str | None = None
-    facts: tuple[dict[str, str], ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class ChatToolPermissionResolution:
-    request_id: str
-    call_id: str
-    decision: str
-
-
-@dataclass(frozen=True, slots=True)
 class ChatToolDefinition:
     name: str
     description: str
@@ -158,6 +141,11 @@ class ChatMessage:
     created_at: str | None = None
 
 
+@dataclass(slots=True)
+class AttemptUsageState:
+    last_round_usage_recorded: bool = False
+
+
 @dataclass(frozen=True, slots=True)
 class ChatCompletionRequest:
     provider_id: str
@@ -172,14 +160,12 @@ class ChatCompletionRequest:
     generation: LlmGenerationParams = field(default_factory=LlmGenerationParams)
     output: LlmOutputOptions = field(default_factory=LlmOutputOptions)
     record_usage: bool = True
-    record_attempt_usage: bool = False
+    attempt_usage: AttemptUsageState | None = None
     emit_response_boundaries: bool = False
     usage_request_id: str | None = None
     output_limit_action: OutputLimitAction = "retry"
     output_limit_save_partial: bool = False
     output_limit_message: str = DEFAULT_OUTPUT_LIMIT_MESSAGE
-    output_limit_max_recoveries: int | None = None
-    output_limit_budget: OutputLimitRecoveryBudget | None = None
     usage_message_id: str | None = None
     usage_feature_key: str = "main_chat"
     reasoning_replay_mode: ReasoningReplayMode = ReasoningReplayMode.TOOL_CALL_ROUNDS
@@ -188,9 +174,12 @@ class ChatCompletionRequest:
     upstream_retry_count: int = 1
     upstream_retry_interval_seconds: int = 5
     upstream_attempt_index: int = 1
+    upstream_failure_attempt_index: int | None = None
     upstream_attempt_count: int = 1
     max_tool_calls: int = 99999
     client_capabilities: tuple[ChatClientCapability, ...] = ()
+    # Authenticated transport metadata. Never populated from a request body.
+    desktop_origin: bool = False
     # An unsaved request still needs a stable transport session across retries.
     # dataclasses.replace preserves this value through tool and recovery rounds.
     transport_session_id: str = field(default_factory=lambda: uuid4().hex, repr=False)
@@ -234,8 +223,6 @@ class ChatStreamEventKind(StrEnum):
     TOOL_CALL_DELTA = "tool_call_delta"
     TOOL_CALL = "tool_call"
     CLIENT_TOOL_REQUEST = "client_tool_request"
-    TOOL_PERMISSION_REQUEST = "tool_permission_request"
-    TOOL_PERMISSION_RESOLVED = "tool_permission_resolved"
     TOOL_RESULT = "tool_result"
     PROTOCOL_CONTINUATION = "protocol_continuation"
     DONE = "done"
@@ -254,12 +241,11 @@ class ChatStreamEvent:
     usage: ChatUsage | None = None
     tool_call: ChatToolCall | None = None
     client_tool_request: ChatClientToolRequest | None = None
-    tool_permission_request: ChatToolPermissionRequest | None = None
-    tool_permission_resolution: ChatToolPermissionResolution | None = None
     tool_result: ChatToolResult | None = None
     protocol_continuation: ChatProtocolContinuation | None = None
     attempt_index: int | None = None
     attempt_count: int | None = None
+    retry_at: float | None = None
     partial_message: ChatMessage | None = None
     recovery_action: OutputLimitAction | None = None
     will_recover: bool = False

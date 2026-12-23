@@ -9,6 +9,24 @@ from app.infra.file_workspace import FileWorkspaceStorage, TextFileReadLimitExce
 from app.services import file_workspace_text
 
 
+def test_numbered_names_have_the_same_natural_order_in_listing_and_search(tmp_path):
+    storage = FileWorkspaceStorage()
+    folders = [".git", ".Tiance", "1_自建", "01_副本", "2_资料", "10_平台", "19_规划", "20_采购"]
+    files = ["1.txt", "报告2-3.txt", "报告2-10.txt", "报告10-1.txt",
+             "报告9007199254740992.txt", "报告9007199254740993.txt"]
+    for name in reversed(folders):
+        (tmp_path / name).mkdir()
+    for name in reversed(files):
+        (tmp_path / name).touch()
+        (tmp_path / "2_资料" / name).touch()
+    root = str(tmp_path)
+    assert [n.name for n in storage.list_tree(root)] == folders + files
+    assert [n.name for n in storage.list_tree(root, parent_path="2_资料")] == files
+    matches = storage.list_tree(root, query="报告")
+    assert [n.name for n in matches] == ["2_资料", *files[1:]]
+    assert [n.name for n in matches[0].children] == files[1:]
+
+
 def test_file_workspace_storage_rejects_path_escape(tmp_path):
     storage = FileWorkspaceStorage()
 

@@ -185,6 +185,7 @@ def save_workspace_layout_preferences(
                 else None
             ),
             update_project_overview_maximized=project_overview_maximized is not None,
+            project_overview_layout=payload.project_overview_layout,
             project_overview_view_category_id=(
                 project_overview_view.category_id
                 if project_overview_view is not None

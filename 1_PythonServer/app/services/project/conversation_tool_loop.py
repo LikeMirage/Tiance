@@ -16,8 +16,6 @@ from app.domain.llm.chat import (
     ChatStreamEvent,
     ChatStreamEventKind,
     ChatToolCall,
-    ChatToolPermissionRequest,
-    ChatToolPermissionResolution,
     ChatToolResult,
     ChatUsage,
 )
@@ -67,11 +65,6 @@ from app.services.tools.tool_result_content import (
     image_parts_from_tool_content,
     tool_resource_message,
 )
-from app.services.tools.tool_permission_bridge import (
-    ToolPermissionBridgeService,
-    get_tool_permission_bridge_service,
-)
-from app.services.tools.tool_permissions import combine_tool_permission_evaluations
 
 _DEFAULT_MAX_TOOL_CALLS = 99999
 logger = logging.getLogger(__name__)
@@ -101,7 +94,6 @@ class ConversationToolLoop:
         runtime_capabilities_service: _RuntimeCapabilitiesProvider | None = None,
         attachment_service: ConversationAttachmentService | None = None,
         audit_service: ConversationAuditService | None = None,
-        tool_permission_bridge_service: ToolPermissionBridgeService | None = None,
     ) -> None:
         self._chat_service = chat_service
         self._conversation_service = conversation_service
@@ -113,9 +105,6 @@ class ConversationToolLoop:
         self._runtime_capabilities_service = runtime_capabilities_service
         self._attachment_service = attachment_service
         self._audit_service = audit_service
-        self._tool_permission_bridge_service = (
-            tool_permission_bridge_service or get_tool_permission_bridge_service()
-        )
 
     def should_run(self, request: ChatCompletionRequest) -> bool:
         return bool(request.tools and self._tool_execution_service is not None)
@@ -174,14 +163,7 @@ class ConversationToolLoop:
                     # before tools execute, even though DONE is consumed by this loop.
                     response_finished = event
                     continue
-                if event.kind == ChatStreamEventKind.OUTPUT_LIMIT:
-                    round_tool_calls.clear()
-                    round_protocol_continuation = None
-                    yield event
-                    if not event.will_recover or event.recovery_action != "retry":
-                        return
-                    continue
-                if event.kind == ChatStreamEventKind.RETRY_RESET:
+                if event.kind in {ChatStreamEventKind.OUTPUT_LIMIT, ChatStreamEventKind.RETRY_RESET}:
                     round_answer_parts.clear()
                     round_thinking_parts.clear()
                     round_tool_calls.clear()
@@ -190,6 +172,8 @@ class ConversationToolLoop:
                     round_context_tokens = None
                     round_context_tokens_estimated = False
                     yield event
+                    if event.kind == ChatStreamEventKind.OUTPUT_LIMIT and not (event.will_recover and event.recovery_action == "retry"):
+                        return
                     continue
                 if event.kind == ChatStreamEventKind.DELTA and event.content:
                     round_answer_parts.append(event.content)
@@ -553,72 +537,19 @@ class ConversationToolLoop:
                 yield event
             return
 
-        permission_error = await asyncio.to_thread(
-            self._session_tool_permission_error,
+        enablement_error = await asyncio.to_thread(
+            self._session_tool_enablement_error,
             request,
             tool_call.name,
         )
-        if permission_error:
+        if enablement_error:
             yield ChatStreamEvent(
                 kind=ChatStreamEventKind.TOOL_RESULT,
                 tool_result=self._add_tool_failure_guidance(
-                    tool_call_failure_result(tool_call, permission_error)
+                    tool_call_failure_result(tool_call, enablement_error)
                 ),
             )
             return
-
-        context = await self._build_tool_execution_context(request)
-        gate_error, pending_permission = await self._prepare_permission_gate(
-            request,
-            displayed_call=tool_call,
-            actual_calls=(tool_call,),
-            context=context,
-        )
-        if gate_error is not None:
-            yield ChatStreamEvent(
-                kind=ChatStreamEventKind.TOOL_RESULT,
-                tool_result=self._add_tool_failure_guidance(gate_error),
-            )
-            return
-        if pending_permission is not None:
-            yield ChatStreamEvent(
-                kind=ChatStreamEventKind.TOOL_PERMISSION_REQUEST,
-                tool_permission_request=pending_permission,
-            )
-            try:
-                decision = await self._tool_permission_bridge_service.wait_for_decision(
-                    pending_permission.request_id
-                )
-            except asyncio.CancelledError:
-                if on_tool_call_cancelled is not None:
-                    on_tool_call_cancelled(tool_call, ToolCancellationScope.WAIT)
-                raise
-            yield ChatStreamEvent(
-                kind=ChatStreamEventKind.TOOL_PERMISSION_RESOLVED,
-                tool_permission_resolution=ChatToolPermissionResolution(
-                    request_id=pending_permission.request_id,
-                    call_id=tool_call.call_id,
-                    decision=decision,
-                ),
-            )
-            await self._record_tool_event(
-                request,
-                tool_call,
-                event_type="tool.permission_decided",
-                payload={
-                    "tool_name": tool_call.name,
-                    "decision": decision,
-                    "source": "user",
-                },
-            )
-            if decision != "allow":
-                yield ChatStreamEvent(
-                    kind=ChatStreamEventKind.TOOL_RESULT,
-                    tool_result=self._add_tool_failure_guidance(
-                        tool_call_failure_result(tool_call, "用户拒绝了本次工具调用。")
-                    ),
-                )
-                return
 
         is_client_tool = False
         if self._tool_execution_service is not None:
@@ -646,82 +577,6 @@ class ConversationToolLoop:
             kind=ChatStreamEventKind.TOOL_RESULT,
             tool_result=result,
         )
-
-    async def _prepare_permission_gate(
-        self,
-        request: ChatCompletionRequest,
-        *,
-        displayed_call: ChatToolCall,
-        actual_calls: tuple[ChatToolCall, ...],
-        context: ToolExecutionContext,
-    ) -> tuple[ChatToolResult | None, ChatToolPermissionRequest | None]:
-        if self._tool_execution_service is None:
-            return tool_call_failure_result(displayed_call, "工具执行服务不可用。"), None
-
-        evaluations = []
-        for actual_call in actual_calls:
-            evaluated = await asyncio.to_thread(
-                self._tool_execution_service.evaluate_permissions,
-                actual_call,
-                context=context,
-            )
-            if isinstance(evaluated, ChatToolResult):
-                error = evaluated.error or "无法检查工具调用权限。"
-                return tool_call_failure_result(displayed_call, error), None
-            evaluations.append(evaluated)
-
-        combined = combine_tool_permission_evaluations(tuple(evaluations))
-        if combined.decision == "deny":
-            return tool_call_failure_result(displayed_call, "权限配置禁止了本次工具调用。"), None
-        if combined.decision == "allow":
-            return None, None
-        approval_mode = self._session_tool_approval_mode(request)
-        requested_payload = {
-            "tool_name": displayed_call.name,
-            "approval_mode": approval_mode,
-            "facts": [
-                {
-                    "tool_name": fact.tool_name,
-                    "parameter_name": fact.parameter_name,
-                    "permission_type": fact.permission_type,
-                    "scope": fact.scope,
-                }
-                for fact in combined.facts
-                if fact.decision == "ask"
-            ],
-        }
-        if approval_mode == "auto_allow_ask":
-            await self._record_tool_event(
-                request,
-                displayed_call,
-                event_type="tool.permission_requested",
-                payload=requested_payload,
-            )
-            await self._record_tool_event(
-                request,
-                displayed_call,
-                event_type="tool.permission_decided",
-                payload={
-                    "tool_name": displayed_call.name,
-                    "decision": "allow",
-                    "source": "session_auto_allow",
-                },
-            )
-            return None, None
-        pending = await self._tool_permission_bridge_service.create_request(
-            displayed_call_id=displayed_call.call_id,
-            displayed_tool_name=displayed_call.name,
-            project_id=request.project_id,
-            session_id=request.session_id,
-            evaluation=combined,
-        )
-        await self._record_tool_event(
-            request,
-            displayed_call,
-            event_type="tool.permission_requested",
-            payload=requested_payload,
-        )
-        return None, pending
 
     async def _record_tool_event(
         self,
@@ -759,13 +614,13 @@ class ConversationToolLoop:
         if self._tool_execution_service is None:
             result = tool_call_failure_result(executor_call, "工具执行服务不可用。")
         else:
-            permission_error = await asyncio.to_thread(
-                self._session_tool_permission_error,
+            enablement_error = await asyncio.to_thread(
+                self._session_tool_enablement_error,
                 request,
                 executor_call.name,
             )
-            if permission_error:
-                result = tool_call_failure_result(executor_call, permission_error)
+            if enablement_error:
+                result = tool_call_failure_result(executor_call, enablement_error)
             else:
                 enabled_tool_names = await asyncio.to_thread(
                     self._session_enabled_tool_names,
@@ -779,89 +634,36 @@ class ConversationToolLoop:
                 if isinstance(prepared, ChatToolResult):
                     result = prepared
                 else:
-                    context = await self._build_tool_execution_context(request)
-                    gate_error, pending_permission = await self._prepare_permission_gate(
-                        request,
-                        displayed_call=executor_call,
-                        actual_calls=(executor_call, prepared.target_call),
-                        context=context,
-                    )
-                    if gate_error is not None:
-                        result = gate_error
+                    target_result: ChatToolResult | None = None
+                    if self._tool_execution_service.is_client_tool(prepared.target_call.name):
+                        async for event in self._execute_client_tool_call_events(
+                            request,
+                            prepared.target_call,
+                            cancellation_call=executor_call,
+                            on_tool_call_cancelled=on_tool_call_cancelled,
+                        ):
+                            if event.kind == ChatStreamEventKind.CLIENT_TOOL_REQUEST:
+                                yield event
+                            elif event.kind == ChatStreamEventKind.TOOL_RESULT:
+                                target_result = event.tool_result
                     else:
-                        decision = "allow"
-                        if pending_permission is not None:
-                            yield ChatStreamEvent(
-                                kind=ChatStreamEventKind.TOOL_PERMISSION_REQUEST,
-                                tool_permission_request=pending_permission,
-                            )
-                            try:
-                                decision = (
-                                    await self._tool_permission_bridge_service.wait_for_decision(
-                                        pending_permission.request_id
-                                    )
-                                )
-                            except asyncio.CancelledError:
-                                if on_tool_call_cancelled is not None:
-                                    on_tool_call_cancelled(
-                                        executor_call,
-                                        ToolCancellationScope.WAIT,
-                                    )
-                                raise
-                            yield ChatStreamEvent(
-                                kind=ChatStreamEventKind.TOOL_PERMISSION_RESOLVED,
-                                tool_permission_resolution=ChatToolPermissionResolution(
-                                    request_id=pending_permission.request_id,
-                                    call_id=executor_call.call_id,
-                                    decision=decision,
-                                ),
-                            )
-                            await self._record_tool_event(
-                                request,
-                                executor_call,
-                                event_type="tool.permission_decided",
-                                payload={
-                                    "tool_name": executor_call.name,
-                                    "decision": decision,
-                                    "source": "user",
-                                },
-                            )
-                        if decision != "allow":
-                            result = tool_call_failure_result(
-                                executor_call,
-                                "用户拒绝了本次工具调用。",
-                            )
-                        else:
-                            target_result: ChatToolResult | None = None
-                            if self._tool_execution_service.is_client_tool(prepared.target_call.name):
-                                async for event in self._execute_client_tool_call_events(
-                                    request,
-                                    prepared.target_call,
-                                    cancellation_call=executor_call,
-                                    on_tool_call_cancelled=on_tool_call_cancelled,
-                                ):
-                                    if event.kind == ChatStreamEventKind.CLIENT_TOOL_REQUEST:
-                                        yield event
-                                    elif event.kind == ChatStreamEventKind.TOOL_RESULT:
-                                        target_result = event.tool_result
-                            else:
-                                target_result = await self._execute_tool_call(
-                                    request,
-                                    prepared.target_call,
-                                    cancellation_call=executor_call,
-                                    on_tool_call_cancelled=on_tool_call_cancelled,
-                                )
-                            if target_result is None:
-                                result = tool_call_failure_result(
-                                    executor_call,
-                                    "目标动态工具没有返回执行结果。",
-                                )
-                            else:
-                                result = self._tool_execution_service.wrap_dynamic_tool_execution(
-                                    executor_call,
-                                    prepared,
-                                    target_result,
-                                )
+                        target_result = await self._execute_tool_call(
+                            request,
+                            prepared.target_call,
+                            cancellation_call=executor_call,
+                            on_tool_call_cancelled=on_tool_call_cancelled,
+                        )
+                    if target_result is None:
+                        result = tool_call_failure_result(
+                            executor_call,
+                            "目标动态工具没有返回执行结果。",
+                        )
+                    else:
+                        result = self._tool_execution_service.wrap_dynamic_tool_execution(
+                            executor_call,
+                            prepared,
+                            target_result,
+                        )
 
         yield ChatStreamEvent(
             kind=ChatStreamEventKind.TOOL_RESULT,
@@ -891,13 +693,13 @@ class ConversationToolLoop:
             elif self._client_tool_bridge_service is None:
                 result = tool_call_failure_result(tool_call, "前端工具桥不可用。")
             else:
-                permission_error = await asyncio.to_thread(
-                    self._session_tool_permission_error,
+                enablement_error = await asyncio.to_thread(
+                    self._session_tool_enablement_error,
                     request,
                     tool_call.name,
                 )
-                if permission_error:
-                    result = tool_call_failure_result(tool_call, permission_error)
+                if enablement_error:
+                    result = tool_call_failure_result(tool_call, enablement_error)
                 else:
                     prepared = await asyncio.to_thread(
                         self._tool_execution_service.prepare_client_tool,
@@ -916,6 +718,10 @@ class ConversationToolLoop:
                             session_id=request.session_id,
                             timeout_seconds=prepared.timeout_seconds,
                             model_context={
+                                **({"desktop_origin": True} if request.desktop_origin and any(
+                                    offered.name == prepared.capability.name and offered.version >= prepared.capability.version
+                                    for offered in request.client_capabilities
+                                ) else {}),
                                 "provider_id": request.provider_id,
                                 "model_id": request.model_id,
                                 "input_modalities": list(input_modalities),
@@ -991,15 +797,15 @@ class ConversationToolLoop:
                 ),
                 started_at,
             )
-        permission_error = await asyncio.to_thread(
-            self._session_tool_permission_error,
+        enablement_error = await asyncio.to_thread(
+            self._session_tool_enablement_error,
             request,
             tool_call.name,
         )
-        if permission_error:
+        if enablement_error:
             return self._with_tool_elapsed(
                 self._add_tool_failure_guidance(
-                    tool_call_failure_result(tool_call, permission_error)
+                    tool_call_failure_result(tool_call, enablement_error)
                 ),
                 started_at,
             )
@@ -1120,7 +926,7 @@ class ConversationToolLoop:
             return result
         return self._tool_result_guidance_service.add_failure_guidance(result)
 
-    def _session_tool_permission_error(
+    def _session_tool_enablement_error(
         self,
         request: ChatCompletionRequest,
         tool_name: str,
@@ -1169,21 +975,6 @@ class ConversationToolLoop:
         if not session.settings.tools_enabled:
             return ()
         return session.settings.enabled_tool_names
-
-    def _session_tool_approval_mode(self, request: ChatCompletionRequest) -> str:
-        if not request.project_id or not request.session_id:
-            return "follow_tool_policy"
-        try:
-            session = self._conversation_service.get_session(
-                request.project_id,
-                request.session_id,
-            )
-        except AppError:
-            return "follow_tool_policy"
-        if session is None:
-            return "follow_tool_policy"
-        mode = getattr(session.settings, "tool_approval_mode", None)
-        return mode if mode in {"follow_tool_policy", "auto_allow_ask"} else "follow_tool_policy"
 
     def _project_root_path(self, project_id: str | None) -> str | None:
         if not project_id or self._project_service is None:

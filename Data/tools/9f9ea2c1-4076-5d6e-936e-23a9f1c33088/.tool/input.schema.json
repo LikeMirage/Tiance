@@ -68,8 +68,7 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「查找适合下载按钮的图标」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「查找适合下载按钮的图标」。"
     },
     "action": {
       "description": "列库、搜索、合并预览或导出。",
@@ -97,19 +96,16 @@
           "value": "export"
         }
       ],
-      "permission_type": "none",
       "type": "string"
     },
     "color": {
       "description": "preview/export 可选，#RRGGBB。替换图标的 currentColor；固定色与双色透明度保留。省略保留原配色，未定义的 currentColor 使用黑色。",
       "pattern": "^#[0-9a-fA-F]{6}$",
-      "permission_type": "none",
       "type": "string"
     },
     "columns": {
       "description": "preview 列数；默认自动布局，每行最多 5 个，随数量增加行数，不截掉图标。",
       "minimum": 1,
-      "permission_type": "none",
       "type": "integer"
     },
     "formats": {
@@ -126,7 +122,6 @@
         "type": "string"
       },
       "minItems": 1,
-      "permission_type": "none",
       "type": "array",
       "uniqueItems": true
     },
@@ -137,8 +132,6 @@
         "type": "string"
       },
       "minItems": 1,
-      "permission_scope": "workspace_inside",
-      "permission_type": "filesystem_write",
       "type": "array",
       "uniqueItems": true
     },
@@ -154,7 +147,6 @@
         "type": "string"
       },
       "minItems": 1,
-      "permission_type": "none",
       "type": "array",
       "uniqueItems": true
     },
@@ -162,20 +154,17 @@
       "default": 20,
       "description": "search 每个查询返回的条数。响应提供总数及 next_offset，可继续翻页。",
       "minimum": 1,
-      "permission_type": "none",
       "type": "integer"
     },
     "offset": {
       "default": 0,
       "description": "search 每个查询跳过的匹配条数。",
       "minimum": 0,
-      "permission_type": "none",
       "type": "integer"
     },
     "output_dir": {
       "description": "preview/export 输出父目录，默认当前工作区/icons；相对路径以工作区为基准。每次调用新建独立子目录，不覆盖历史产物。无工作区时须提供绝对路径。",
       "minLength": 1,
-      "permission_type": "filesystem_write",
       "type": "string"
     },
     "queries": {
@@ -185,7 +174,6 @@
         "type": "string"
       },
       "minItems": 1,
-      "permission_type": "none",
       "type": "array",
       "uniqueItems": true
     },
@@ -193,7 +181,6 @@
       "default": 512,
       "description": "export 的 PNG 正方形边长，单位像素，保持原比例；不改变 SVG 的 viewBox。",
       "minimum": 1,
-      "permission_type": "none",
       "type": "integer"
     }
   },

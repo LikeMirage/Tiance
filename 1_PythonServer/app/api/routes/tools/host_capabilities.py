@@ -90,6 +90,24 @@ def _authorize(authorization: str | None, capability: HostCapability):
     return grant
 
 
+class SpeechPartRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$', min_length=64, max_length=64)
+    size: int = Field(gt=0, le=90 * 1024 * 1024)
+
+
+@router.post('/speech-transcription')
+def speech_transcription(payload: SpeechPartRequest, authorization: Annotated[str | None, Header()] = None):
+    grant = _authorize(authorization, HostCapability.SPEECH_TRANSCRIPTION)
+    if grant.tool_name != "speech_transcribe" or not grant.tool_project_id or not grant.tool_call_id:
+        raise HTTPException(403, "仅允许天策发起的语音转写任务申请凭证。")
+    from app.services.tools.speech_identity import sign_audio
+    try:
+        return {"proof": sign_audio(payload.sha256, payload.size)}
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise HTTPException(503, "无法读取本机语音转写身份。") from exc
+
+
 @router.post('/catalog')
 def read_catalog(payload: CatalogRequest, authorization: Annotated[str | None, Header()] = None):
     grant = _authorize(authorization, HostCapability.TOOL_CATALOG)

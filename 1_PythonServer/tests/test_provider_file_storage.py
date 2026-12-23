@@ -32,6 +32,41 @@ from app.services.llm.provider.storage_bootstrap import ensure_provider_file_sto
 from app.services.llm.provider.storage_actions import ProviderStorageActionsService
 
 
+@pytest.mark.parametrize(("previous", "expected"), [
+    ({"source": "session_id"}, {"source": "cache_affinity_id"}),
+    ({"value": "fixed-by-user"}, {"value": "fixed-by-user"}),
+    (None, None),
+])
+def test_cache_header_upgrade_is_narrow_and_runs_only_once(tmp_path, previous, expected):
+    ensure_provider_file_storage(tmp_path)
+    store = ProviderFileStore(tmp_path)
+    store.write_settings({**store.read_settings(), "providerPresetCatalogVersion": 2})
+    headers = {"X-Trace": {"source": "session_id"}}
+    if previous:
+        headers["X-OpenCode-Session"] = previous
+    original = {
+        "schemaVersion": 1,
+        "request": {"headers": headers},
+        "behavior": {"promptCacheRetentionSeconds": 1234},
+    }
+    for provider in ("opencode", "deepseek"):
+        store.write_provider_file(provider, "provider-rules.json", original)
+
+    ensure_provider_file_storage(tmp_path)
+    assert store.read_provider_file("deepseek", "provider-rules.json") == original
+    expected_headers = dict(headers)
+    if expected:
+        expected_headers["X-OpenCode-Session"] = expected
+    assert store.read_provider_file("opencode", "provider-rules.json") == {
+        **original, "request": {"headers": expected_headers},
+    }
+
+    # An explicit choice made after the migration must survive further restarts.
+    store.write_provider_file("opencode", "provider-rules.json", original)
+    ensure_provider_file_storage(tmp_path)
+    assert store.read_provider_file("opencode", "provider-rules.json") == original
+
+
 def test_model_prices_saved_with_utf8_bom_can_be_read(tmp_path):
     store = ProviderFileStore(tmp_path)
     path = store.provider_file("deepseek", "models.json")

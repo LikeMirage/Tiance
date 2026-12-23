@@ -16,7 +16,7 @@ def test_exit_waits_for_cancel_cleanup_then_final_audits_and_blocks_new_work(mon
         events = []
         cancelled, release_message, release_audit = asyncio.Event(), asyncio.Event(), asyncio.Event()
         audit_tasks = []
-        manager = ConversationRunManager(SimpleNamespace(), tool_permission_bridge_service=SimpleNamespace())
+        manager = ConversationRunManager(SimpleNamespace())
         background = ConversationBackgroundTaskRegistry()
 
         class Stream:
@@ -98,7 +98,7 @@ def test_failure_keeps_exit_unready_and_can_be_retried(monkeypatch):
 def test_message_settlement_failure_reaches_exit_coordinator(monkeypatch):
     async def run():
         entered = asyncio.Event()
-        manager = ConversationRunManager(SimpleNamespace(), tool_permission_bridge_service=SimpleNamespace())
+        manager = ConversationRunManager(SimpleNamespace())
         class Stream:
             async def stream_payloads(self, *args, **kwargs):
                 try:

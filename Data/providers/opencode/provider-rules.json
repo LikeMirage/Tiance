@@ -3,9 +3,15 @@
   "capabilities": {},
   "request": {
     "headers": {
-      "x-opencode-session": {"source": "session_id"},
-      "User-Agent": {"source": "client_user_agent"}
+      "x-opencode-session": {
+        "source": "cache_affinity_id"
+      },
+      "User-Agent": {
+        "source": "client_user_agent"
+      }
     }
   },
-  "behavior": {}
+  "behavior": {
+    "promptCacheRetentionSeconds": 300
+  }
 }

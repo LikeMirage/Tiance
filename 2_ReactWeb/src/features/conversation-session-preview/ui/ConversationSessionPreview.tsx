@@ -184,7 +184,6 @@ function buildSessionSections(session: JsonObject, settings: JsonObject): Sessio
         { label: "最大输出", value: stringValue(settings.max_output_tokens) },
         { label: "输出上限动作", value: ({ stop: "停止", retry: "重试原请求", send_message: "发送新内容" } as Record<string, string>)[String(settings.output_limit_action)] ?? "重试原请求" },
         { label: "保留截断内容", value: flagValue(settings.output_limit_save_partial) },
-        { label: "最大恢复次数", value: settings.output_limit_max_recoveries == null ? "沿用请求重试次数" : stringValue(settings.output_limit_max_recoveries) },
         { label: "自动续接内容", value: stringValue(settings.output_limit_message) },
         { label: "温度", value: nullableValue(settings.temperature) },
         { label: "Top P", value: nullableValue(settings.top_p) },

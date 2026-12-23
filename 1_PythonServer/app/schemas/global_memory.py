@@ -68,7 +68,7 @@ class GlobalMemoryOperationRequest(BaseModel):
     memory_id: str | None = None
     content: str | None = None
     keywords: list[str] | None = None
-    reason: str = Field(min_length=1)
+    reason: str = ""
 
 
 class GlobalMemoryOperationResponse(BaseModel):

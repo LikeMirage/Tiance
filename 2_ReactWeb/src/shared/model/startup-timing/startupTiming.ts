@@ -52,6 +52,8 @@ export function markFrontendStartup(
 }
 
 export function dismissFrontendBootPlaceholder() {
+  if (document.documentElement.dataset.bootRetrying) return;
+  window.dispatchEvent(new Event("tiance:boot-finished"));
   document.getElementById("tiance-boot-placeholder")?.remove();
 }
 

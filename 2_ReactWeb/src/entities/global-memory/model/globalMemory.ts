@@ -65,7 +65,7 @@ export type GlobalMemoryOperationInput = {
   memory_id?: string;
   content?: string;
   keywords?: string[];
-  reason: string;
+  reason?: string;
 };
 
 export type GlobalMemoryOperationResponse = {

@@ -228,16 +228,14 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「放大右上角，确认导出按钮的位置」。",
-      "permission_type": "none"
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「放大右上角，确认导出按钮的位置」。"
     },
     "activation_timeout_ms": {
       "type": "integer",
       "minimum": 100,
       "maximum": 10000,
       "default": 2000,
-      "description": "仅显式激活时使用：窗口start须同时activate=true，或action=activate。默认2000毫秒，范围100至10000，每50毫秒确认，取消即退出；超时明确失败。",
-      "permission_type": "none"
+      "description": "仅显式激活时使用：窗口start须同时activate=true，或action=activate。默认2000毫秒，范围100至10000，每50毫秒确认，取消即退出；超时明确失败。"
     },
     "action": {
       "type": "string",
@@ -251,21 +249,18 @@
         "activate",
         "view"
       ],
-      "description": "先锁定。start创建截图；zoom创建子View；view返回已有视图/切换叠加层，使用最新frame_id和真实view_id；refresh/wait生成新截图。 close关闭会话并保留数据，最后一个会话关闭时释放界面锁。",
-      "permission_type": "ui_control"
+      "description": "先锁定。start创建截图；zoom创建子View；view返回已有视图/切换叠加层，使用最新frame_id和真实view_id；refresh/wait生成新截图。 close关闭会话并保留数据，最后一个会话关闭时释放界面锁。"
     },
     "contains": {
       "type": "string",
-      "description": "按窗口标题包含文字筛选。",
-      "permission_type": "none"
+      "description": "按窗口标题包含文字筛选。"
     },
     "limit": {
       "type": "integer",
       "minimum": 1,
       "maximum": 300,
       "default": 100,
-      "description": "list_windows单页窗口数量；返回total、complete、next_offset，不静默丢弃后续窗口。",
-      "permission_type": "none"
+      "description": "list_windows单页窗口数量；返回total、complete、next_offset，不静默丢弃后续窗口。"
     },
     "target": {
       "type": "string",
@@ -274,51 +269,43 @@
         "window"
       ],
       "default": "screen",
-      "description": "start查看全部/单个屏幕或窗口。",
-      "permission_type": "none"
+      "description": "start查看全部/单个屏幕或窗口。"
     },
     "monitor": {
       "type": "integer",
       "minimum": 0,
       "default": 0,
-      "description": "screen目标的显示器编号；0为完整虚拟桌面，1开始为各显示器。",
-      "permission_type": "none"
+      "description": "screen目标的显示器编号；0为完整虚拟桌面，1开始为各显示器。"
     },
     "hwnd": {
       "type": "integer",
       "minimum": 1,
-      "description": "window目标的窗口句柄，优先于标题。",
-      "permission_type": "none"
+      "description": "window目标的窗口句柄，优先于标题。"
     },
     "window_title": {
       "type": "string",
       "minLength": 1,
-      "description": "window目标标题，先精确匹配再包含匹配；不填时使用前台窗口。",
-      "permission_type": "none"
+      "description": "window目标标题，先精确匹配再包含匹配；不填时使用前台窗口。"
     },
     "gui_session_id": {
       "type": "string",
       "pattern": "^gui_[a-f0-9]{32}$",
-      "description": "gui_inspect start 实际返回的 GUI 会话 ID，不使用示例占位值。",
-      "permission_type": "none"
+      "description": "gui_inspect start 实际返回的 GUI 会话 ID，不使用示例占位值。"
     },
     "frame_id": {
       "type": "integer",
       "minimum": 0,
-      "description": "使用实际观察过的最新Frame编号，并与view_id所属Frame一致。操作或刷新返回新Frame后，旧Frame的放大View不能沿用。",
-      "permission_type": "none"
+      "description": "使用实际观察过的最新Frame编号，并与view_id所属Frame一致。操作或刷新返回新Frame后，旧Frame的放大View不能沿用。"
     },
     "view_id": {
       "type": "string",
       "minLength": 1,
-      "description": "当前frame_id中已实际返回的View ID。可直接在放大图的网格内操作。使用所返回的新frame_id和view_id；用view选root可查看整窗。",
-      "permission_type": "none"
+      "description": "当前frame_id中已实际返回的View ID。可直接在放大图的网格内操作。使用所返回的新frame_id和view_id；用view选root可查看整窗。"
     },
     "cell_id": {
       "type": "integer",
       "minimum": 1,
-      "description": "在输入frame_id/view_id已有网格中选择的格号，不是放大后新网格的格号。",
-      "permission_type": "none"
+      "description": "在输入frame_id/view_id已有网格中选择的格号，不是放大后新网格的格号。"
     },
     "grid_mode": {
       "type": "string",
@@ -326,37 +313,32 @@
         "auto",
         "fixed"
       ],
-      "description": "start初始默认auto；refresh省略时保持根视图原设置。zoom仅设置放大后新View的网格，选区仍按输入view_id的已有格号；不改变来源网格或frame_id。",
-      "permission_type": "none"
+      "description": "start初始默认auto；refresh省略时保持根视图原设置。zoom仅设置放大后新View的网格，选区仍按输入view_id的已有格号；不改变来源网格或frame_id。"
     },
     "zoom_scale_percent": {
       "type": "integer",
       "minimum": 100,
       "maximum": 800,
       "default": 400,
-      "description": "仅zoom使用：相对父View中选区显示尺寸的请求百分比，默认400%。按父View实际显示比例计算，再等比例约束，使子View宽和高均不超过直接父View的图片尺寸；返回effective_zoom_scale_percent及zoom_limited_by_parent，取整后的实际倍率见sampling。100%保持选区在父View中的显示比例。小选区仍可放大；整行、整列或全选可能受限，需缩小选区。先缩放干净底图，再重画1像素网格及编号，屏幕坐标不变。",
-      "permission_type": "none"
+      "description": "仅zoom使用：相对父View中选区显示尺寸的请求百分比，默认400%。按父View实际显示比例计算，再等比例约束，使子View宽和高均不超过直接父View的图片尺寸；返回effective_zoom_scale_percent及zoom_limited_by_parent，取整后的实际倍率见sampling。100%保持选区在父View中的显示比例。小选区仍可放大；整行、整列或全选可能受限，需缩小选区。先缩放干净底图，再重画1像素网格及编号，屏幕坐标不变。"
     },
     "grid_target_cells": {
       "type": "integer",
       "minimum": 4,
       "maximum": 64,
-      "description": "auto模式期望的格子数量。zoom时仅用于放大后新View，不改变来源View的格号。",
-      "permission_type": "none"
+      "description": "auto模式期望的格子数量。zoom时仅用于放大后新View，不改变来源View的格号。"
     },
     "grid_rows": {
       "type": "integer",
       "minimum": 1,
       "maximum": 16,
-      "description": "fixed模式行数。zoom时仅设置放大后新View的行数，不参与解释cell_id/cell_ids。",
-      "permission_type": "none"
+      "description": "fixed模式行数。zoom时仅设置放大后新View的行数，不参与解释cell_id/cell_ids。"
     },
     "grid_cols": {
       "type": "integer",
       "minimum": 1,
       "maximum": 16,
-      "description": "fixed模式列数。zoom时仅设置放大后新View的列数，不参与解释cell_id/cell_ids。",
-      "permission_type": "none"
+      "description": "fixed模式列数。zoom时仅设置放大后新View的列数，不参与解释cell_id/cell_ids。"
     },
     "mode": {
       "type": "string",
@@ -365,40 +347,35 @@
         "stable"
       ],
       "default": "stable",
-      "description": "wait等待发生变化或连续稳定；stable仅表示画面连续稳定，不证明应用业务成功。",
-      "permission_type": "none"
+      "description": "wait等待发生变化或连续稳定；stable仅表示画面连续稳定，不证明应用业务成功。"
     },
     "change_threshold_percent": {
       "type": "number",
       "minimum": 0.01,
       "maximum": 100,
       "default": 0.5,
-      "description": "判定界面变化的像素占比百分数；任一RGB通道变化达到16的像素计为变化。",
-      "permission_type": "none"
+      "description": "判定界面变化的像素占比百分数；任一RGB通道变化达到16的像素计为变化。"
     },
     "timeout_ms": {
       "type": "integer",
       "minimum": 100,
       "maximum": 30000,
       "default": 5000,
-      "description": "wait最长等待毫秒数。",
-      "permission_type": "none"
+      "description": "wait最长等待毫秒数。"
     },
     "interval_ms": {
       "type": "integer",
       "minimum": 50,
       "maximum": 2000,
       "default": 250,
-      "description": "wait采样间隔毫秒数。",
-      "permission_type": "none"
+      "description": "wait采样间隔毫秒数。"
     },
     "stable_checks": {
       "type": "integer",
       "minimum": 1,
       "maximum": 10,
       "default": 2,
-      "description": "stable需要连续满足的采样次数。",
-      "permission_type": "none"
+      "description": "stable需要连续满足的采样次数。"
     },
     "cell_ids": {
       "type": "array",
@@ -408,8 +385,7 @@
         "type": "integer",
         "minimum": 1
       },
-      "description": "按输入frame_id/view_id已有网格选择多个格子，必须连续、无缺口并恰好构成矩形。已有网格每行5格时[1,2,6,7]有效、[1,2,6]拒绝；已有2×2网格仅可选1至4，即使本次输出设为3×3也不能选5至9。",
-      "permission_type": "none"
+      "description": "按输入frame_id/view_id已有网格选择多个格子，必须连续、无缺口并恰好构成矩形。已有网格每行5格时[1,2,6,7]有效、[1,2,6]拒绝；已有2×2网格仅可选1至4，即使本次输出设为3×3也不能选5至9。"
     },
     "overlay": {
       "type": "string",
@@ -418,21 +394,18 @@
         "lines",
         "none"
       ],
-      "description": "仅用于start/zoom/view/refresh/wait。start默认labels+lines；zoom省略时继承父View；view省略保持原样。refresh/wait省略继承根设置。labels+lines显示编号和线，lines仅线，none无叠加；均保留格号映射。不会自动隐藏编号；只有显式选择lines或none才关闭编号。",
-      "permission_type": "none"
+      "description": "仅用于start/zoom/view/refresh/wait。start默认labels+lines；zoom省略时继承父View；view省略保持原样。refresh/wait省略继承根设置。labels+lines显示编号和线，lines仅线，none无叠加；均保留格号映射。不会自动隐藏编号；只有显式选择lines或none才关闭编号。"
     },
     "activate": {
       "type": "boolean",
       "default": false,
-      "description": "仅start target=window使用。默认false只观察、不抢焦点，避免关闭弹出菜单；true先激活再截图。",
-      "permission_type": "ui_control"
+      "description": "仅start target=window使用。默认false只观察、不抢焦点，避免关闭弹出菜单；true先激活再截图。"
     },
     "offset": {
       "type": "integer",
       "minimum": 0,
       "default": 0,
-      "description": "list_windows分页起点，沿next_offset继续读取。窗口列表为每次实时枚举。",
-      "permission_type": "none"
+      "description": "list_windows分页起点，沿next_offset继续读取。窗口列表为每次实时枚举。"
     }
   },
   "required": [

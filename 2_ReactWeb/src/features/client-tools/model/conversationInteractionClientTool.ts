@@ -30,7 +30,7 @@ export const CONVERSATION_INTERACTION_CAPABILITY = Object.freeze({
 type ConversationInteractionClientToolOptions = {
   backgroundRuns: ConversationBackgroundRunRegistry;
   getClientToolExecutor: () => ClientToolExecutor | null;
-  getClientCapabilities: () => readonly ChatClientCapability[];
+  getClientCapabilities: (desktop: boolean) => readonly ChatClientCapability[];
   onSessionRuntimeStatusChanged: (
     projectId: string,
     sessionId: string,
@@ -81,7 +81,7 @@ async function executeConversationInteractionClientTool(
     const runtimeStatus = response.session_states[sessionId]?.runtime_status ?? "idle";
     const run = options.backgroundRuns.startOrResume({
       clientToolExecutor: options.getClientToolExecutor,
-      clientCapabilities: options.getClientCapabilities,
+      clientCapabilities: () => options.getClientCapabilities(request.model_context?.desktop_origin === true),
       initialStrategy: runtimeStatus === "running" ? "resume_then_start" : "start",
       message: appendSourceSessionAttribution(message, {
         sessionId: sourceSession.session_id,

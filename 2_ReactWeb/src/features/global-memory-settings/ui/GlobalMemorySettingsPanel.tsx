@@ -149,7 +149,7 @@ export function GlobalMemorySettingsPanel({ onReady }: { onReady?: () => void })
   }, [view]);
 
   const addMemory = useCallback(async () => {
-    if (!addDraft.content.trim() || !addDraft.reason.trim()) return;
+    if (!addDraft.content.trim()) return;
     setPendingAction("add");
     setError(null);
     try {
@@ -157,7 +157,7 @@ export function GlobalMemorySettingsPanel({ onReady }: { onReady?: () => void })
         operation: "add",
         content: addDraft.content,
         keywords: keywordsFromDraft(addDraft.keywords),
-        reason: addDraft.reason,
+        reason: addDraft.reason.trim() || undefined,
       });
       setAddDraft(EMPTY_DRAFT);
     } catch (operationError) {
@@ -183,7 +183,7 @@ export function GlobalMemorySettingsPanel({ onReady }: { onReady?: () => void })
   }, []);
 
   const saveMemory = useCallback(async (record: GlobalMemoryRecord) => {
-    if (!editDraft.content.trim() || !editDraft.reason.trim()) return;
+    if (!editDraft.content.trim()) return;
     setPendingAction(record.id);
     setError(null);
     try {
@@ -192,7 +192,7 @@ export function GlobalMemorySettingsPanel({ onReady }: { onReady?: () => void })
         memory_id: record.id,
         content: editDraft.content,
         keywords: keywordsFromDraft(editDraft.keywords),
-        reason: editDraft.reason,
+        reason: editDraft.reason.trim() || undefined,
       });
       setEditingId(null);
     } catch (operationError) {
@@ -207,14 +207,13 @@ export function GlobalMemorySettingsPanel({ onReady }: { onReady?: () => void })
   }, [editDraft, t]);
 
   const deleteMemory = useCallback(async (record: GlobalMemoryRecord) => {
-    if (!deleteReason.trim()) return;
     setPendingAction(record.id);
     setError(null);
     try {
       await applyGlobalMemoryOperation({
         operation: "delete",
         memory_id: record.id,
-        reason: deleteReason,
+        reason: deleteReason.trim() || undefined,
       });
       setDeletingId(null);
       setDeleteReason("");
@@ -317,7 +316,7 @@ export function GlobalMemorySettingsPanel({ onReady }: { onReady?: () => void })
             <button
               className="global-memory-settings__button global-memory-settings__button--primary"
               type="button"
-              disabled={pendingAction !== null || !addDraft.content.trim() || !addDraft.reason.trim()}
+              disabled={pendingAction !== null || !addDraft.content.trim()}
               onClick={() => { void addMemory(); }}
             >
               <Plus size={14} weight="bold" aria-hidden="true" />
@@ -432,7 +431,7 @@ function GlobalMemoryRecordCard({
           <div className="global-memory-settings__record-actions">
             {isEditing ? (
               <>
-                <button className="global-memory-settings__icon-button" type="button" aria-label={t("common.actions.save")} disabled={isMutationPending || !editDraft.content.trim() || !editDraft.reason.trim()} onClick={onSave}>
+                <button className="global-memory-settings__icon-button" type="button" aria-label={t("common.actions.save")} disabled={isMutationPending || !editDraft.content.trim()} onClick={onSave}>
                   <Check size={14} weight="bold" aria-hidden="true" />
                 </button>
                 <button className="global-memory-settings__icon-button" type="button" aria-label={t("common.actions.cancel")} disabled={isMutationPending} onClick={onCancelEdit}>
@@ -441,7 +440,7 @@ function GlobalMemoryRecordCard({
               </>
             ) : isDeleting ? (
               <>
-                <button className="global-memory-settings__button global-memory-settings__button--danger" type="button" disabled={isMutationPending || !deleteReason.trim()} onClick={onDelete}>
+                <button className="global-memory-settings__button global-memory-settings__button--danger" type="button" disabled={isMutationPending} onClick={onDelete}>
                   {t("aiPanel.memoryDashboard.confirmDelete")}
                 </button>
                 <button className="global-memory-settings__icon-button" type="button" aria-label={t("aiPanel.memoryDashboard.cancelDelete")} disabled={isMutationPending} onClick={onCancelDelete}>
@@ -512,7 +511,7 @@ function GlobalMemoryEventCard({ event, compact = false }: { event: GlobalMemory
       <footer>
         <span title={event.source}>{sourceLabel(event.source, t)}</span>
         {event.source ? <code>{event.source}</code> : null}
-        <p>{event.reason || t("aiPanel.memoryDashboard.reasonUnavailable")}</p>
+        {event.reason && <p>{event.reason}</p>}
       </footer>
     </article>
   );

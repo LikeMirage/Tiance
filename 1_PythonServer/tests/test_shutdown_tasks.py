@@ -193,7 +193,7 @@ def test_exit_endpoint_requires_owning_shell_and_reports_real_pending_state(monk
                 assert result.json()["ready"] is False
                 await coordinator.close()
                 result = await client.post(url, headers=headers)
-                assert result.json() == {"ready": True, "pending_tasks": 0}
+                assert result.json() == {"ready": True, "pending_tasks": 0, "stage": "audit"}
                 with pytest.raises(AppError):
                     shutdown_tasks.require_accepting()
                 assert (await client.delete(url, headers=headers)).status_code == 204

@@ -317,6 +317,47 @@
   padding: 8px 0;
 }
 
+/* The pinned copy never contributes to scroll height or virtual row offsets. */
+.chat-turn-pin {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 0;
+}
+
+.chat-turn-pin__surface {
+  visibility: hidden;
+  background: rgb(from var(--color-surface-panel-solid) r g b / 1);
+  box-shadow: 0 1px var(--color-border-soft);
+}
+
+.chat-turn-pin__prompt {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  background: var(--color-selection-accent-bg-subtle);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-turn-pin__prompt span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-turn-pin__prompt:hover { color: var(--color-accent-text); }
+.chat-turn-pin__process { padding: 4px 14px; }
+.chat-turn-pin__process .chat-msg__processed-toggle { margin: -4px 0; padding-block: 6px; }
+
 .ai-panel__virtual-list {
   position: relative;
   width: 100%;

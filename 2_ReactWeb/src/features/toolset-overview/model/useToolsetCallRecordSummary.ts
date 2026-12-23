@@ -9,8 +9,6 @@ import { getToolsetCallRecordSummary } from "../../../services/tools/toolCallRec
 type ToolsetCallRecordSummaryState = {
   error: string | null;
   itemsByFolderId: Map<string, ToolCallRecordSummaryItem>;
-  summary: ToolCallRecordSummaryResponse | null;
-  state: "idle" | "loading" | "ready" | "error";
 };
 
 export function useToolsetCallRecordSummary(
@@ -21,38 +19,25 @@ export function useToolsetCallRecordSummary(
     isActive?: boolean;
   } = {},
 ): ToolsetCallRecordSummaryState {
-  const [summary, setSummary] = useState<ToolCallRecordSummaryResponse | null>(null);
-  const [state, setState] = useState<ToolsetCallRecordSummaryState["state"]>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const [summaries, setSummaries] = useState(() => new Map<string, ToolCallRecordSummaryResponse>());
+  const [failure, setFailure] = useState<{ toolsetId: string; message: string } | null>(null);
 
   useEffect(() => {
-    if (!toolsetId) {
-      setSummary(null);
-      setState("idle");
-      setError(null);
-      return;
-    }
-    if (!isActive) {
-      return;
-    }
-
+    if (!toolsetId || !isActive) return;
     const controller = new AbortController();
-    setState("loading");
-    setError(null);
+    setFailure((current) => current?.toolsetId === toolsetId ? null : current);
 
-    getToolsetCallRecordSummary(toolsetId, { signal: controller.signal })
+    void getToolsetCallRecordSummary(toolsetId, { signal: controller.signal })
       .then((response) => {
-        if (controller.signal.aborted) return;
-        setSummary(response);
-        setState("ready");
+        if (controller.signal.aborted || response.category_id !== toolsetId) return;
+        setSummaries((current) => new Map(current).set(toolsetId, response));
       })
       .catch((requestError: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        setSummary(null);
-        setState("error");
-        setError(requestError instanceof Error ? requestError.message : "工具调用统计读取失败。");
+        if (controller.signal.aborted) return;
+        setFailure({
+          toolsetId,
+          message: requestError instanceof Error ? requestError.message : "工具调用统计读取失败。",
+        });
       });
 
     return () => {
@@ -60,16 +45,14 @@ export function useToolsetCallRecordSummary(
     };
   }, [isActive, toolsetId]);
 
-  const currentSummary = summary?.category_id === toolsetId ? summary : null;
+  const currentSummary = toolsetId ? summaries.get(toolsetId) : undefined;
   const itemsByFolderId = useMemo(
     () => new Map((currentSummary?.items ?? []).map((item) => [item.project_id, item])),
     [currentSummary],
   );
 
   return {
-    error,
+    error: failure?.toolsetId === toolsetId ? failure.message : null,
     itemsByFolderId,
-    summary: currentSummary,
-    state,
   };
 }

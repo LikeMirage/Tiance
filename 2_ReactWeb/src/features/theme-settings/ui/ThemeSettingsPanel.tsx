@@ -18,8 +18,8 @@ import {
 } from "../model/themeSettingsFields";
 import {
   applyColorPickerValue,
-  toColorPickerValue,
-} from "../model/themeColorValue";
+  toOpaqueHex,
+} from "../../../shared/theme/themeColorValue";
 
 import "./theme-settings.css";
 
@@ -543,7 +543,7 @@ function ThemeColorInput({
   onChange: (field: ThemeFieldConfig, rawValue: string) => void;
 }) {
   const { t } = useI18n();
-  const colorPickerValue = toColorPickerValue(value);
+  const colorPickerValue = toOpaqueHex(value);
 
   return (
     <span className="theme-settings__color-control">

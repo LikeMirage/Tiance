@@ -24,6 +24,7 @@ import type {
   ChatComposerReasoningState,
   ChatComposerUsageState,
 } from "./ChatComposerTypes";
+import { ChatCompactionPanel } from "./ChatCompactionPanel";
 import { ChatUsagePopover } from "./ChatComposerUsagePopover";
 import {
   handleChatComposerReferenceDrop,
@@ -76,7 +77,7 @@ export function ChatComposer({
   const deviceFilesRef = useRef<HTMLInputElement>(null);
   const webFilePicker = typeof window !== "undefined" && !window.pywebview?.api?.select_external_files;
   const [isReferenceDragOver, setIsReferenceDragOver] = useState(false);
-  const [activePanel, setActivePanel] = useState<"references" | "export" | "history" | "models" | "reasoning" | "usage" | null>(null);
+  const [activePanel, setActivePanel] = useState<"references" | "export" | "history" | "models" | "reasoning" | "usage" | "compaction" | null>(null);
   const exportPanelId = useId();
   const exportRequest = conversationActions?.exportRequest;
   const canOpenExport = !!exportRequest;
@@ -208,9 +209,14 @@ export function ChatComposer({
             panelContainer={panelContainer} onOpenChange={open => changePanel("models", open)} />
           <ChatComposerReasoningControl reasoning={reasoning} isOpen={activePanel === "reasoning"}
             panelContainer={panelContainer} onOpenChange={open => changePanel("reasoning", open)} />
+          {activePanel === "compaction" && input.projectId && modelPicker.activeSession && (
+            <ChatCompactionPanel key={`compaction:${scopeKey}`} projectId={input.projectId} sessionId={modelPicker.activeSession.session_id}
+              panelContainer={panelContainer} onClose={() => setActivePanel(null)} />
+          )}
           <ChatUsagePopover usage={usage} isOpen={activePanel === "usage"}
+            onCompact={input.projectId && modelPicker.activeSession ? () => changePanel("compaction", true) : undefined}
             panelContainer={panelContainer} onOpenChange={open => changePanel("usage", open)} />
-          {input.onDeviceFiles && <ChatCameraButton key={scopeKey} onPhoto={input.onDeviceFiles}
+          {input.onDeviceFiles && <ChatCameraButton key={`camera:${scopeKey}`} onPhoto={input.onDeviceFiles}
             disabled={input.uploadStatus?.kind === "saving"} />}
           {speech && <button type="button" className="ai-panel__speech-start"
             disabled={!speech.available}

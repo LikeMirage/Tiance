@@ -42,7 +42,7 @@ export type ProjectMemoryOperationInput = {
   memory_id?: string | null;
   content?: string | null;
   keywords?: string[] | null;
-  reason: string;
+  reason?: string;
 };
 
 export type ProjectMemoryOperationResponse = {

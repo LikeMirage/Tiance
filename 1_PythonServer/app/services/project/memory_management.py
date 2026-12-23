@@ -465,8 +465,6 @@ def _build_repository_operation(
 ) -> dict[str, Any]:
     safe_keywords = _normalize_keywords(keywords)
     safe_reason = _normalize_content(reason)
-    if not safe_reason:
-        raise BadRequestError("记忆写入需要明确的变更原因。")
     if operation == "add":
         safe_content = _normalize_content(content)
         if not safe_content:

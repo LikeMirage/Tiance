@@ -17,6 +17,7 @@ import {
 import { applyTheme, type ThemeDefinition } from "./shared/theme";
 import "./shared/styles/globals.css";
 
+window.dispatchEvent(new Event("tiance:entry-ready"));
 markFrontendStartup("frontend: main module ready");
 
 const rootElement = document.getElementById("root");

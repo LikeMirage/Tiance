@@ -64,37 +64,16 @@ def read_bool(value: Any, default: bool = False) -> bool:
 
 
 def resolve_output_path(payload: dict[str, Any], root: Path) -> Path:
-    raw = payload.get("output_path")
-    if not isinstance(raw, str) or not raw.strip():
-        raise ToolError("INVALID_ARGUMENT", "output_path 必须是非空字符串。")
-    path = Path(raw.strip()).expanduser()
-    if not path.is_absolute():
-        path = root / path
-    resolved = path.resolve(strict=False)
-    try:
-        resolved.relative_to(root)
-    except ValueError as exc:
-        raise ToolError(
-            "PATH_OUTSIDE_WORKSPACE",
-            "output_path 必须位于工作区内。",
-            {"output_path": str(resolved), "workspace_root": str(root)},
-        ) from exc
-    if resolved.suffix.lower() != ".xlsx":
-        resolved = resolved.with_suffix(".xlsx")
-    return resolved
+    return resolve_local_path(payload.get("output_path"), root, label="output_path", suffix=".xlsx")
 
 
-def resolve_workspace_path(raw: Any, root: Path, *, label: str, suffix: str | None = None) -> Path:
+def resolve_local_path(raw: Any, root: Path, *, label: str, suffix: str | None = None) -> Path:
     if not isinstance(raw, str) or not raw.strip():
         raise ToolError("INVALID_ARGUMENT", f"{label} 必须是非空字符串。")
     path = Path(raw.strip()).expanduser()
     if not path.is_absolute():
         path = root / path
     resolved = path.resolve(strict=False)
-    try:
-        resolved.relative_to(root)
-    except ValueError as exc:
-        raise ToolError("PATH_OUTSIDE_WORKSPACE", f"{label} 必须位于工作区内。") from exc
     if suffix and resolved.suffix.lower() != suffix:
         resolved = resolved.with_suffix(suffix)
     return resolved
@@ -507,21 +486,7 @@ def column_letter(index: int) -> str:
 
 
 def resolve_existing_workbook_path(payload: dict[str, Any], root: Path) -> Path:
-    raw = payload.get("input_path")
-    if not isinstance(raw, str) or not raw.strip():
-        raise ToolError("INVALID_ARGUMENT", "input_path 必须是非空字符串。")
-    path = Path(raw.strip()).expanduser()
-    if not path.is_absolute():
-        path = root / path
-    resolved = path.resolve(strict=False)
-    try:
-        resolved.relative_to(root)
-    except ValueError as exc:
-        raise ToolError(
-            "PATH_OUTSIDE_WORKSPACE",
-            "input_path 必须位于工作区内。",
-            {"input_path": str(resolved), "workspace_root": str(root)},
-        ) from exc
+    resolved = resolve_local_path(payload.get("input_path"), root, label="input_path")
     if not resolved.is_file():
         raise ToolError("INPUT_NOT_FOUND", "input_path 指向的 Excel 文件不存在。", {"input_path": str(resolved)})
     if resolved.suffix.lower() != ".xlsx":
@@ -538,17 +503,17 @@ def export_markdown_action(payload: dict[str, Any], root: Path) -> dict[str, Any
         or any(not isinstance(item, str) or not item.strip() for item in selected_sheets)
     ):
         raise ToolError("INVALID_ARGUMENT", "export_sheets 必须是非空的工作表名称数组；提取全部工作表请省略此参数。")
-    input_path = resolve_workspace_path(payload.get("input_path"), root, label="input_path")
+    input_path = resolve_local_path(payload.get("input_path"), root, label="input_path")
     if input_path.suffix.lower() not in {".xlsx", ".xlsm"}:
         raise ToolError("INVALID_ARGUMENT", "input_path 必须是 .xlsx 或 .xlsm 文件。")
     if not input_path.is_file():
         raise ToolError("INPUT_NOT_FOUND", "input_path 指向的 Excel 文件不存在。", {"input_path": str(input_path)})
-    content_path = resolve_workspace_path(payload.get("content_path"), root, label="content_path", suffix=".md")
-    format_path = resolve_workspace_path(payload.get("format_path"), root, label="format_path", suffix=".md")
+    content_path = resolve_local_path(payload.get("content_path"), root, label="content_path", suffix=".md")
+    format_path = resolve_local_path(payload.get("format_path"), root, label="format_path", suffix=".md")
     assets_raw = payload.get("assets_dir")
-    assets_dir = resolve_workspace_path(assets_raw, root, label="assets_dir") if assets_raw else content_path.parent / f"{content_path.stem}_assets"
+    assets_dir = resolve_local_path(assets_raw, root, label="assets_dir") if assets_raw else content_path.parent / f"{content_path.stem}_assets"
     report_raw = payload.get("report_path")
-    report_path = resolve_workspace_path(report_raw, root, label="report_path", suffix=".md") if report_raw else None
+    report_path = resolve_local_path(report_raw, root, label="report_path", suffix=".md") if report_raw else None
     overwrite = read_bool(payload.get("overwrite"), False)
     targets = [content_path, format_path] + ([report_path] if report_path else [])
     if not overwrite:

@@ -90,7 +90,7 @@ def _workspace_readme_content() -> str:
 
 这里只保留必须作为实体文件存在的会话附件。会话元数据、消息、压缩记录、注入预览和附件索引都保存在 `tiance.db` 中。
 
-- `conversations/sessions/{session_id}/attachments/`：该会话独立持有的附件文件。分支会复制自己的附件副本，删除会话时一并清理。
+- `conversations/sessions/{session_id}/attachments/`：每个会话都有独立的附件路径。继承的只读附件优先使用硬链接，无法链接时复制。删除会话只移除自己的路径。请勿原地修改附件。
 
 ## 数据看板
 

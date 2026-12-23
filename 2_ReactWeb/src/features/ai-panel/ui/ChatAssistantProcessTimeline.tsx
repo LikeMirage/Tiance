@@ -16,6 +16,7 @@ import type {
 } from "../model/chatMessage";
 import type { ChatMessageItemInteractions } from "./chatMessageItemTypes";
 import { ChatThinkingContent } from "./ChatThinkingContent";
+import { ProcessToggleSlot } from "./ChatTurnPin";
 import { useProcessDetail } from "../model/useProcessDetail";
 import { ProcessDetailStatus } from "./ProcessDetailStatus";
 import { RunFailureNotice, ChatNotificationNotice } from "./ChatRunNotices";
@@ -263,12 +264,10 @@ function ProcessedProcessBlock({
     isStreamingMessage, allowAutomaticCollapse && !hasManualOpenChild,
   ).has("expanded");
   const isExpanded = !showHeader || (states.processed ?? (hasManualOpenChild || automaticExpanded));
-  const pendingGroups = useMemo(() => items.filter(item => item.type === "tool_group" &&
-    item.entries.some(entry => entry.type === "tool" && entry.tool.status === "waiting_permission")), [items]);
 
   return (
     <section className={showHeader ? "chat-msg__processed" : undefined}>
-      {showHeader ? <button
+      {showHeader ? <ProcessToggleSlot expanded={isExpanded}><button
         className="chat-msg__processed-toggle"
         type="button"
         aria-expanded={isExpanded}
@@ -289,10 +288,10 @@ function ProcessedProcessBlock({
             {formatElapsedSeconds(totalElapsedSeconds)}
           </span>
         ) : null}
-      </button> : null}
-      <SlidingContent expanded={isExpanded || pendingGroups.length > 0}>
+      </button></ProcessToggleSlot> : null}
+      <SlidingContent expanded={isExpanded}>
         <div className={showHeader && items.length ? "chat-msg__processed-list" : undefined}>
-          {(isExpanded || pendingGroups.length === 0 ? items : pendingGroups).map((item) =>
+          {items.map((item) =>
             renderAssistantProcessItem({
               clockTick,
               interactions,

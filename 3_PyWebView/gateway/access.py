@@ -170,6 +170,9 @@ class Gateway:
                 response.headers["Cache-Control"] = "no-store"
         elif not is_asset and not authorized:
             response = required()
+        elif below(path, "/api/terminals") and (
+                not desktop or (origin and origin not in {scheme + "://" + host, self.dev_origin.lower()})):
+            response = error(403, "DESKTOP_REQUIRED", "终端仅限天策本机桌面端使用。")
         elif below(path, "/api/llm/client-tools/desktop-events") and not desktop:
             response = desktop_required()
         elif (below(path, "/api/network") and not desktop
@@ -178,6 +181,11 @@ class Gateway:
             response = desktop_required()
         else:
             owner = session or self.sessions.anonymous
+            if desktop and below(path, "/api/terminals"):
+                scope = dict(scope, tiance_desktop_terminal=True)
+            if (desktop and path in {"/api/llm/chat/completions/socket", "/api/llm/chat/completions/stream"}
+                    and (not origin or origin in {scheme + "://" + host, self.dev_origin.lower()})):
+                scope = dict(scope, tiance_desktop_origin=True)
             task = asyncio.current_task()
             owner.tasks.add(task)
             try:

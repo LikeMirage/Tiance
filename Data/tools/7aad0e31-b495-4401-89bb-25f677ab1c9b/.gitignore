@@ -1,0 +1,7 @@
+/program/config.json*
+/program/.config-*
+/dependencies/
+.Tiance/
+__pycache__/
+*.pyc
+.pytest_cache/

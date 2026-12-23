@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { SlidingContent } from "../../../shared/ui/sliding-content/SlidingContent";
-import { CaretDown, CaretRight, Check, X } from "@phosphor-icons/react";
+import { CaretDown, CaretRight } from "@phosphor-icons/react";
 
-import { submitToolPermissionDecision } from "../../../services/llm/submitToolPermissionDecision";
 import { useChatProcessFolds } from "../model/chatProcessFoldState";
 import { toolCallSummary } from "../model/toolCallSummary";
 import { readToolProcessItemFromMessage } from "../model/chatMessage";
@@ -55,7 +54,6 @@ export function ToolProcessBlock({
     let preparingCount = 0;
     let preparingToolCount = 0;
     let runningCount = 0;
-    let waitingPermissionCount = 0;
     let doneCount = 0;
     let errorCount = 0;
     let cancelledCount = 0;
@@ -70,8 +68,6 @@ export function ToolProcessBlock({
         preparingToolCount += 1;
       } else if (entry.tool.status === "running") {
         runningCount += 1;
-      } else if (entry.tool.status === "waiting_permission") {
-        waitingPermissionCount += 1;
       } else if (entry.tool.status === "done") {
         doneCount += 1;
       } else if (entry.tool.status === "error") {
@@ -88,7 +84,6 @@ export function ToolProcessBlock({
       runningCount,
       tools,
       totalPreparingCount: preparingCount + preparingToolCount,
-      waitingPermissionCount,
     };
   }, [entries]);
   const elapsedSeconds = resolveToolGroupElapsedSeconds(entries, clockTick);
@@ -131,11 +126,6 @@ export function ToolProcessBlock({
               调用中 {toolSummary.runningCount}
             </span>
           ) : null}
-          {toolSummary.waitingPermissionCount > 0 ? (
-            <span className="chat-msg__tools-status chat-msg__tools-status--waiting">
-              等待确认 {toolSummary.waitingPermissionCount}
-            </span>
-          ) : null}
           {toolSummary.totalPreparingCount > 0 ? (
             <span className="chat-msg__tools-status chat-msg__tools-status--running">
               准备中
@@ -148,10 +138,9 @@ export function ToolProcessBlock({
           ) : null}
         </span>
       </button>
-      <SlidingContent expanded={isExpanded || toolSummary.waitingPermissionCount > 0}>
+      <SlidingContent expanded={isExpanded}>
         <div className="chat-msg__tools-list">
-          {entries.filter(entry => isExpanded || !toolSummary.waitingPermissionCount ||
-            (entry.type === "tool" && entry.tool.status === "waiting_permission")).map((entry) => (
+          {entries.map((entry) => (
             entry.type === "tool_preparing" ? (
               <ToolPreparingRow
                 key={entry.id}
@@ -210,29 +199,13 @@ export function ToolProcessCard({
   const { states, setExpanded } = useChatProcessFolds();
   const foldKey = `tool:${item.callId || item.id}`;
   const isExpanded = states[foldKey] ?? false;
-  const [submittingDecision, setSubmittingDecision] = useState<"allow" | "deny" | null>(null);
   const detail = useProcessDetail(item.detailSource, isExpanded);
   const full = detail.message?.role === "tool" ? readToolProcessItemFromMessage(detail.message)
     : detail.message?.toolCalls?.find(call => call.id === item.id);
   const payload = full ?? item;
   const result = payload.error || payload.result;
   const elapsedSeconds = resolveToolProcessElapsedSeconds(item, clockTick);
-  const permissionRequest = item.permissionRequest ?? null;
   const summary = item.title ?? toolCallSummary(item);
-
-  const decidePermission = async (decision: "allow" | "deny") => {
-    if (!permissionRequest || submittingDecision) return;
-    setSubmittingDecision(decision);
-    try {
-      const response = await submitToolPermissionDecision(
-        permissionRequest.request_id,
-        decision,
-      );
-      if (!response.accepted) setSubmittingDecision(null);
-    } catch {
-      setSubmittingDecision(null);
-    }
-  };
 
   return (
     <article className="chat-msg__tool-card">
@@ -253,62 +226,29 @@ export function ToolProcessCard({
           <span className="chat-msg__tool-name" title={summary || undefined}>{summary || item.name || "tool"}</span>
         </button>
         <span className="chat-msg__tool-meta">
-          {permissionRequest ? (
-            <span className="chat-msg__tool-permission-actions">
-              <button
-                className="chat-msg__tool-permission-action chat-msg__tool-permission-action--allow"
-                type="button"
-                title="允许本次调用"
-                aria-label="允许本次调用"
-                disabled={submittingDecision !== null}
-                onClick={() => void decidePermission("allow")}
-              >
-                <Check size={15} weight="bold" />
-              </button>
-              <button
-                className="chat-msg__tool-permission-action chat-msg__tool-permission-action--deny"
-                type="button"
-                title="拒绝本次调用"
-                aria-label="拒绝本次调用"
-                disabled={submittingDecision !== null}
-                onClick={() => void decidePermission("deny")}
-              >
-                <X size={15} weight="bold" />
-              </button>
-            </span>
-          ) : null}
-          {item.status !== "waiting_permission" ? (
-            <span
-              className={[
-                "chat-msg__tool-status",
-                item.status === "error" ? "chat-msg__tool-status--error" : "",
-                item.status === "running" || item.status === "preparing"
-                  ? "chat-msg__tool-status--running"
-                  : "",
-              ].filter(Boolean).join(" ")}
-            >
-              {item.status === "preparing"
-                ? "准备中"
-                : item.status === "running"
-                  ? "调用中"
-                  : item.status === "error"
-                    ? "失败"
-                    : item.status === "cancelled"
-                      ? "已取消"
-                      : "完成"}
-            </span>
-          ) : null}
+          <span
+            className={[
+              "chat-msg__tool-status",
+              item.status === "error" ? "chat-msg__tool-status--error" : "",
+              item.status === "running" || item.status === "preparing"
+                ? "chat-msg__tool-status--running"
+                : "",
+            ].filter(Boolean).join(" ")}
+          >
+            {item.status === "preparing"
+              ? "准备中"
+              : item.status === "running"
+                ? "调用中"
+                : item.status === "error"
+                  ? "失败"
+                  : item.status === "cancelled"
+                    ? "已取消"
+                    : "完成"}
+          </span>
           {elapsedSeconds !== null ? (
             <span className="chat-msg__tool-timer">
               {formatElapsedSeconds(elapsedSeconds)}
             </span>
-          ) : null}
-          {item.status === "waiting_permission" ? (
-            <span
-              className="chat-msg__tool-waiting-dot"
-              aria-label="等待确认"
-              title="等待确认"
-            />
           ) : null}
         </span>
       </div>

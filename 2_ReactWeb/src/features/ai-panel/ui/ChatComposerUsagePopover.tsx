@@ -12,9 +12,10 @@ import {
 } from "../model/usageSummary";
 import type { ChatComposerUsageState } from "./ChatComposerTypes";
 
-export function ChatUsagePopover({ usage, isOpen, onOpenChange, panelContainer }: {
+export function ChatUsagePopover({ usage, isOpen, onOpenChange, onCompact, panelContainer }: {
   usage: ChatComposerUsageState;
   isOpen: boolean;
+  onCompact?: () => void;
   onOpenChange: (open: boolean) => void;
   panelContainer: HTMLElement | null;
 }) {
@@ -48,6 +49,9 @@ export function ChatUsagePopover({ usage, isOpen, onOpenChange, panelContainer }
               label={t("aiPanel.usage.contextEstimated")}
             />
           ) : null}
+          {onCompact && <button className="ai-panel__compact-trigger" type="button" onClick={onCompact}>
+            {t("aiPanel.compaction.open")}
+          </button>}
         </div>
       }>
       <div className="ai-panel__usage-layout">

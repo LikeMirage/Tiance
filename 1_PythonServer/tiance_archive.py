@@ -10,21 +10,20 @@ def run_archive_operation(arguments):
         raise ValueError("当前工具调用没有工作区。")
     root = Path(workspace).resolve(strict=True)
 
-    def workspace_path(value):
-        path = (root / archives.checked_name(value)).resolve()
-        if not path.is_relative_to(root):
-            raise ValueError("文件路径超出当前工作区。")
-        return path
+    def local_path(value):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("文件路径不能为空。")
+        return (root / Path(value).expanduser()).resolve()
 
     action = arguments["action"]
     if action == "create":
-        return archives.create_archive(root, arguments["sources"], workspace_path(arguments["destination"]))
-    path = workspace_path(arguments["archive"])
+        return archives.create_archive(root, arguments["sources"], local_path(arguments["destination"]))
+    path = local_path(arguments["archive"])
     if action == "list":
         return archives.directory_page(path, folder=arguments.get("folder", ""), query=arguments.get("search", ""),
                                        offset=arguments.get("offset", 0), limit=arguments.get("limit", 100))
     if action == "extract":
-        return archives.extract_archive(path, workspace_path(arguments["destination"]), members=arguments.get("members"))
+        return archives.extract_archive(path, local_path(arguments["destination"]), members=arguments.get("members"))
     if action == "test":
         return archives.test_archive(path)
     raise ValueError("未知压缩包操作。")

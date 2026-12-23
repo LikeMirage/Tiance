@@ -9,10 +9,8 @@ import {
   appendToolPreparingProcess,
   createFinishedToolProcessItem,
   createRunningToolProcessItem,
-  createWaitingPermissionToolProcessItem,
   finishOpenThinkingProcess,
   removeToolPreparingProcess,
-  resolveWaitingPermissionToolProcessItem,
   upsertPreparingToolProcessDeltaInTimeline,
   upsertToolProcessItem,
   upsertToolProcessItemInTimeline,
@@ -280,6 +278,7 @@ export function createChatStreamAccumulator({
     }
     if (event.kind === "model_response_started") {
       adoptTrailingNotifications();
+      if (retryStatus) retryStatus = { ...retryStatus, started: true };
       modelResponseInFlight = true;
       flushNow();
       return;
@@ -354,6 +353,7 @@ export function createChatStreamAccumulator({
       adoptTrailingNotifications();
       retryStatus = {
         error: event.error || "",
+        ...(typeof event.retry_at === "number" ? { retryAt: event.retry_at } : {}),
         errorCode: event.error_code?.trim() || null,
         attemptIndex,
         attemptCount: currentAttemptCount,
@@ -459,58 +459,6 @@ export function createChatStreamAccumulator({
       updateSessionMessages(streamProjectId, sessionId, (prev) =>
         upsertAssistantToolProcessItem(prev, assistantId, toolItem, processItems, contentBuffer),
       );
-    }
-
-    if (event.kind === "tool_permission_request" && event.tool_permission_request) {
-      const request = event.tool_permission_request;
-      const current = processItems.find(
-        (item): item is Extract<ChatAssistantProcessItem, { type: "tool" }> =>
-          item.type === "tool" && item.tool.callId === request.call_id,
-      )?.tool ?? null;
-      const toolItem = createWaitingPermissionToolProcessItem(request, current);
-      processItems = upsertToolProcessItemInTimeline(processItems, toolItem);
-      updateSessionMessages(streamProjectId, sessionId, (prev) =>
-        upsertAssistantToolProcessItem(prev, assistantId, toolItem, processItems, contentBuffer),
-      );
-    }
-
-    if (event.kind === "tool_permission_resolved" && event.tool_permission_resolution) {
-      const resolution = event.tool_permission_resolution;
-      const current = processItems.find(
-        (item): item is Extract<ChatAssistantProcessItem, { type: "tool" }> =>
-          item.type === "tool"
-          && item.tool.permissionRequest?.request_id === resolution.request_id,
-      )?.tool;
-      if (current) {
-        const toolItem = resolveWaitingPermissionToolProcessItem(
-          current,
-          resolution.request_id,
-        );
-        processItems = upsertToolProcessItemInTimeline(processItems, toolItem);
-        updateSessionMessages(streamProjectId, sessionId, (prev) =>
-          upsertAssistantToolProcessItem(prev, assistantId, toolItem, processItems, contentBuffer),
-        );
-      }
-    }
-
-    if (event.kind === "tool_permission_request_cancelled") {
-      const current = processItems.find(
-        (item): item is Extract<ChatAssistantProcessItem, { type: "tool" }> =>
-          item.type === "tool"
-          && item.tool.permissionRequest?.request_id === event.request_id,
-      )?.tool;
-      if (current) {
-        const toolItem: ChatToolProcessItem = {
-          ...current,
-          status: "cancelled",
-          finishedAt: Date.now(),
-          permissionRequest: null,
-        };
-        processItems = upsertToolProcessItemInTimeline(processItems, toolItem);
-        updateSessionMessages(streamProjectId, sessionId, (prev) =>
-          upsertAssistantToolProcessItem(prev, assistantId, toolItem, processItems, contentBuffer),
-        );
-      }
     }
 
     if (event.kind === "tool_result" && event.tool_result) {

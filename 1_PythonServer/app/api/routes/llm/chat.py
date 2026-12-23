@@ -1,15 +1,15 @@
 import asyncio
 import json
+from dataclasses import replace
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from app.core.errors import (
     BadRequestError,
     NotFoundError,
-    UpstreamProviderError,
-    local_exception_message,
+    to_provider_request_error,
     to_upstream_provider_error,
 )
 from app.schemas.llm.chat import (
@@ -46,10 +46,7 @@ async def create_chat_completion(
     except httpx.HTTPStatusError as exc:
         raise to_upstream_provider_error(exc) from exc
     except httpx.RequestError as exc:
-        raise UpstreamProviderError(
-            local_exception_message(exc),
-            code="upstream_connection_error",
-        ) from exc
+        raise to_provider_request_error(exc) from exc
     return ChatCompletionResponse.from_domain(result)
 
 
@@ -57,9 +54,10 @@ async def create_chat_completion(
     "/completions/stream",
     summary="Create a streaming chat completion (SSE)",
 )
-async def create_chat_completion_stream(payload: ChatCompletionRequestBody):
+async def create_chat_completion_stream(payload: ChatCompletionRequestBody, connection: Request):
     _ensure_request_messages(payload)
-    request = payload.to_domain()
+    request = replace(payload.to_domain(), desktop_origin=(
+        connection.headers.getlist("x-tiance-desktop-origin") == ["1"]))
     service = get_project_conversation_stream_service()
     await asyncio.to_thread(service.validate_conversation_target, request)
     if not request.project_id or not request.session_id:

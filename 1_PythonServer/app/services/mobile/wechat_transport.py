@@ -63,7 +63,7 @@ class WeChatTransport:
                 write=timeout.write,
                 pool=timeout.pool,
             )
-        async with lease_http_client(get_shared_http_client()) as client:
+        async with lease_http_client(get_shared_http_client(long_poll=poll)) as client:
             response = await client.request('GET' if get else 'POST', self.base + '/ilink/bot/' + method,
                                             params=params, headers=headers, json=None if get else (payload or {}), timeout=timeout,
                                             follow_redirects=False)

@@ -9,6 +9,8 @@ const extensionMap: Record<string, DocumentLanguage> = {
   jsx: "javascript",
   py: "python",
   pyw: "python",
+  c: "c",
+  h: "c",
   html: "html",
   htm: "html",
   css: "css",

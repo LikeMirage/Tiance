@@ -52,7 +52,7 @@ def test_multiple_collections_show_only_enabled_entries_and_zero_is_explicit(hos
 
 
 @pytest.mark.parametrize('action', ['project', 'sessions', 'groups', 'select', 'new', 'stop',
-                                    'permission', 'files', 'clear', 'history', 'model', 'models', 'setmodel'])
+                                    'files', 'clear', 'history', 'model', 'models', 'setmodel'])
 def test_old_target_buttons_cannot_bypass_closed_collection(host, action):
     async def run():
         host.config['allowed_collections'] = ['tool']  # Fixture target is a project.

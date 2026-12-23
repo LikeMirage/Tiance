@@ -17,7 +17,9 @@ def node(session_id, parent=None, kind="root", function=None, deleted=None):
 
 def snapshot(monkeypatch, sessions, nodes):
     monkeypatch.setattr(context, "get_project_conversation_service", lambda: NS(
-        get_list_data=lambda *a, **k: (0, sessions, nodes, [], None, {})))
+        get_list_data=lambda *a, **k: (0, sessions, nodes, [], None, {}),
+        get_session=lambda project_id, sid: NS(session_id=sid, title=sid)
+        if (project_id, sid) == ("elsewhere", "keep") else None))
 
 
 def test_membership_and_order_come_from_sessions_not_branch_graph(monkeypatch):

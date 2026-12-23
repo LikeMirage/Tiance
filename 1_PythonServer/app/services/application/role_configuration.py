@@ -266,7 +266,6 @@ class RoleConfigurationApplicationService:
                 "output_limit_action": settings.output_limit_action,
                 "output_limit_save_partial": settings.output_limit_save_partial,
                 "output_limit_message": settings.output_limit_message,
-                "output_limit_max_recoveries": settings.output_limit_max_recoveries,
             },
             "context.json": {
                 "inject_message_timestamps": settings.inject_message_timestamps,
@@ -296,7 +295,6 @@ class RoleConfigurationApplicationService:
                     else None
                 ),
                 "max_tool_calls": settings.max_tool_calls,
-                "tool_approval_mode": settings.tool_approval_mode,
             },
         }
         for file_name, payload in documents.items():
@@ -459,10 +457,6 @@ class RoleConfigurationApplicationService:
             settings["output_limit_action"] = action
         if isinstance(response.get("output_limit_message"), str):
             settings["output_limit_message"] = response["output_limit_message"]
-        if "output_limit_max_recoveries" in response:
-            maximum = response["output_limit_max_recoveries"]
-            if maximum is None or (type(maximum) is int and maximum >= 0):
-                settings["output_limit_max_recoveries"] = maximum
 
         prompt = self._read_json_file(role_project_id, "prompt.json")
         if isinstance(prompt.get("system_prompt"), str):
@@ -526,9 +520,6 @@ class RoleConfigurationApplicationService:
             "max_tool_calls",
             tools.get("max_tool_calls"),
         )
-        tool_approval_mode = tools.get("tool_approval_mode")
-        if tool_approval_mode in {"follow_tool_policy", "auto_allow_ask"}:
-            settings["tool_approval_mode"] = tool_approval_mode
         return patch
 
     def _read_json_file(

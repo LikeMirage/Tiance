@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.domain.workspace_state import (
     CollectionOverviewView,
+    ProjectOverviewLayout,
     ProjectOverviewView,
     ToolOverviewView,
     WorkspaceCategorySelection,
@@ -63,6 +64,7 @@ class WorkspaceLayoutPreferencesResponse(BaseModel):
     project_overview_maximized_project_ids: dict[str, str] = Field(
         default_factory=dict,
     )
+    project_overview_layout: ProjectOverviewLayout | None = None
     project_overview_views: dict[str, ProjectOverviewView] = Field(default_factory=dict)
     tool_overview_views: dict[str, ToolOverviewView] = Field(default_factory=dict)
     collection_overview_views: dict[str, CollectionOverviewView] = Field(default_factory=dict)
@@ -80,6 +82,7 @@ class WorkspaceLayoutPreferencesResponse(BaseModel):
                 item.category_id: item.project_id
                 for item in preferences.project_overview_maximized
             },
+            project_overview_layout=preferences.project_overview_layout,
             project_overview_views={
                 item.category_id: item.view
                 for item in preferences.project_overview_views
@@ -120,6 +123,7 @@ class WorkspaceLayoutPreferencesSaveRequest(BaseModel):
     ai_panel_width: int | None = None
     composer_height: int | None = None
     project_overview_maximized: WorkspaceProjectOverviewMaximizedSaveRequest | None = None
+    project_overview_layout: ProjectOverviewLayout | None = None
     project_overview_view: WorkspaceProjectOverviewViewSaveRequest | None = None
     tool_overview_view: WorkspaceToolOverviewViewSaveRequest | None = None
     collection_overview_view: WorkspaceCollectionOverviewViewSaveRequest | None = None

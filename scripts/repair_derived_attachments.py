@@ -6,28 +6,19 @@ Only an ancestor's verified attachment may be restored into a derived session.
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
-import shutil
 import sqlite3
 import sys
+from threading import Event
 from uuid import uuid4
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY / "1_PythonServer"))
-from app.repositories.project.conversation_attachment_repository import referenced_attachment_ids
-from app.repositories.project.conversation_serialization import _message_from_payload
-
-
-def attachment_path(workspace: Path, session: str, record: dict) -> Path:
-    directory = (workspace / "conversations" / "sessions" / session / "attachments").resolve()
-    path = (directory / record["stored_name"]).resolve()
-    if path.parent != directory or not directory.is_relative_to(workspace.resolve()):
-        raise ValueError("Unsafe attachment path")
-    return path
+from app.repositories.project.conversation_attachment_files import inherit_attachment, plain_stat
+from app.repositories.project.conversation_attachment_repair import plan_repairs as find_repairs
 
 
 def verify_file(path: Path, record: dict) -> None:
@@ -42,51 +33,9 @@ def verify_file(path: Path, record: dict) -> None:
 def plan_repairs(connection: sqlite3.Connection, workspace: Path) -> list[dict]:
     if connection.execute("SELECT 1 FROM conversation_runs WHERE status = 'running' LIMIT 1").fetchone():
         raise RuntimeError("Project has running tasks; stop them before repairing attachments.")
-    row = connection.execute("SELECT value_json FROM conversation_meta WHERE key = 'branch_graph'").fetchone()
-    graph = json.loads(row[0]) if row else {}
-    parents = {n["session_id"]: n.get("parent_session_id") for n in graph.get("nodes", [])
-               if n.get("history_mode") == "copy" and not n.get("deleted_at")}
-    records = defaultdict(dict)
-    for session, payload in connection.execute(
-        "SELECT session_id, payload_json FROM conversation_session_events WHERE kind = 'attachments' ORDER BY ordinal"
-    ):
-        record = json.loads(payload)
-        records[session].setdefault(record["attachment_id"], record)
-    needed = defaultdict(set)
-    for session, payload in connection.execute("SELECT session_id, payload_json FROM conversation_messages"):
-        if session in parents:
-            needed[session].update(referenced_attachment_ids((_message_from_payload(json.loads(payload)),)))
-    repairs = []
-    verified = set()
-    for session, ids in needed.items():
-        for attachment_id in sorted(ids):
-            existing = records[session].get(attachment_id)
-            if existing and attachment_path(workspace, session, existing).is_file():
-                continue
-            ancestor = parents.get(session)
-            visited = {session}
-            while ancestor and ancestor not in visited:
-                visited.add(ancestor)
-                source_record = records[ancestor].get(attachment_id)
-                if source_record:
-                    source = attachment_path(workspace, ancestor, source_record)
-                    if source.is_file():
-                        if source not in verified:
-                            verify_file(source, source_record)
-                            verified.add(source)
-                        if existing and existing != source_record:
-                            raise ValueError(f"Conflicting attachment metadata in {session}: {attachment_id}")
-                        target = attachment_path(workspace, session, source_record)
-                        if target.exists():
-                            verify_file(target, source_record)
-                        repairs.append({"session_id": session, "source_session_id": ancestor,
-                            "record": source_record, "source": source, "target": target,
-                            "add_record": existing is None})
-                        break
-                ancestor = parents.get(ancestor)
-            else:
-                raise ValueError(f"No verified ancestor attachment for {session}: {attachment_id}")
-    return repairs
+    return [{"session_id": item.session, "source_session_id": item.ancestor, "record": item.record,
+             "source": item.source, "target": item.target, "add_record": item.add_record}
+            for item in find_repairs(connection, workspace, Event())]
 
 
 def repair(project: Path, *, apply: bool = False) -> dict:
@@ -111,13 +60,13 @@ def repair(project: Path, *, apply: bool = False) -> dict:
         try:
             for item in plan:
                 target = item["target"]
-                target.parent.mkdir(parents=True, exist_ok=True)
+                for directory in reversed(target.parents[1:6]):
+                    plain_stat(directory, directory=True)
+                target.parent.mkdir(exist_ok=True)
+                plain_stat(target.parent, directory=True)
                 if not target.exists():
-                    # Exclusive creation: never overwrite a file written by the application.
-                    with target.open("xb") as output:
-                        created_files.append(target)
-                        with item["source"].open("rb") as source:
-                            shutil.copyfileobj(source, output, 1024 * 1024)
+                    inherit_attachment(item["source"], target)
+                    created_files.append(target)
                 verify_file(target, item["record"])
             with sqlite3.connect(database, timeout=5) as writer:
                 writer.execute("BEGIN IMMEDIATE")

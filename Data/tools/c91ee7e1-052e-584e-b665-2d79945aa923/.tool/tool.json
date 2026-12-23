@@ -1,12 +1,11 @@
 {
-  "description": "用 MinerU 将文档解析为 Markdown，可结合 DeepSeek 视觉补充插图信息；适合扫描书、论文和报告。",
+  "description": "用 MinerU 将文档解析为 Markdown，可结合 DeepSeek 视觉补充插图信息。超过 200 页的 PDF 直接传原文件，工具自动分段解析并合并。",
   "registration_name": "MinerU 文档解析 + DeepSeek 视觉",
   "execution": {
     "parallel": true
   },
   "files": {
     "examples": ".tool/examples.json",
-    "permissions": ".tool/permissions.json",
     "input_schema": ".tool/input.schema.json",
     "output_schema": ".tool/output.schema.json"
   },

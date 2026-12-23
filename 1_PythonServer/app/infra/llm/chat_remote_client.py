@@ -1,10 +1,12 @@
-from contextlib import aclosing
+from contextlib import AsyncExitStack, aclosing
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import lru_cache
 import logging
 from time import monotonic
+
+import httpx
 
 from app.core.errors import BadRequestError
 from app.domain.llm.chat import ChatCompletionRequest, ChatCompletionResult, ChatStreamEvent, ChatStreamEventKind
@@ -26,6 +28,7 @@ from app.infra.llm.redaction import SENSITIVE_NAMES as _SENSITIVE_NAMES, redact_
 
 
 logger = logging.getLogger(__name__)
+ERROR_PREVIEW_BYTES = 64 * 1024
 ChatExchangeCallback = Callable[
     [ChatCompletionRequest, ChatHttpExchange],
     Awaitable[None],
@@ -59,6 +62,7 @@ class ChatRemoteClient:
             provider_template,
             model_id=request.model_id,
             session_id=request.session_id or request.transport_session_id,
+            cache_affinity_id=request.cache_affinity_id,
         )
         async def post_json(
             url: str,
@@ -99,9 +103,11 @@ class ChatRemoteClient:
             provider_template,
             model_id=request.model_id,
             session_id=request.session_id or request.transport_session_id,
+            cache_affinity_id=request.cache_affinity_id,
         )
         first_output_at: float | None = None
         last_chunk_at: float | None = None
+        completed = False
 
         async def stream_body(
             url: str,
@@ -109,19 +115,23 @@ class ChatRemoteClient:
             body: dict[str, object],
         ) -> AsyncGenerator[bytes, None]:
             nonlocal last_chunk_at
-            async with aclosing(self._stream_body(
+            # Some adapters close the SSE reader before emitting DONE, others
+            # after it. Keep ownership of the transport until we know the outcome.
+            source = self._stream_body(
                 url,
                 merge_request_headers(headers, declared_headers),
                 body,
                 request=request,
                 on_exchange=on_exchange,
-            )) as owned_stream:
-                async for chunk in owned_stream:
-                    if chunk:
-                        last_chunk_at = monotonic()
-                    yield chunk
+                protocol_completed=lambda: completed,
+            )
+            transports.push_async_callback(source.aclose)
+            async for chunk in source:
+                if chunk:
+                    last_chunk_at = monotonic()
+                yield chunk
 
-        async with aclosing(adapter.stream(
+        async with AsyncExitStack() as transports, aclosing(adapter.stream(
             provider_template=provider_template,
             runtime_config=runtime_config,
             api_key=api_key,
@@ -137,6 +147,8 @@ class ChatRemoteClient:
                 ):
                     first_output_at = last_chunk_at
                 if event.kind in (ChatStreamEventKind.DONE, ChatStreamEventKind.ERROR):
+                    completed = event.kind == ChatStreamEventKind.DONE
+                    await transports.aclose()
                     if first_output_at is not None and last_chunk_at is not None and last_chunk_at > first_output_at:
                         event = replace(event, output_duration_seconds=last_chunk_at - first_output_at)
                 yield event
@@ -189,6 +201,7 @@ class ChatRemoteClient:
         *,
         request: ChatCompletionRequest | None = None,
         on_exchange: ChatExchangeCallback | None = None,
+        protocol_completed: Callable[[], bool] | None = None,
     ) -> AsyncGenerator[bytes, None]:
         started_at = datetime.now(UTC).isoformat()
         response = None
@@ -206,14 +219,37 @@ class ChatRemoteClient:
                     timeout=get_http_timeout(stream=True),
                 ) as response:
                     if response.is_error:
+                        preview = bytearray()
+                        received = 0
                         async for chunk in response.aiter_bytes():
                             if capture is not None:
                                 capture.write(chunk)
+                            received += len(chunk)
+                            if len(preview) < ERROR_PREVIEW_BYTES:
+                                preview.extend(chunk[:ERROR_PREVIEW_BYTES - len(preview)])
+                        # Iterating the stream leaves response.text unreadable. Keep the
+                        # provider's reason on the exception and the full body in the audit.
+                        try:
+                            response.raise_for_status()
+                        except httpx.HTTPStatusError as exc:
+                            if not preview:
+                                raise
+                            reason = preview.decode(exc.response.encoding or "utf-8", errors="replace")
+                            if received > len(preview):
+                                reason += "…"
+                            raise httpx.HTTPStatusError(reason, request=exc.request, response=exc.response) from exc
                     response.raise_for_status()
                     async for chunk in response.aiter_bytes():
                         if capture is not None:
                             capture.write(chunk)
-                        yield chunk
+                        try:
+                            yield chunk
+                        except GeneratorExit:
+                            # Only an intentional close at this yield after DONE
+                            # is successful. Never absorb cancellation or I/O errors.
+                            if protocol_completed is not None and protocol_completed():
+                                return
+                            raise
         except BaseException as exc:
             failure = exc
             raise

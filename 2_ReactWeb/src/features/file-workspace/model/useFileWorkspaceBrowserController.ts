@@ -21,7 +21,7 @@ import { useFileWorkspaceBrowserSelection } from "./useFileWorkspaceBrowserSelec
 import {
   collectAllFolderIds,
   findNode,
-  mapFileWorkspaceNode,
+  mapFileWorkspaceNodes,
   preserveLoadedChildren,
   updateNodeChildren,
 } from "./fileWorkspaceBrowserTreeModel";
@@ -233,7 +233,7 @@ export function useFileWorkspaceBrowserController({
         pendingRootRefreshRef.current = true;
         return null;
       }
-      const children = response.items.map(mapFileWorkspaceNode);
+      const children = mapFileWorkspaceNodes(response.items);
       const nextTreeData = updateNodeChildren(
         loadOptions.sourceNodes ?? treeDataRef.current,
         node.id,
@@ -326,7 +326,7 @@ export function useFileWorkspaceBrowserController({
         return;
       }
 
-      const nodes = response.items.map(mapFileWorkspaceNode);
+      const nodes = mapFileWorkspaceNodes(response.items);
       const loadedNodes = shouldReloadExpandedChildren
         ? nodes
         : preserveLoadedChildren(nodes, treeDataRef.current);

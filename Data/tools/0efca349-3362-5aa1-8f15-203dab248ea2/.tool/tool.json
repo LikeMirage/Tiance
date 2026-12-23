@@ -6,8 +6,7 @@
   "files": {
     "examples": ".tool/examples.json",
     "input_schema": ".tool/input.schema.json",
-    "output_schema": ".tool/output.schema.json",
-    "permissions": ".tool/permissions.json"
+    "output_schema": ".tool/output.schema.json"
   },
   "io": {
     "input": "stdin_json",

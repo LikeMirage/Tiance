@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -119,7 +120,8 @@ class _ChatSocketSession:
             })
 
     async def _start_and_forward(self, command: ChatSocketStartCommand) -> None:
-        request = command.request.to_domain()
+        request = replace(command.request.to_domain(), desktop_origin=(
+            self._websocket.headers.getlist("x-tiance-desktop-origin") == ["1"]))
         if not request.messages:
             raise BadRequestError("发送消息内容不能为空。")
         service = get_project_conversation_stream_service()

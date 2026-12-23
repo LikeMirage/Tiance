@@ -16,7 +16,7 @@ def select_model(target, provider_id, model_id):
     if model is None:
         raise BadRequestError('该模型已移除或供应商已停用，请重新选择模型。')
     # A partial update deliberately preserves the role prompt, reasoning setting,
-    # tool permissions, draft and every other conversation setting.
+    # tool selection, draft and every other conversation setting.
     get_project_conversation_service().update_session(
         target['project_id'], target['session_id'],
         provider_id=provider_id, should_update_provider=True,

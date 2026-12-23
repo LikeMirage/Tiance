@@ -21,6 +21,16 @@ def load_tool_module():
     return module
 
 
+def test_external_output_root_for_document(monkeypatch, tmp_path: Path) -> None:
+    module = load_tool_module()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "source.pdf").write_bytes(b"fixture")
+    monkeypatch.setenv("TIANCE_WORKSPACE_ROOT", str(workspace))
+    options = module.prepare_options({"file_path": "source.pdf", "output_root": "../results"})
+    assert options.output_dir == tmp_path / "results" / "source"
+
+
 def test_preserve_structured_artifacts_accepts_prefixed_mineru_names(tmp_path: Path) -> None:
     module = load_tool_module()
     extracted = tmp_path / "extracted" / "document" / "auto"

@@ -4,11 +4,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「提交本轮会话摘要」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「提交本轮会话摘要」。"
     },
     "result": {
-      "permission_type": "tiance_data_write",
       "description": "压缩功能会话生成的完整累计摘要对象，必须包含 items 和 handoff。传入对象，不传 JSON 字符串或 Markdown 代码块；字符串中的双引号、反斜杠和换行须按 JSON 规则转义。 items 与 handoff 是同级字段；items 数组结束后仍须填写 handoff，不能省略。",
       "title": "压缩结果",
       "type": "object",

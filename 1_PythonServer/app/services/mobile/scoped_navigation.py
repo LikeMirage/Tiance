@@ -69,7 +69,7 @@ class ScopedNavigation(MobileNavigation):
                 args = dict(args, kind=allowed[0], category=None)
             location = await self.catalog.location(peer, args)
             required = [location['kind']]
-        elif action in {'project', 'sessions', 'groups', 'select', 'new', 'stop', 'permission',
+        elif action in {'project', 'sessions', 'groups', 'select', 'new', 'stop',
                         'files', 'clear', 'history', 'status', 'model', 'models', 'setmodel', 'actions'}:
             await self.host.access_scope.require_target(target)
         for kind in required:

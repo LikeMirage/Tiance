@@ -22,8 +22,9 @@ from app.infra.tool_market import (
     remove_tool_market_staging_path,
     resolve_tool_market_asset_url,
 )
+from app.infra.tools.tool_project_config_helpers import discard_legacy_parameter_metadata
 from app.infra.tools.tool_project_config_constants import (
-    TOOL_PERMISSIONS_FILE,
+    TOOL_INPUT_SCHEMA_FILE,
     TOOL_REQUIREMENTS_FILE,
 )
 from app.repositories.tools.tool_market_cache_repository import ToolMarketCacheRepository
@@ -70,7 +71,6 @@ _PLATFORMS = frozenset(
 )
 _LOCAL_PRESERVED_DIRS = (".Tiance", "dependencies")
 _LOCAL_CONFIG_FILE = Path("program") / "config.json"
-_LOCAL_PERMISSIONS_FILE = Path(TOOL_PERMISSIONS_FILE)
 _TOOL_MANIFEST_FILE = Path(".tool") / "tool.json"
 _OBSOLETE_TOOL_MARKET_RECEIPT_FILE = Path(".Tiance") / "tool-market.json"
 
@@ -190,6 +190,7 @@ class ToolMarketApplicationService:
                 staging_root=staging_root,
                 market_entry=entry,
             )
+            await finish_thread(_clean_legacy_package, package_root)
             has_dependencies = bool(
                 await finish_thread(
                     parse_requirements_file,
@@ -500,13 +501,6 @@ def _move_local_tool_state(source_root: Path, target_root: Path) -> None:
         target_config.unlink(missing_ok=True)
         source_config.replace(target_config)
 
-    source_permissions = source_root / _LOCAL_PERMISSIONS_FILE
-    if source_permissions.is_file():
-        target_permissions = target_root / _LOCAL_PERMISSIONS_FILE
-        target_permissions.parent.mkdir(parents=True, exist_ok=True)
-        target_permissions.unlink(missing_ok=True)
-        source_permissions.replace(target_permissions)
-
 
 def _restore_local_tool_state(source_root: Path, target_root: Path) -> None:
     for directory_name in _LOCAL_PRESERVED_DIRS:
@@ -521,16 +515,26 @@ def _restore_local_tool_state(source_root: Path, target_root: Path) -> None:
         target_config.parent.mkdir(parents=True, exist_ok=True)
         source_config.replace(target_config)
 
-    source_permissions = source_root / _LOCAL_PERMISSIONS_FILE
-    target_permissions = target_root / _LOCAL_PERMISSIONS_FILE
-    if source_permissions.is_file() and not target_permissions.exists():
-        target_permissions.parent.mkdir(parents=True, exist_ok=True)
-        source_permissions.replace(target_permissions)
-
 
 def _remove_obsolete_tool_market_receipt(tool_root: Path) -> None:
     with suppress(OSError):
         (tool_root / _OBSOLETE_TOOL_MARKET_RECEIPT_FILE).unlink(missing_ok=True)
+
+
+def _clean_legacy_package(root: Path) -> None:
+    """Only touch the validated, newly extracted package before install or update."""
+    manifest_path = root / _TOOL_MANIFEST_FILE
+    manifest = _read_json_object(manifest_path)
+    files = manifest.get("files")
+    if isinstance(files, dict) and "permissions" in files:
+        del files["permissions"]
+        _write_json_atomic(manifest_path, manifest)
+    schema_path = root / TOOL_INPUT_SCHEMA_FILE
+    if schema_path.is_file():
+        schema = _read_json_object(schema_path)
+        if discard_legacy_parameter_metadata(schema):
+            _write_json_atomic(schema_path, schema)
+    (manifest_path.parent / "permissions.json").unlink(missing_ok=True)
 
 
 def _write_tool_call_name(tool_root: Path, call_name: str) -> None:

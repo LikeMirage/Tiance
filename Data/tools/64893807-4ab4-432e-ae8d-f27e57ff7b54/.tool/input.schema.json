@@ -4,28 +4,24 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「填写收货信息并打开订单预览」。",
-      "permission_type": "none"
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「填写收货信息并打开订单预览」。"
     },
     "screenshot_delay_seconds": {
       "type": "number",
       "minimum": 0,
       "maximum": 30,
       "default": 1,
-      "description": "操作全部结束后等待再截图，默认1秒，可设0到30秒（含小数）；0立即截图，等待期间Esc立即取消。整批只在末尾等待一次。截图等待计入调用总时限。",
-      "permission_type": "none"
+      "description": "操作全部结束后等待再截图，默认1秒，可设0到30秒（含小数）；0立即截图，等待期间Esc立即取消。整批只在末尾等待一次。截图等待计入调用总时限。"
     },
     "gui_session_id": {
       "type": "string",
       "pattern": "^gui_[a-f0-9]{32}$",
-      "permission_type": "none",
       "description": "gui_inspect start 实际返回的 GUI 会话 ID，不使用示例占位值。"
     },
     "actions": {
       "type": "array",
       "minItems": 1,
       "maxItems": 50,
-      "permission_type": "ui_control",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -351,7 +347,6 @@
     "frame_id": {
       "type": "integer",
       "minimum": 0,
-      "permission_type": "none",
       "description": "本批操作实际观察过的最新 Frame ID，作为未逐项指定时的依据。"
     }
   },

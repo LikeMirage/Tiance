@@ -5,11 +5,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「检索归档文档中的合同编号」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「检索归档文档中的合同编号」。"
     },
     "operation": {
-      "permission_type": "filesystem_write",
       "type": "string",
       "enum": [
         "index",
@@ -24,22 +22,18 @@
       "description": "要执行的索引操作。"
     },
     "source_path": {
-      "permission_type": "filesystem_read",
       "type": "string",
       "description": "要索引的工作区内文件或目录，默认整个工作区。已有索引会沿用首次记录的来源路径。"
     },
     "database_path": {
-      "permission_type": "filesystem_write",
       "type": "string",
       "description": "索引数据库在工作区内的路径，默认 .Tiance/cache/text-search/index.sqlite3。"
     },
     "query": {
-      "permission_type": "filesystem_read",
       "type": "string",
       "description": "search 使用的查询文本。"
     },
     "mode": {
-      "permission_type": "none",
       "type": "string",
       "enum": [
         "simple",
@@ -52,12 +46,10 @@
       "description": "检索模式。raw 直接使用 FTS5 MATCH 查询语法；其他模式会安全构造查询。"
     },
     "path_prefix": {
-      "permission_type": "filesystem_read",
       "type": "string",
       "description": "只返回指定工作区相对目录或文件下的结果。"
     },
     "extensions": {
-      "permission_type": "filesystem_read",
       "type": "array",
       "items": {
         "type": "string"
@@ -66,7 +58,6 @@
       "description": "只返回指定扩展名，例如 [\".md\", \"py\"]。"
     },
     "limit": {
-      "permission_type": "none",
       "type": "integer",
       "minimum": 1,
       "maximum": 100,
@@ -74,7 +65,6 @@
       "description": "本页最多返回的结果条数。"
     },
     "offset": {
-      "permission_type": "none",
       "type": "integer",
       "minimum": 0,
       "maximum": 100000,
@@ -82,7 +72,6 @@
       "description": "从第几条结果开始返回，首条为 0；翻页时保持查询条件不变。"
     },
     "context_chars": {
-      "permission_type": "none",
       "type": "integer",
       "minimum": 40,
       "maximum": 1000,
@@ -90,13 +79,11 @@
       "description": "每个命中片段保留的上下文字符数。"
     },
     "check_stale": {
-      "permission_type": "none",
       "type": "boolean",
       "default": false,
       "description": "search 或 status 时是否同时检查索引与本地文件的差异。"
     },
     "verification": {
-      "permission_type": "none",
       "type": "string",
       "enum": [
         "quick",
@@ -106,7 +93,6 @@
       "description": "过期检查方式。quick 比较文件大小和纳秒修改时间；hash 重新读取内容并计算哈希。"
     },
     "change_type": {
-      "permission_type": "none",
       "type": "string",
       "enum": [
         "all",
@@ -119,7 +105,6 @@
       "description": "check_changes 只返回指定变化类型。"
     },
     "max_file_bytes": {
-      "permission_type": "none",
       "type": "integer",
       "minimum": 1024,
       "maximum": 104857600,
@@ -127,7 +112,6 @@
       "description": "单个文本文件的最大索引大小，默认 5 MiB。"
     },
     "include_globs": {
-      "permission_type": "filesystem_read",
       "type": "array",
       "items": {
         "type": "string"
@@ -136,7 +120,6 @@
       "description": "可选包含规则，例如 [\"docs/**\", \"src/**/*.py\"]。"
     },
     "exclude_globs": {
-      "permission_type": "filesystem_read",
       "type": "array",
       "items": {
         "type": "string"

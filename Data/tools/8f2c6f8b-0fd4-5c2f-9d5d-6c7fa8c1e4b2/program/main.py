@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 from gzip import decompress as gzip_decompress
 from json import dumps, loads
 import os
@@ -13,6 +14,10 @@ from tiance_runtime import run_tool
 MODES = {"contains", "all_terms", "exact_content"}
 ROLES = {"user", "assistant", "tool", "system", "error"}
 SOURCES = ("messages", "model_exchanges", "journal", "artifacts")
+
+
+class AuditReadError(RuntimeError):
+    """An incomplete scan must not be reported as a successful search."""
 
 
 def run(payload: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +56,9 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
                 "当前项目没有 .Tiance/tiance.db。",
             )
 
-        with _read_only_connection(database_path) as connection:
+        with closing(_read_only_connection(database_path)) as connection:
+            # Count, page, manifests, delta chains and blocks must share one snapshot.
+            connection.execute("BEGIN")
             session_row = connection.execute(
                 "SELECT payload_json FROM conversation_sessions WHERE session_id = ?",
                 (session_id,),
@@ -89,6 +96,8 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
             "results": results,
             "warnings": warnings,
         }
+    except AuditReadError as exc:
+        return _error("AUDIT_READ_FAILED", str(exc))
     except sqlite3.Error as exc:
         return _error("DATABASE_READ_FAILED", str(exc))
     except (TypeError, ValueError) as exc:
@@ -216,38 +225,43 @@ def _search_model_exchanges(
     include_raw: bool,
 ) -> tuple[int, list[dict[str, Any]], list[str]]:
     del roles
-    where, parameters = _json_where(
-        ["session_id = ?", "kind = 'model_exchanges'"],
-        [session_id],
-        query,
-        mode,
-        ["payload_json"],
-    )
-    count = int(connection.execute(
-        f"SELECT COUNT(*) FROM conversation_session_events WHERE {where}",
-        parameters,
-    ).fetchone()[0])
-    if limit <= 0 or offset >= count:
-        return count, [], []
     rows = connection.execute(
-        f"""
+        """
         SELECT ordinal, payload_json
         FROM conversation_session_events
-        WHERE {where}
+        WHERE session_id = ? AND kind = 'model_exchanges'
         ORDER BY ordinal
-        LIMIT ? OFFSET ?
         """,
-        (*parameters, limit, offset),
-    ).fetchall()
+        (session_id,),
+    )
+    count = 0
     items = []
+    scan = None
     for ordinal, raw_json in rows:
-        record = _object(raw_json)
+        try:
+            record = loads(raw_json)
+            if not isinstance(record, dict):
+                raise ValueError("模型交换记录格式不正确。")
+            if "__tiance_audit_manifest__" in record:
+                from app.repositories.project.conversation_audit_snapshots import AuditReadCache, restore_audit_snapshot
+
+                if scan is None:
+                    scan = AuditReadCache()
+                record = restore_audit_snapshot(connection, session_id, "model_exchanges", record, scan=scan)
+        except Exception as exc:
+            raise AuditReadError(f"无法还原模型交换记录 {ordinal}，本次检索不完整。{exc}") from exc
+        text = _json_text(record)
+        if not _matches(text, query, mode):
+            continue
+        count += 1
+        if count <= offset or len(items) >= limit:
+            continue
         item = {
             "source": "model_exchanges",
             "record_id": f"model_exchange:{ordinal}",
             "ordinal": int(ordinal),
             "created_at": _created_at(record),
-            "snippet": _snippet(record, query, mode, context_chars),
+            "snippet": _snippet_text(text, query, mode, context_chars),
         }
         if include_raw:
             item["raw"] = record
@@ -338,7 +352,7 @@ def _search_artifacts(
         SELECT artifact.artifact_id, artifact.kind, artifact.relative_path,
                artifact.media_type, artifact.encoding, artifact.size_bytes,
                artifact.sha256, artifact.status, artifact.created_at,
-               artifact.metadata_json, payload.compression, payload.payload_blob
+               artifact.metadata_json, payload.compression, payload.stored_size_bytes, payload.payload_blob
         FROM conversation_artifacts AS artifact
         LEFT JOIN conversation_artifact_payloads AS payload
             ON payload.artifact_id = artifact.artifact_id
@@ -346,14 +360,16 @@ def _search_artifacts(
         ORDER BY artifact.created_at, artifact.artifact_id
         """,
         (session_id,),
-    ).fetchall()
-    matches: list[tuple[dict[str, Any], str]] = []
+    )
+    count = 0
+    items = []
     warnings: list[str] = []
+    scan = None
     for row in rows:
         (
             artifact_id, kind, relative_path, media_type, encoding,
             size_bytes, digest, status, created_at, metadata_json,
-            compression, payload_blob,
+            compression, stored_size_bytes, payload_blob,
         ) = row
         metadata = {
             "artifact_id": artifact_id,
@@ -367,39 +383,54 @@ def _search_artifacts(
             "created_at": created_at,
             "metadata": _json_value(metadata_json),
         }
-        payload_text = ""
-        if payload_blob is not None:
-            try:
-                payload_text = _decode_artifact_payload(payload_blob, compression, encoding)
-            except (OSError, UnicodeError, ValueError) as exc:
-                warnings.append(f"工件 {artifact_id} 的内容无法解码：{exc}")
         searchable = _json_text(metadata)
+        payload_text = ""
+        if payload_blob is None and status in {"pending", "failed"}:
+            warnings.append(f"工件 {artifact_id} 状态为 {status}，仅能检索元数据。")
+        else:
+            try:
+                if payload_blob is None:
+                    raise ValueError("缺少已保存的正文。")
+                if compression in (None, "", "none", "gzip"):
+                    payload_text = _decode_artifact_payload(payload_blob, compression, encoding)
+                    if payload_text:
+                        metadata["payload"] = _json_or_text(payload_text)
+                else:
+                    from app.repositories.project.conversation_audit_snapshots import (
+                        AuditReadCache, restore_embedded_audit_payload,
+                    )
+
+                    if scan is None:
+                        scan = AuditReadCache()
+                    metadata["payload"] = restore_embedded_audit_payload(
+                        connection, session_id, kind, artifact_id=artifact_id, compression=compression,
+                        stored_payload=payload_blob, stored_size_bytes=stored_size_bytes,
+                        encoding=encoding, size_bytes=size_bytes, digest=digest, scan=scan,
+                    )
+                    payload_text = _json_text(metadata["payload"])
+            except Exception as exc:
+                raise AuditReadError(f"无法还原工件 {artifact_id}，本次检索不完整。{exc}") from exc
         if payload_text:
             searchable += "\n" + payload_text
-        if _matches(searchable, query, mode):
-            matches.append((metadata, payload_text))
-    count = len(matches)
-    if limit <= 0 or offset >= count:
-        return count, [], warnings
-    items = []
-    for metadata, payload_text in matches[offset:offset + limit]:
+        if not _matches(searchable, query, mode):
+            continue
+        count += 1
+        if count <= offset or len(items) >= limit:
+            continue
         item = {
             "source": "artifacts",
             "record_id": str(metadata["artifact_id"]),
             "artifact_kind": str(metadata["kind"]),
             "created_at": str(metadata["created_at"]),
             "snippet": _snippet_text(
-                payload_text or _json_text(metadata),
+                searchable,
                 query,
                 mode,
                 context_chars,
             ),
         }
         if include_raw:
-            raw = dict(metadata)
-            if payload_text:
-                raw["payload"] = _json_or_text(payload_text)
-            item["raw"] = raw
+            item["raw"] = metadata
         items.append(item)
     return count, items, warnings
 

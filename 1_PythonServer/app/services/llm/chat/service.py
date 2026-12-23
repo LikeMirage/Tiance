@@ -3,11 +3,12 @@ import asyncio
 from dataclasses import replace
 from functools import lru_cache
 import logging
+from time import time
 from uuid import uuid4
 
 from app.core.shutdown_tasks import finish_thread
 
-from app.domain.llm.output_limit import OutputLimitRecoveryBudget, OUTPUT_LIMIT_MESSAGE_PREFIX
+from app.domain.llm.output_limit import OUTPUT_LIMIT_MESSAGE_PREFIX
 from app.domain.llm.output_limit_error import OutputLimitError
 from app.services.llm.chat.output_limit import is_output_limit
 
@@ -18,6 +19,7 @@ from app.core.errors import (
     BadRequestError,
     NotFoundError,
     local_exception_message,
+    to_provider_request_error,
     upstream_http_error_message,
 )
 from app.domain.llm.chat import (
@@ -62,7 +64,7 @@ from app.domain.llm.provider_catalog import ProviderCatalogEntry
 from app.infra.llm.provider_profiles import resolve_provider_profile
 from app.services.llm.chat.request_validation import validate_chat_request_capabilities
 from app.services.llm.chat.prompt_images import prepare_request_images, request_image_count
-from app.services.llm.chat.retry import retry_after_seconds, wait_for_upstream_retry
+from app.services.llm.chat.retry import wait_for_upstream_retry
 
 
 logger = logging.getLogger(__name__)
@@ -115,16 +117,15 @@ class ChatCompletionService:
             raise BadRequestError(f"Provider config '{request.provider_id}' has no saved API key.")
 
         runtime_config, selected_api_key = runtime_credentials
-        budget = request.output_limit_budget or OutputLimitRecoveryBudget()
-        maximum_recoveries = request.output_limit_max_recoveries if request.output_limit_max_recoveries is not None else request.upstream_retry_count
         ordinary_failures = 0
         attempt_index = 0
         result = None
         while True:
-            budget.last_round_usage_recorded = False
+            if request.attempt_usage is not None:
+                request.attempt_usage.last_round_usage_recorded = False
             attempt_index += 1
             attempt_request = replace(
-                request, upstream_attempt_index=attempt_index,
+                request, upstream_attempt_index=attempt_index, upstream_failure_attempt_index=ordinary_failures + 1,
                 upstream_attempt_count=max(attempt_index, request.upstream_retry_count + 1),
                 usage_request_id=f"request_{uuid4().hex}",
             )
@@ -153,9 +154,10 @@ class ChatCompletionService:
                 )
                 await finish_thread(self._record_usage_if_present, request=attempt_request, usage=partial_usage)
                 await self._record_attempt_outcome(
-                    attempt_request, status="failed", error_code=exc.code, error_message=exc.message,
+                    attempt_request, status="failed" if request.output_limit_action == "stop" else "truncated",
+                    error_code=exc.code, error_message=exc.message,
                 )
-                if request.output_limit_action == "stop" or not budget.consume(maximum_recoveries):
+                if request.output_limit_action == "stop":
                     raise
                 if request.output_limit_action == "send_message":
                     partial_messages = (replace(partial.message, tool_calls=(), protocol_continuation=None),) if request.output_limit_save_partial and partial.message.content.strip() else ()
@@ -172,9 +174,7 @@ class ChatCompletionService:
                 if ordinary_failures >= request.upstream_retry_count:
                     raise
                 ordinary_failures += 1
-                await wait_for_upstream_retry(
-                    request.upstream_retry_interval_seconds, retry_after_seconds(exc),
-                )
+                await wait_for_upstream_retry(request.upstream_retry_interval_seconds)
                 continue
             await self._record_attempt_outcome(
                 attempt_request, status="completed", error_code=None, error_message=None,
@@ -227,35 +227,30 @@ class ChatCompletionService:
             raise BadRequestError(f"Provider config '{request.provider_id}' has no saved API key.")
 
         runtime_config, selected_api_key = runtime_credentials
-        budget = request.output_limit_budget or OutputLimitRecoveryBudget()
-        maximum_recoveries = (
-            request.output_limit_max_recoveries
-            if request.output_limit_max_recoveries is not None
-            else request.upstream_retry_count
-        )
         ordinary_failures = 0
         attempt_index = 0
         while True:
-            budget.last_round_usage_recorded = False
+            if request.attempt_usage is not None:
+                request.attempt_usage.last_round_usage_recorded = False
             attempt_index += 1
             attempt_count = max(attempt_index, request.upstream_retry_count + 1)
             attempt_request = replace(
                 request,
                 upstream_attempt_index=attempt_index,
+                upstream_failure_attempt_index=ordinary_failures + 1,
                 upstream_attempt_count=attempt_count,
                 usage_request_id=f"request_{uuid4().hex}",
             )
             provider_usage: ChatUsage | None = None
             done_event: ChatStreamEvent | None = None
             error_event: ChatStreamEvent | None = None
-            provider_retry_seconds = 0.0
             content_parts: list[str] = []
             thinking_parts: list[str] = []
             tool_calls: list[ChatToolCall] = []
             partial_tool_calls: dict[str, ChatToolCall] = {}
             protocol_continuation: ChatProtocolContinuation | None = None
             if request.emit_response_boundaries:
-                yield ChatStreamEvent(kind=ChatStreamEventKind.MODEL_RESPONSE_STARTED)
+                yield ChatStreamEvent(kind=ChatStreamEventKind.MODEL_RESPONSE_STARTED, attempt_index=attempt_index)
             try:
                 async for event in self._remote_client.stream(
                     provider_template=provider_template,
@@ -305,7 +300,6 @@ class ChatCompletionService:
                 raise
             except Exception as exc:
                 error_code, error_message = _attempt_error(exc)
-                provider_retry_seconds = retry_after_seconds(exc)
                 error_event = ChatStreamEvent(
                     kind=ChatStreamEventKind.ERROR, error=error_message, error_code=error_code,
                 )
@@ -346,7 +340,8 @@ class ChatCompletionService:
                 limited = is_output_limit(attempt_request, error_event, provider_usage)
                 error_code = "upstream_output_limit" if limited else error_event.error_code
                 await self._record_attempt_outcome(
-                    attempt_request, status="failed", error_code=error_code,
+                    attempt_request, status="truncated" if limited and request.output_limit_action != "stop" else "failed",
+                    error_code=error_code,
                     error_message=error_event.error,
                 )
                 if request.emit_response_boundaries:
@@ -354,7 +349,7 @@ class ChatCompletionService:
                         error_code=error_code or "upstream_response_failed")
                 if limited:
                     action = request.output_limit_action
-                    recover = action != "stop" and budget.consume(maximum_recoveries)
+                    recover = action != "stop"
                     yield ChatStreamEvent(
                         kind=ChatStreamEventKind.OUTPUT_LIMIT,
                         error=error_event.error, error_code=error_code,
@@ -363,25 +358,26 @@ class ChatCompletionService:
                         recovery_action=action, will_recover=recover,
                         attempt_index=attempt_index, attempt_count=attempt_count,
                     )
-                    if not recover or action != "retry":
-                        return
-                else:
-                    if ordinary_failures >= request.upstream_retry_count:
-                        if usage is not None:
-                            yield ChatStreamEvent(kind=ChatStreamEventKind.USAGE, usage=usage)
-                        yield error_event
-                        return
-                    ordinary_failures += 1
+                    if action == "retry":
+                        continue
+                    return
+                if ordinary_failures >= request.upstream_retry_count:
+                    if usage is not None:
+                        yield ChatStreamEvent(kind=ChatStreamEventKind.USAGE, usage=usage)
+                    yield replace(error_event, attempt_index=ordinary_failures + 1,
+                                  attempt_count=request.upstream_retry_count + 1)
+                    return
+                ordinary_failures += 1
+                delay = request.upstream_retry_interval_seconds
                 yield ChatStreamEvent(
                     kind=ChatStreamEventKind.RETRY_RESET,
                     error=error_event.error, error_code=error_code,
-                    attempt_index=attempt_index + 1,
-                    attempt_count=max(attempt_count, attempt_index + 1),
+                    attempt_index=ordinary_failures + 1,
+                    attempt_count=request.upstream_retry_count + 1,
+                    retry_at=time() + delay if delay > 0 else None,
                 )
-                if not limited:
-                    await wait_for_upstream_retry(
-                        request.upstream_retry_interval_seconds, provider_retry_seconds,
-                    )
+                if delay > 0:
+                    await wait_for_upstream_retry(delay)
                 continue
 
             await self._record_attempt_outcome(
@@ -402,7 +398,7 @@ class ChatCompletionService:
         request: ChatCompletionRequest,
         usage: ChatUsage | None,
     ) -> ChatUsage | None:
-        if usage is None or not (request.record_usage or request.record_attempt_usage):
+        if usage is None or not (request.record_usage or request.attempt_usage is not None):
             return usage
         try:
             record = self._usage_service.record_message_usage(
@@ -415,8 +411,8 @@ class ChatCompletionService:
                 usage=usage,
                 usage_feature_key=request.usage_feature_key,
             )
-            if request.record_attempt_usage and request.output_limit_budget is not None:
-                request.output_limit_budget.last_round_usage_recorded = True
+            if request.attempt_usage is not None:
+                request.attempt_usage.last_round_usage_recorded = True
             if record is not None:
                 return replace(usage, cost_amount=record.cost_amount, cost_currency=record.cost_currency)
         except Exception:
@@ -485,7 +481,8 @@ def _attempt_error(error: Exception) -> tuple[str, str]:
     if isinstance(error, httpx.HTTPStatusError):
         return "upstream_http_error", upstream_http_error_message(error)
     if isinstance(error, httpx.RequestError):
-        return "upstream_connection_error", local_exception_message(error)
+        failure = to_provider_request_error(error)
+        return failure.code, failure.message
     if isinstance(error, AppError):
         return error.code, error.message
     return type(error).__name__, local_exception_message(error)

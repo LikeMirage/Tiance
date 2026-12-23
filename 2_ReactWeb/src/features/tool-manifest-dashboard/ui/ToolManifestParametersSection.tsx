@@ -2,12 +2,6 @@ import { CaretDown, CaretRight } from "@phosphor-icons/react";
 
 import { OptionSelect, type OptionSelectItem } from "../../../shared/ui/option-select/OptionSelect";
 import {
-  getToolParameterPermissionOption,
-  getToolParameterPermissionType,
-  setToolParameterPermissionType,
-  TOOL_PERMISSION_POLICY_DEFINITIONS,
-} from "../../../entities/tool/model/toolPermissions";
-import {
   asString,
   type JsonSchemaProperty,
 } from "../model/toolManifest";
@@ -33,7 +27,6 @@ import {
   Field,
   ReadonlyValue,
 } from "./ToolManifestFields";
-import { ToolParameterPermissionPicker } from "./ToolParameterPermissionPicker";
 
 type ToolManifestParametersSectionProps = {
   expandedParameterNames: Set<string>;
@@ -388,11 +381,6 @@ function EditableParameterItem({
   const description = asString(schema.description, asString(schema.title));
   const enumCount = options.length;
   const defaultValue = formatDefaultValue(schema.default);
-  const permissionType = getToolParameterPermissionType(schema.permission_type);
-  const permissionOption = getToolParameterPermissionOption(permissionType);
-  const permissionScopes = TOOL_PERMISSION_POLICY_DEFINITIONS.find(
-    (definition) => definition.permissionType === permissionType,
-  )?.scopes;
 
   return (
     <div className={["tool-dashboard__param-card", isExpanded ? "tool-dashboard__param-card--expanded" : ""].filter(Boolean).join(" ")}>
@@ -411,7 +399,6 @@ function EditableParameterItem({
         </span>
         <span className="tool-dashboard__param-badges">
           <span>{parameterType}</span>
-          <span>{permissionOption.label}</span>
           {isRequired ? <strong>必填</strong> : <span>可选</span>}
           {enumCount > 0 ? <span>{enumCount} 个可选值</span> : null}
           {defaultValue ? <span>默认 {defaultValue}</span> : null}
@@ -437,32 +424,6 @@ function EditableParameterItem({
                 <span>必填参数</span>
               </label>
             </Field>
-            <Field label="权限类型">
-              <ToolParameterPermissionPicker
-                value={permissionType}
-                onChange={(value) => onSchemaChange((draft) =>
-                  setToolParameterPermissionType(draft, value),
-                )}
-              />
-            </Field>
-            {permissionScopes ? (
-              <Field label="权限范围来源">
-                <OptionSelect
-                  ariaLabel="权限范围来源"
-                  className="tool-dashboard__select"
-                  floating
-                  options={[
-                    { label: "从参数值判断", value: "" },
-                    ...permissionScopes.map((scope) => ({ label: `固定：${scope.label}`, value: scope.id })),
-                  ]}
-                  value={asString(schema.permission_scope)}
-                  onChange={(value) => onSchemaChange((draft) => {
-                    if (value) draft.permission_scope = value;
-                    else delete draft.permission_scope;
-                  })}
-                />
-              </Field>
-            ) : null}
             <Field label="默认值">
               {options.length > 0 ? (
                 <OptionSelect

@@ -10,8 +10,10 @@ import {
 } from "react";
 
 import type { ChatMessage } from "../model/chatMessage";
+import type { PinPrompt } from "../model/chatTurnPin";
 import type { ConversationRuntimeStatus } from "../../../entities/llm-chat/model/conversation";
 import { useI18n } from "../../../shared/i18n";
+import { ChatTurnPin } from "./ChatTurnPin";
 import { ContentReadinessContext } from "../../../shared/lib/contentReadiness";
 import { buildChatTurnFooters, createChatDisplayProjector } from "../model/chatDisplayMessages";
 import { captureHistoryScrollAnchor } from "../model/chatHistoryScrollAnchor";
@@ -47,8 +49,12 @@ type ChatMessageListProps = {
   onLoadOlder?: () => Promise<boolean>;
   onRetryLoad?: () => void;
   messages: ChatMessage[];
+  partialPrompt?: PinPrompt;
   navigationRequest?: ChatMessageNavigationRequest | null;
   onNavigationHandled?: (requestId: number) => void;
+  onLocateUser: (id: string) => void;
+  onUserScroll: (moved: boolean) => void;
+  following: boolean;
   runtimeStatus: ConversationRuntimeStatus | null;
   scrollParentRef: RefObject<HTMLDivElement | null>;
 };
@@ -62,9 +68,10 @@ export function ChatMessageList({
   isLoadingSession = false,
   isHistoryReady = true,
   loadError, hasOlderMessages = false, onLoadOlder, onRetryLoad,
-  messages,
+  messages, partialPrompt,
   navigationRequest = null,
   onNavigationHandled,
+  onLocateUser, onUserScroll, following,
   runtimeStatus,
   scrollParentRef,
 }: ChatMessageListProps) {
@@ -224,6 +231,8 @@ export function ChatMessageList({
 
   return <div className="ai-panel__messages">
     {loadError ? <div role="alert">{loadErrorLabel} <button type="button" onClick={onRetryLoad}>{t("common.actions.retry")}</button></div> : null}
+    <ChatTurnPin messages={displayMessages} partialPrompt={partialPrompt} listRef={virtualList.listRef} scrollParentRef={scrollParentRef}
+      onLocateUser={onLocateUser} onUserScroll={onUserScroll} following={following}>
     <div className={shouldVirtualize ? "ai-panel__virtual-list" : undefined} ref={virtualList.listRef}
       style={shouldVirtualize ? { height: virtualList.totalSize } : undefined}>
       {renderedItems.map((item) => {
@@ -247,6 +256,7 @@ export function ChatMessageList({
         />;
       })}
     </div>
+    </ChatTurnPin>
   </div>;
 }
 
@@ -315,6 +325,7 @@ function VirtualMessageRow({
   return (
     <div
       className={isVirtualized ? "ai-panel__virtual-row" : undefined}
+      data-chat-row={item.index}
       ref={rowRef}
       style={isVirtualized ? { transform: `translateY(${item.start}px)` } : undefined}
     >

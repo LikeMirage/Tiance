@@ -141,7 +141,6 @@ export function RoleConfigurationBasicPanel({
             />
           </RoleField>
           <OutputLimitSettings value={configuration.response}
-            fallbackRecoveryCount={configuration.response.upstream_retry_count}
             onChange={(patch) => editor.updateSection("response", { ...configuration.response, ...patch })} />
         </div>
       </RoleSection>

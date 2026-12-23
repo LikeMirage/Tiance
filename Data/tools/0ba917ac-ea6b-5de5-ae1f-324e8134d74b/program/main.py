@@ -80,7 +80,7 @@ def parse_path_header(line: str, prefix: str, strip_ab: bool) -> str | None:
     raw = raw.replace("\\", "/")
     if strip_ab and (raw.startswith("a/") or raw.startswith("b/")):
         raw = raw[2:]
-    return raw.strip("/")
+    return raw
 
 
 def parse_patch(text: str, strip_ab: bool) -> list[FilePatch]:
@@ -139,13 +139,8 @@ def parse_patch(text: str, strip_ab: bool) -> list[FilePatch]:
     return patches
 
 
-def resolve_patch_path(root: Path, rel: str) -> Path:
-    path = (root / rel).resolve(strict=False)
-    try:
-        path.relative_to(root)
-    except ValueError as exc:
-        raise ToolError("PATH_OUTSIDE_WORKSPACE", "补丁路径不在工作区内。", {"path": str(path), "workspace_root": str(root)}) from exc
-    return path
+def resolve_patch_path(root: Path, name: str) -> Path:
+    return (root / Path(name).expanduser()).resolve(strict=False)
 
 
 def apply_hunks(
@@ -238,7 +233,10 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         create_parent_dirs = read_bool(payload.get("create_parent_dirs"), True)
         strip_ab = read_bool(payload.get("strip_ab_prefix"), True)
         encoding = str(payload.get("encoding") or "utf-8")
-        expected_map = payload.get("expected_sha256_map") if isinstance(payload.get("expected_sha256_map"), dict) else {}
+        expected_map = payload.get("expected_sha256_map")
+        expected_map = {
+            name.replace("\\", "/"): digest for name, digest in expected_map.items()
+        } if isinstance(expected_map, dict) else {}
         patches = parse_patch(patch_text, strip_ab)
         changes: list[dict[str, Any]] = []
         transaction_changes: list[PreparedFileChange] = []
@@ -281,7 +279,7 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
                 old_bytes = old_path.read_bytes()
                 decoded_text, effective_encoding = decode_source(old_bytes, encoding)
                 old_text, newline, trailing_newline = normalize_newlines(decoded_text)
-            expected = expected_hash_for(expected_map, [old_rel, target_rel])
+            expected = expected_hash_for(expected_map, [old_rel, target_rel, target.as_posix()])
             if expected and sha256_bytes(old_bytes) != expected:
                 raise ToolError("WRITE_CONFLICT", "文件 sha256 与 expected_sha256_map 不一致。", {"file": old_rel, "current_sha256": sha256_bytes(old_bytes), "expected_sha256": expected})
             new_text = apply_hunks(
@@ -307,7 +305,7 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
                 {
                     "type": "delete" if is_delete else ("add" if is_add else "update"),
                     "target": target,
-                    "relative_path": target_rel,
+                    "relative_path": target.relative_to(root).as_posix() if target.is_relative_to(root) else None,
                     "old_path": old_path,
                     "old_sha256": sha256_bytes(old_bytes) if not is_add else None,
                     "new_sha256": sha256_bytes(new_bytes) if new_bytes is not None else None,
@@ -347,6 +345,7 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         files = [
             {
                 "type": item["type"],
+                "file_path": str(item["target"]),
                 "relative_path": item["relative_path"],
                 "additions": item["additions"],
                 "deletions": item["deletions"],

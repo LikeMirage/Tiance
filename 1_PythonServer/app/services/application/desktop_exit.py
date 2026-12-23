@@ -5,6 +5,7 @@ import asyncio
 from functools import lru_cache
 
 from app.core.shutdown_tasks import shutdown_tasks
+from app.services.terminal.manager import get_terminal_manager
 from app.services.project.conversation_run_manager import get_conversation_run_manager
 from app.services.project.conversation_background_tasks import get_conversation_background_task_registry
 from app.services.project.conversation_audit import get_conversation_audit_service
@@ -28,7 +29,8 @@ class DesktopExitCoordinator:
         # No new producers can start after begin(). Cancel each owner once; its
         # cancellation handlers may still register the final audit writes.
         errors = []
-        for stage, owner in (("conversations", get_conversation_run_manager()),
+        for stage, owner in (("terminals", get_terminal_manager()),
+                             ("conversations", get_conversation_run_manager()),
                              ("background", get_conversation_background_task_registry()),
                              ("commits", shutdown_tasks), ("audit", get_conversation_audit_service())):
             self.stage = stage

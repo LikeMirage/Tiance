@@ -368,18 +368,24 @@ class ConversationAuditService:
         error_code: str | None,
         error_message: str | None,
     ) -> None:
+        payload = {
+            "provider_id": request.provider_id,
+            "model_id": request.model_id,
+            "attempt_index": request.upstream_attempt_index,
+            "attempt_count": request.upstream_attempt_count,
+            "error_code": error_code,
+            "error_message": error_message,
+        }
+        if status == "failed" and request.upstream_failure_attempt_index is not None:
+            payload.update(
+                failure_attempt_index=request.upstream_failure_attempt_index,
+                failure_attempt_count=request.upstream_retry_count + 1,
+            )
         self.record_event(
             request,
             event_type=f"model.request_attempt.{status}",
-            payload={
-                "provider_id": request.provider_id,
-                "model_id": request.model_id,
-                "attempt_index": request.upstream_attempt_index,
-                "attempt_count": request.upstream_attempt_count,
-                "error_code": error_code,
-                "error_message": error_message,
-            },
-            attach_model_exchange=status == "failed",
+            payload=payload,
+            attach_model_exchange=status in {"failed", "truncated"},
         )
 
     def record_event(

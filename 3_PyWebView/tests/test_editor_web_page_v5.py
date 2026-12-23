@@ -130,7 +130,10 @@ def test_open_shadow_dom_and_react_style_native_setter(edge):
     try:
         frame = frame_rows(cdp)[0]
         observed = page_step(cdp, frame, "inspect", kind="input")
-        assert {item["name"] for item in observed["elements"]} == {"普通输入", "影子输入"}
+        assert {item["name"] for item in observed["elements"]} == {"普通输入", "影子输入", "富文本"}
+        rich = next(item for item in observed["elements"] if item["name"] == "富文本")
+        assert page_step(cdp, frame, "fill", ref=rich["ref"], text="已修改")["value_matches"]
+        assert page.locator("#rich").inner_text() == "已修改"
         normal = next(item for item in observed["elements"] if item["name"] == "普通输入")
         shadow = next(item for item in observed["elements"] if item["name"] == "影子输入")
         result = page_step(cdp, frame, "fill", ref=normal["ref"], text="after")

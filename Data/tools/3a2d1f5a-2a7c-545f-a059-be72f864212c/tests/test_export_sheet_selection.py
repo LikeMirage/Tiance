@@ -45,6 +45,24 @@ class ExportSheetSelectionTests(unittest.TestCase):
         with patch.dict(os.environ, {"TIANCE_WORKSPACE_ROOT": str(self.root)}):
             return MAIN.run(args)
 
+    def test_external_workbook_edit_and_export(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        edited = self.root / "output" / "new.xlsx"
+        with patch.dict(os.environ, {"TIANCE_WORKSPACE_ROOT": str(workspace)}):
+            result = MAIN.run({
+                "action": "edit", "input_path": "../input.xlsx", "output_path": str(edited),
+                "operations": [{"type": "set_cells", "sheet": "Sheet1",
+                                "cells": [{"cell": "A1", "value": "new value"}]}],
+            })
+            self.assertTrue(result["ok"], result)
+            result = MAIN.run({
+                "action": "export_markdown", "input_path": str(edited),
+                "content_path": "../output/content.md", "format_path": "../output/format.md",
+            })
+            self.assertTrue(result["ok"], result)
+        self.assertIn("new value", (edited.parent / "content.md").read_text(encoding="utf-8"))
+
     def test_schema_has_no_duplicate_keys(self):
         def unique(pairs):
             result = {}
@@ -105,9 +123,17 @@ class ExportSheetSelectionTests(unittest.TestCase):
 
     def test_published_examples_match_schema(self):
         examples = json.loads((TOOL_ROOT / ".tool/examples.json").read_text(encoding="utf-8-sig"))
+        actions = set()
         for example in examples:
             with self.subTest(title=example["title"]):
-                self.assertEqual(validator(json.loads(example["content"]), self.schema), [])
+                content = example["content"].strip()
+                self.assertTrue(content)
+                if not content.startswith("{"):  # The catalog also includes prose guides.
+                    continue
+                payload = json.loads(content)
+                self.assertEqual(validator(payload, self.schema), [])
+                actions.add(payload["action"])
+        self.assertTrue({"create", "edit", "inspect", "export_markdown"} <= actions)
 
 
 if __name__ == "__main__":

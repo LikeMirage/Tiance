@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "data": {
+      "type": "object",
+      "description": "操作结果或失败详情。账户状态、邮件及附件 ID、保存路径、下一页游标等按操作返回。"
+    },
+    "code": {
+      "type": "string"
+    },
+    "error": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ok"
+  ]
+}

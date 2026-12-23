@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 
+ProjectOverviewLayout = Literal["grid", "cards"]
 ProjectOverviewView = Literal["projects", "conversation", "branches"]
 ToolOverviewView = Literal["tools", "online", "projects", "conversation", "branches"]
 CollectionOverviewView = Literal["specialized", "online", "projects", "conversation"]
@@ -55,3 +56,4 @@ class WorkspaceLayoutPreferences:
     project_overview_views: tuple[WorkspaceProjectOverviewView, ...] = ()
     tool_overview_views: tuple[WorkspaceToolOverviewView, ...] = ()
     collection_overview_views: tuple[WorkspaceCollectionOverviewView, ...] = ()
+    project_overview_layout: ProjectOverviewLayout | None = None

@@ -234,7 +234,7 @@ function MemoryRecord({
                 <div className="project-memory-preview__event" key={`${event.memory_id}-${event.created_at}-${eventIndex}`}>
                   <span>{operationLabel(event.operation)}</span>
                   <time>{formatTime(event.created_at)}</time>
-                  <p>{event.reason || "无原因说明"}</p>
+                  {event.reason && <p>{event.reason}</p>}
                   {event.source ? <small>{event.source}</small> : null}
                 </div>
               ))}

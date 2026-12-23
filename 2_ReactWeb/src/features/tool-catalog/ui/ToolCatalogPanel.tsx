@@ -52,13 +52,9 @@ export const ToolCatalogPanel = memo(function ToolCatalogPanel({
   toolCatalog,
   toolFolders,
 }: ToolCatalogPanelProps) {
-  const selectedToolset = toolCatalog.selectedToolset;
-  const displayedToolset = toolFolders.displayedToolsetId
-    ? toolCatalog.items.find((item) => item.category_id === toolFolders.displayedToolsetId) ?? null
-    : selectedToolset;
+  const displayedToolset = toolCatalog.selectedToolset;
   const canEditDisplayedToolset =
     !!displayedToolset &&
-    displayedToolset.category_id === selectedToolset?.category_id &&
     toolFolders.state !== "loading" &&
     !toolFolders.readonly;
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -281,7 +277,7 @@ function ToolCatalogBody({
     return null;
   }
 
-  if (toolFolders.state === "loading" && toolFolders.displayedToolsetId === null) {
+  if (toolFolders.state === "loading") {
     return <div className="tool-catalog-panel__status">正在载入工具……</div>;
   }
 

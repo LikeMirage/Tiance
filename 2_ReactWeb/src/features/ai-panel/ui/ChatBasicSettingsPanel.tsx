@@ -183,7 +183,6 @@ export function ChatBasicSettingsPanel({
         onCommit={(value) => onUpdateSessionSettings({ max_output_tokens: value })}
       />
       <OutputLimitSettings value={activeSessionSettings}
-        fallbackRecoveryCount={activeSessionSettings.upstream_retry_count}
         onChange={onUpdateSessionSettings} />
       <SettingsIntegerInput
         label={t("aiPanel.basicSettings.upstreamRetryCount")}

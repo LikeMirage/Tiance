@@ -19,6 +19,7 @@ from app.services.tools.host_capability_access import HostCapabilityAccessServic
 from app.infra.llm.provider_profiles import registry
 from app.repositories.llm.provider_adaptation_rules_repository import ProviderAdaptationRulesRepository
 from app.repositories.llm.provider_file_store import ProviderFileStore, ProviderFileStoreError
+from app.services.llm.provider.storage_bootstrap import ensure_provider_file_storage
 
 
 @pytest.fixture
@@ -31,6 +32,7 @@ def rules_store(tmp_path, monkeypatch):
         "schemaVersion": 1,
         "request": {"headers": {
             "X-Test-Session": {"source": "session_id"},
+            "X-Test-Affinity": {"source": "cache_affinity_id"},
             "User-Agent": {"source": "client_user_agent"},
             "X-Static": {"value": "configured"},
         }},
@@ -128,7 +130,7 @@ def test_all_chat_protocols_send_declared_headers_and_audit_actual_headers(rules
             monkeypatch.setattr(chat_remote_client, "get_shared_http_client", lambda: client)
             remote = chat_remote_client.ChatRemoteClient()
             kwargs = dict(provider_template=_provider(protocol), runtime_config=_runtime(protocol),
-                          api_key="secret-key", request=_request(), on_exchange=record)
+                          api_key="secret-key", request=replace(_request(), cache_affinity_id="root"), on_exchange=record)
             if stream:
                 events = [event async for event in remote.stream(**kwargs)]
                 assert any(event.kind == ChatStreamEventKind.DONE for event in events)
@@ -140,6 +142,7 @@ def test_all_chat_protocols_send_declared_headers_and_audit_actual_headers(rules
     assert len(sent) == len(audits) == 1
     headers = sent[0].headers
     assert headers["X-Test-Session"] == "conversation-1"
+    assert headers["X-Test-Affinity"] == "root"
     assert headers["User-Agent"] == "Tiance/test-version"
     assert headers["X-Static"] == "configured"
     assert len([name for name, _value in headers.multi_items() if name == "user-agent"]) == 1
@@ -147,6 +150,7 @@ def test_all_chat_protocols_send_declared_headers_and_audit_actual_headers(rules
                  ProviderProtocolFamily.GEMINI_GENERATE_CONTENT: "x-goog-api-key"}.get(protocol, "Authorization")
     assert "secret-key" in headers[auth_name]
     assert audits[0].request_headers["X-Test-Session"] == "conversation-1"
+    assert audits[0].request_headers["X-Test-Affinity"] == "root"
     assert audits[0].request_headers[auth_name] == "[REDACTED]"
 
 
@@ -156,6 +160,7 @@ def test_retry_and_tool_round_keep_session_but_independent_conversation_changes_
 
     def respond(request):
         sessions.append(request.headers["X-Test-Session"])
+        assert request.headers["X-Test-Affinity"] == request.headers["X-Test-Session"]
         return httpx.Response(200, json=_complete_payload(ProviderProtocolFamily.OPENAI_COMPATIBLE))
 
     initial = _request(session_id)
@@ -228,7 +233,7 @@ def test_service_http_retry_keeps_header_session(rules_store, monkeypatch, sessi
                 chat_remote_client.ChatRemoteClient(), SimpleNamespace(), SimpleNamespace(),
                 SimpleNamespace(get_settings=lambda: DEFAULT_TOKEN_ESTIMATION_SETTINGS),
             )
-            request = replace(_request(session_id), record_usage=False)
+            request = replace(_request(session_id), record_usage=False, cache_affinity_id="root" if session_id else None)
             if stream:
                 events = [event async for event in service.stream(request)]
                 assert events[-1].kind == ChatStreamEventKind.DONE
@@ -238,6 +243,7 @@ def test_service_http_retry_keeps_header_session(rules_store, monkeypatch, sessi
     asyncio.run(execute())
     assert len(sent) == 2
     assert sent[0].headers["X-Test-Session"] == sent[1].headers["X-Test-Session"]
+    assert all(r.headers["X-Test-Affinity"] == ("root" if session_id else r.headers["X-Test-Session"]) for r in sent)
 
 
 @pytest.mark.parametrize("headers", [
@@ -269,6 +275,12 @@ def test_invalid_dynamic_value_fails_before_http(rules_store, session_id):
     assert error.value.code == "provider_request_header_value_invalid"
 
 
+def test_invalid_cache_affinity_is_rejected_before_http(rules_store):
+    with pytest.raises(AppError) as error:
+        request_headers.resolve_request_headers(_provider(), session_id="s1", cache_affinity_id="s1\r\nX: 2")
+    assert error.value.code == "provider_request_header_value_invalid"
+
+
 def test_old_rules_do_not_add_headers(rules_store):
     rules_store.write_provider_file("provider-a", "provider-rules.json", {"schemaVersion": 1, "request": {}})
     assert request_headers.resolve_request_headers(_provider(), session_id="s1") == {}
@@ -296,6 +308,7 @@ def test_discovery_and_model_probe_use_headers_with_separate_operation_sessions(
     for request in sent:
         assert request.headers["User-Agent"] == "Tiance/test-version"
         assert request.headers["X-Test-Session"]
+        assert request.headers["X-Test-Affinity"] == request.headers["X-Test-Session"]
     assert sent[0].headers["X-Test-Session"] != sent[1].headers["X-Test-Session"]
 
 
@@ -324,14 +337,56 @@ def test_builtin_search_inherits_caller_session(rules_store, monkeypatch):
     assert sent[0].headers["X-Test-Session"] == "caller-session"
 
 
-def test_opencode_package_declares_headers_without_changing_profile():
+def test_opencode_package_declares_headers_without_changing_profile(tmp_path):
     from pathlib import Path
 
-    root = Path(__file__).resolve().parents[2] / "Data" / "providers"
-    rules = ProviderAdaptationRulesRepository(ProviderFileStore(root)).resolve(
-        provider_id="opencode", model_id="deepseek-v4-flash", expected_profile_id="generic",
+    package = ProviderFileStore(Path(__file__).resolve().parents[2] / "Data" / "providers")
+    # Exercise the same upgrade path as an installed provider package without
+    # writing to the running desktop's provider directory.
+    store = ProviderFileStore(tmp_path)
+    ensure_provider_file_storage(tmp_path)
+    for name in ("provider.json", "provider-rules.json", "model-rules.json", "models.json"):
+        store.write_provider_file("opencode", name, package.read_provider_file("opencode", name))
+    store.write_settings({
+        **store.read_settings(),
+        "providerPresetCatalogVersion": package.read_settings()["providerPresetCatalogVersion"],
+    })
+    ensure_provider_file_storage(tmp_path)
+    rules = ProviderAdaptationRulesRepository(store).resolve(
+        provider_id="opencode", model_id="deepseek-v4.1-flash", expected_profile_id="generic",
     )
     assert rules is not None
     assert {header.name: header.source for header in rules.request.headers} == {
-        "x-opencode-session": "session_id", "User-Agent": "client_user_agent",
+        "x-opencode-session": "cache_affinity_id", "User-Agent": "client_user_agent",
     }
+
+
+def test_responses_cache_key_and_routing_header_share_lineage(tmp_path, monkeypatch):
+    ensure_provider_file_storage(tmp_path)
+    repository = ProviderAdaptationRulesRepository(ProviderFileStore(tmp_path))
+    monkeypatch.setattr(request_headers, "get_provider_adaptation_rules_repository", lambda: repository)
+    monkeypatch.setattr(registry, "get_provider_adaptation_rules_repository", lambda: repository)
+    protocol = ProviderProtocolFamily.OPENAI_RESPONSES
+    provider = replace(_provider(protocol), provider_id="opencode")
+    sent = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        sent.append((request.headers["x-opencode-session"], body["prompt_cache_key"]))
+        return httpx.Response(200, json=_complete_payload(protocol))
+
+    async def execute():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            monkeypatch.setattr(chat_remote_client, "get_shared_http_client", lambda: client)
+            remote = chat_remote_client.ChatRemoteClient()
+            for session, root in [("main", None), ("fork", "main"), ("memory", "main"), ("unrelated", None)]:
+                request = replace(_request(session), provider_id="opencode", cache_affinity_id=root)
+                await remote.complete(provider_template=provider, runtime_config=_runtime(protocol),
+                                      api_key="key", request=request)
+                assert request.session_id == session
+
+    asyncio.run(execute())
+    assert sent[0] == sent[1] == sent[2]
+    assert sent[0][0] == "main"
+    assert sent[3][0] == "unrelated"
+    assert sent[3][1] != sent[0][1]

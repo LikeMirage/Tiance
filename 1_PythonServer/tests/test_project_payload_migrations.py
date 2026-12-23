@@ -10,7 +10,7 @@ import pytest
 
 from app.domain.project.project_conversation import ProjectConversationSessionSettings, conversation_session_configuration_hash
 from app.repositories.project.conversation_serialization import _session_from_payload
-from app.repositories.project.conversation_database import read_connection_for_path
+from app.repositories.project.conversation_database import ensure_database, read_connection_for_path
 from app.repositories.project.conversation_audit_snapshots import restore_audit_snapshot
 from app.repositories.project.conversation_schema import SCHEMA_VERSION
 
@@ -20,7 +20,7 @@ def test_mixed_legacy_audit_payloads_and_role_hash_are_upgraded(tmp_path, versio
     path = tmp_path / "tiance.db"
     settings = asdict(ProjectConversationSessionSettings())
     # The legacy fixture must not contain settings introduced after v6/v7.
-    for key in ("automatic_naming_enabled", "output_limit_action", "output_limit_save_partial", "output_limit_message", "output_limit_max_recoveries"):
+    for key in ("automatic_naming_enabled", "output_limit_action", "output_limit_save_partial", "output_limit_message", "upstream_retry_interval_seconds"):
         settings.pop(key)
     settings.update(return_cancelled_messages=False, return_user_before_cancelled=True)
     configuration = {"provider_id": "p", "model_id": "m", "reasoning_mode": "high", "settings": settings}
@@ -50,6 +50,28 @@ def test_mixed_legacy_audit_payloads_and_role_hash_are_upgraded(tmp_path, versio
         manifest = json.loads(db.execute("SELECT payload_json FROM conversation_session_events").fetchone()[0])
         assert restore_audit_snapshot(db, "session", "model_exchanges", manifest) == audit
         assert db.execute("SELECT compression FROM conversation_artifact_payloads").fetchone()[0] == "gzip+audit-manifest-v2"
+
+
+@pytest.mark.parametrize("old_limit", [None, 0, 10])
+def test_v9_retires_only_cutoff_limit_and_preserves_role_status(tmp_path, old_limit):
+    path = ensure_database(tmp_path)
+    settings = asdict(ProjectConversationSessionSettings(automatic_naming_enabled=False,
+        upstream_retry_count=0, upstream_retry_interval_seconds=12, output_limit_action="send_message"))
+    settings["output_limit_max_recoveries"] = old_limit
+    configuration = dict(provider_id="p", model_id="m", reasoning_mode="high", settings=settings)
+    old_hash = sha256(json.dumps(configuration, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode()).hexdigest()
+    session = {**configuration, "session_id": "session", "role_project_id": "role", "role_configuration_hash": old_hash}
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE conversation_schema SET version=9")
+        db.execute("INSERT INTO conversation_sessions VALUES ('session',?)", (json.dumps(session),))
+        custom = {**session, "session_id": "custom", "role_configuration_hash": "custom-hash"}
+        db.execute("INSERT INTO conversation_sessions VALUES ('custom',?)", (json.dumps(custom),))
+    with read_connection_for_path(path) as db:
+        for session_id, raw in db.execute("SELECT session_id, payload_json FROM conversation_sessions"):
+            restored = json.loads(raw)
+            assert restored["settings"] == {k: v for k, v in settings.items() if k != "output_limit_max_recoveries"}
+            expected = conversation_session_configuration_hash(_session_from_payload(restored))
+            assert restored["role_configuration_hash"] == (expected if session_id == "session" else "custom-hash")
 
 
 def test_unknown_configuration_version_rolls_back_all_profile_changes(tmp_path):

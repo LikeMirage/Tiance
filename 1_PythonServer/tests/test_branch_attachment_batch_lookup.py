@@ -1,3 +1,4 @@
+import os
 from hashlib import sha256
 from unittest.mock import Mock
 
@@ -51,34 +52,59 @@ def test_real_fork_reads_attachment_records_once_for_history_and_draft_refs(tmp_
     ) for payload in payloads[:20])
     repository.append_message(
         PROJECT_ID, session.session_id, role="user", content="历史图片", content_parts=parts,
+        references=[
+            {"type": "image", "reference": {"imagePath": attachments.ATTACHMENT_URI_PREFIX + payloads[20]["attachment_id"]}},
+            {"type": "file", "reference": {"filePath": attachments.ATTACHMENT_URI_PREFIX + payloads[0]["attachment_id"]}},
+            {"type": "text", "reference": {"content": attachments.ATTACHMENT_URI_PREFIX + payloads[30]["attachment_id"]}},
+        ],
         status="done",
     )
     source_message = _append(repository, session.session_id, "user", "从这里编辑")
     repository.save_session_runtime_status(PROJECT_ID, session.session_id, "idle")
     references = [{"nested": [{"path": attachments.ATTACHMENT_URI_PREFIX + payload["attachment_id"]}]}
-                  for payload in payloads[10:30]]
+                  for payload in payloads[21:30]]
+    references.append({"path": attachments.ATTACHMENT_URI_PREFIX + payloads[10]["attachment_id"]})
     reads = Mock(wraps=attachments.read_events)
-    copies = Mock(wraps=attachments.copy2)
+    links = Mock(wraps=os.link)
     monkeypatch.setattr(attachments, "read_events", reads)
-    monkeypatch.setattr(attachments, "copy2", copies)
+    monkeypatch.setattr(os, "link", links)
 
     fork = repository.fork_session(
         PROJECT_ID, session.session_id, source_message_id=source_message.message_id,
         draft="修改后的消息", references=references,
     )
     reads.assert_called_once_with(source_dir, "attachments")
-    assert copies.call_count == 30
+    assert links.call_count == 30
     target_dir = repository._session_store.session_dir(PROJECT_ID, fork.session.session_id)
     assert read_events(target_dir, "attachments") == payloads[:30]
     target_files = list((target_dir / attachments.ATTACHMENTS_DIR).iterdir())
     assert len(target_files) == 30
     for payload in payloads[:30]:
         filename = payload["stored_name"]
+        assert (target_dir / attachments.ATTACHMENTS_DIR / filename).samefile(
+            source_dir / attachments.ATTACHMENTS_DIR / filename
+        )
         assert (target_dir / attachments.ATTACHMENTS_DIR / filename).read_bytes() == (
             source_dir / attachments.ATTACHMENTS_DIR / filename
         ).read_bytes()
     assert not (target_dir / attachments.ATTACHMENTS_DIR / payloads[30]["stored_name"]).exists()
     assert read_events(source_dir, "attachments") == payloads
+
+
+def test_branch_copies_when_hard_links_are_unavailable(tmp_path, monkeypatch):
+    repository, _, source_dir = _setup(tmp_path)
+    target = _create_session(repository)
+    target_dir = repository._session_store.session_dir(PROJECT_ID, target.session_id)
+    payload = _add_attachment(source_dir, 1)
+    monkeypatch.setattr(os, "link", Mock(side_effect=OSError("unsupported")))
+    attachments.copy_referenced_attachments(
+        source_dir, target_dir, (), [{"path": attachments.ATTACHMENT_URI_PREFIX + payload["attachment_id"]}],
+    )
+    original = source_dir / attachments.ATTACHMENTS_DIR / payload["stored_name"]
+    copy = target_dir / attachments.ATTACHMENTS_DIR / payload["stored_name"]
+    assert not original.samefile(copy)
+    assert copy.read_bytes() == original.read_bytes()
+    assert read_events(target_dir, "attachments") == [payload]
 
 
 @pytest.mark.parametrize("path,field,error", [
@@ -88,7 +114,7 @@ def test_real_fork_reads_attachment_records_once_for_history_and_draft_refs(tmp_
 def test_invalid_or_conflicting_image_reference_cannot_be_silently_skipped(tmp_path, path, field, error):
     from types import SimpleNamespace
     from app.core.errors import AppError
-    message = SimpleNamespace(content_parts=(ChatMessageContentPart(
+    message = SimpleNamespace(references=[], content_parts=(ChatMessageContentPart(
         type=ChatMessageContentPartType.IMAGE_REF,
         image_ref=ChatImageRef(path=path, attachment_id=field),
     ),))

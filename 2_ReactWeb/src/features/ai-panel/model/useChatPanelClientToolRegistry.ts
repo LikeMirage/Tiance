@@ -50,6 +50,7 @@ export function useChatPanelClientToolRegistry({
   const backgroundConversationRuns = getConversationBackgroundRunRegistry();
   const combinedClientToolExecutorRef = useRef<ClientToolExecutor | null>(null);
   const combinedClientToolCapabilitiesRef = useRef<readonly ChatClientCapability[]>([]);
+  const relayCapabilities = useRef<readonly ChatClientCapability[]>([]);
   const showSession = useCallback(async (
     requestedProjectId: string,
     sessionId: string,
@@ -77,7 +78,7 @@ export function useChatPanelClientToolRegistry({
     createConversationInteractionClientToolRegistration({
       backgroundRuns: backgroundConversationRuns,
       getClientToolExecutor: () => combinedClientToolExecutorRef.current,
-      getClientCapabilities: () => combinedClientToolCapabilitiesRef.current,
+      getClientCapabilities: desktop => desktop ? combinedClientToolCapabilitiesRef.current : relayCapabilities.current,
       onSessionRuntimeStatusChanged: setSessionRuntimeStatus,
     }),
   ]), [
@@ -89,11 +90,13 @@ export function useChatPanelClientToolRegistry({
   ]);
   combinedClientToolExecutorRef.current = clientToolRegistry.execute;
   combinedClientToolCapabilitiesRef.current = clientToolRegistry.capabilities;
+  relayCapabilities.current = clientToolRegistry.capabilities.filter(capability =>
+    !clientToolRegistrations.some(r => r.desktopOnly && r.capability.name === capability.name));
   const { state: { available: nativeDesktop } } = useDesktopShell();
   useEffect(() => {
     if (nativeDesktop) return registerDesktopToolPanel({ active: isActive, projectId, registry: clientToolRegistry });
   }, [nativeDesktop, isActive, projectId, clientToolRegistry]);
-  useMobileDesktopBridge(combinedClientToolExecutorRef, combinedClientToolCapabilitiesRef, serveMobileDesktopBridge);
+  useMobileDesktopBridge(combinedClientToolExecutorRef, relayCapabilities, serveMobileDesktopBridge);
 
   return {
     backgroundConversationRuns,

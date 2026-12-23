@@ -27,6 +27,7 @@ from app.services.application.project_market import (
     get_knowledge_market_application_service,
     get_project_market_application_service,
 )
+from app.services.project.attachment_optimization import watch_attachment_optimization
 from app.services.project.project_workspace_watcher import (
     watch_project_workspace_changes,
 )
@@ -69,9 +70,13 @@ async def _lifespan(_application: FastAPI):
     functional_recovery_task = asyncio.create_task(resume_pending_functional_tasks())
     mobile = get_mobile_service()
     await mobile.start()
+    attachment_task = asyncio.create_task(watch_attachment_optimization(settings.cache_data_path))
     try:
         yield
     finally:
+        attachment_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await attachment_task
         await mobile.close()
         functional_recovery_task.cancel()
         with suppress(asyncio.CancelledError):

@@ -180,6 +180,11 @@
   padding-right: var(--catalog-list-edge-gap);
 }
 
+/* The full-height panel resizer already draws the divider. */
+.workspace-projects-panel__body-shell > .edge-scrollbar::before {
+  content: none;
+}
+
 .workspace-projects-panel__body {
   height: 100%;
   min-height: 0;

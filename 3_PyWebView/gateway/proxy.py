@@ -64,9 +64,14 @@ class BackendProxy:
 
     def headers(self, scope):
         blocked = {b"host", b"cookie", b"x-tiance-gateway-token", b"x-tiance-client-ip", b"x-tiance-browser-rank", b"x-tiance-lan-tls-unavailable", b"forwarded"}
+        blocked.update({b"x-tiance-desktop-terminal", b"x-tiance-desktop-origin"})
         headers = [(k, v) for k, v in end_to_end(scope["headers"])
                    if k not in blocked and not k.startswith((b"x-forwarded-", b"sec-websocket-"))]
         headers.append((b"x-tiance-gateway-token", self.token))
+        if scope.get("tiance_desktop_terminal"):
+            headers.append((b"x-tiance-desktop-terminal", b"1"))
+        if scope.get("tiance_desktop_origin"):
+            headers.append((b"x-tiance-desktop-origin", b"1"))
         if self.lan_tls_unavailable and scope["path"].rstrip("/") == "/api/network/access":
             headers.append((b"x-tiance-lan-tls-unavailable", b"1"))
         return headers

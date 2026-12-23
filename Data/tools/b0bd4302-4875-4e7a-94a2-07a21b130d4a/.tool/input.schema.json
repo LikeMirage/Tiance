@@ -7,11 +7,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「查看当前工作区的改动」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「查看当前工作区的改动」。"
     },
     "action": {
-      "permission_type": "program_execute",
       "type": "string",
       "enum": [
         "overview",
@@ -44,44 +42,37 @@
       "description": "本次仓库操作。查看用 overview/status/diff/log/show_commit；新建或下载用 init/clone；其余动作按对应字段执行。"
     },
     "dry_run": {
-      "permission_type": "none",
       "type": "boolean",
       "default": false,
       "description": "写操作设为 true 时只校验并返回预演结果，不修改工作区或远端。"
     },
     "remote": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "default": "origin",
       "maxLength": 80,
       "description": "远端名称；用于远端连接、抓取、推送和拉取。"
     },
     "repository": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 1000,
       "description": "HTTPS、SSH、file URL 或现有本地 Git 仓库路径。"
     },
     "target_path": {
-      "permission_type": "filesystem_write",
       "type": "string",
       "maxLength": 500,
-      "description": "clone 的工作区内目标子目录；省略时根据仓库名生成。"
+      "description": "clone 的目标目录，支持工作区相对路径和工作区内外的绝对路径。省略时在工作区内根据仓库名生成。"
     },
     "branch": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 250,
       "description": "分支名称；用于分支操作或远端同步。"
     },
     "revision": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 100,
       "description": "提交 ID 或 revision 表达式；用于 show_commit、create_tag、revert、reset。"
     },
     "paths": {
-      "permission_type": "filesystem_write",
       "type": "array",
       "items": {
         "type": "string"
@@ -90,19 +81,16 @@
       "description": "相对当前仓库的路径，用于 diff、commit、restore 或 update_submodules 的范围选择。"
     },
     "staged": {
-      "permission_type": "none",
       "type": "boolean",
       "default": false,
       "description": "diff 是否查看暂存区差异。"
     },
     "force": {
-      "permission_type": "none",
       "type": "boolean",
       "default": false,
       "description": "push 时强制推送；reset 时硬重置；子模块更新时强制。"
     },
     "limit": {
-      "permission_type": "none",
       "type": "integer",
       "minimum": 1,
       "maximum": 100,
@@ -110,37 +98,31 @@
       "description": "日志等列表的最大返回条数。"
     },
     "message": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 500,
       "description": "commit 的提交说明。"
     },
     "tag": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 250,
       "description": "创建或删除标签时的标签名。"
     },
     "submodule_path": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 500,
       "description": "子模块在当前仓库内的相对路径。"
     },
     "author_name": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 200,
       "description": "本次提交身份或 configure_identity 要保存的作者姓名，必须与 author_email 同时提供。"
     },
     "author_email": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "maxLength": 320,
       "description": "本次提交身份或 configure_identity 要保存的作者邮箱，必须与 author_name 同时提供。"
     },
     "identity_scope": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "enum": [
         "repository",

@@ -154,8 +154,6 @@ class MobileDesktopBridge:
                     call_id = (event.get("tool_result") or {}).get("call_id")
                     self.events = {k: e for k, e in self.events.items()
                                    if e["client_tool_request"]["call_id"] != call_id}
-                elif kind == "tool_permission_request":
-                    await self.on_result(job, "permission", event["tool_permission_request"])
             if not settlement:
                 raise RuntimeError(last_error or "连接已结束，但尚未取得本次任务的结束记录，请在天策中查看。")
             status = settlement["status"]

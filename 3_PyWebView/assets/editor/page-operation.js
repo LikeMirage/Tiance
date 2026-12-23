@@ -396,7 +396,8 @@ function tiancePageOperation(step, expectedUrl, navigationId, urlKey, frameInfo 
     el = saved?.el.deref();
     if (!el?.isConnected || !visible(el) || unavailable(el))
       return fail("STALE_REFERENCE", "控件引用已失效，请重新查找。");
-    const currentType = controlType(el);
+    const currentType = saved.type === "scroll_region"
+      ? (isScrollRegion(el) ? "scroll_region" : null) : controlType(el);
     const currentLabel = name(el, saved.type);
     const currentContext = rowName(el);
     const currentHref = el.href || "";

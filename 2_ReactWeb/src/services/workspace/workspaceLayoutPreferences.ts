@@ -1,5 +1,6 @@
 import type {
   CollectionOverviewView,
+  ProjectOverviewLayout,
   ProjectOverviewView,
   ToolOverviewView,
   WorkspaceLayoutPreferences,
@@ -16,6 +17,7 @@ const WORKSPACE_LAYOUT_REQUEST_TIMEOUT_MS = 2500;
 type WorkspaceLayoutPreferencesResponse = {
   ai_panel_width: number;
   composer_height: number;
+  project_overview_layout?: ProjectOverviewLayout | null;
   project_overview_maximized_project_ids: Record<string, string>;
   project_overview_views: Record<string, ProjectOverviewView>;
   side_panel_width: number;
@@ -27,6 +29,7 @@ type WorkspaceLayoutPreferencesResponse = {
 type WorkspaceLayoutPreferencesSaveRequest = {
   ai_panel_width?: number;
   composer_height?: number;
+  project_overview_layout?: ProjectOverviewLayout | null;
   project_overview_maximized?: {
     category_id: string;
     project_id: string | null;
@@ -45,6 +48,38 @@ type WorkspaceLayoutPreferencesSaveRequest = {
     view: CollectionOverviewView;
   };
 };
+
+const LEGACY_LAYOUT_PREFIX = "tiance.projectOverview.layout.";
+
+// Use the selected collection first when upgrading an old desktop profile.
+export function readLegacyProjectLayout(categoryIds: readonly string[]): ProjectOverviewLayout | null {
+  if (!window.pywebview?.api) return null;
+  try {
+    for (const id of categoryIds) {
+      const layout = window.localStorage.getItem(LEGACY_LAYOUT_PREFIX + id);
+      if (layout === "cards" || layout === "grid") return layout;
+    }
+  } catch {
+    // A disabled WebView store does not prevent database persistence.
+  }
+  return null;
+}
+
+let legacyLayoutsCleared = false;
+
+export function clearLegacyProjectLayouts() {
+  if (legacyLayoutsCleared || !window.pywebview?.api) return;
+  legacyLayoutsCleared = true;
+  try {
+    const storage = window.localStorage;
+    for (let index = storage.length - 1; index >= 0; index--) {
+      const key = storage.key(index);
+      if (key?.startsWith(LEGACY_LAYOUT_PREFIX)) storage.removeItem(key);
+    }
+  } catch {
+    // Only the database is used after migration.
+  }
+}
 
 export async function getWorkspaceLayoutPreferences(
   init?: RequestInit,
@@ -87,6 +122,7 @@ function mapWorkspaceLayoutPreferences(
   return normalizeWorkspaceLayoutPreferences({
     aiPanelWidth: response.ai_panel_width,
     composerHeight: response.composer_height,
+    projectOverviewLayout: response.project_overview_layout,
     projectOverviewMaximizedProjectIds:
       response.project_overview_maximized_project_ids,
     projectOverviewViews: response.project_overview_views,
@@ -108,6 +144,9 @@ function mapWorkspaceLayoutPreferencesUpdate(
   }
   if (update.sidePanelWidth !== undefined) {
     payload.side_panel_width = update.sidePanelWidth;
+  }
+  if (update.projectOverviewLayout) {
+    payload.project_overview_layout = update.projectOverviewLayout;
   }
   if (update.projectOverviewMaximized !== undefined) {
     payload.project_overview_maximized = {

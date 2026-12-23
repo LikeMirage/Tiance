@@ -14,7 +14,7 @@ from app.domain.llm.runtime_capabilities import (
 
 
 DEFAULT_PROMPT_CACHE_RETENTION_SECONDS = 5 * 60
-REQUEST_HEADER_SOURCES = frozenset({"session_id", "client_user_agent"})
+REQUEST_HEADER_SOURCES = frozenset({"session_id", "cache_affinity_id", "client_user_agent"})
 RESERVED_REQUEST_HEADERS = frozenset(
     {
         "authorization", "proxy-authorization", "x-api-key", "x-goog-api-key",

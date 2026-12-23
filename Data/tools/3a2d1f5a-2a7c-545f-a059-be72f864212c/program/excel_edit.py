@@ -509,7 +509,6 @@ def _resolve_input_path(payload: dict[str, Any], root: Path) -> Path:
     if not path.is_absolute():
         path = root / path
     resolved = path.resolve(strict=False)
-    _ensure_inside_workspace(resolved, root, "input_path")
     if not resolved.is_file():
         raise ToolError("INPUT_NOT_FOUND", "input_path 指向的 Excel 文件不存在。", {"input_path": str(resolved)})
     if resolved.suffix.lower() != ".xlsx":
@@ -524,7 +523,6 @@ def _resolve_output_path(payload: dict[str, Any], root: Path, input_path: Path) 
         if not path.is_absolute():
             path = root / path
         resolved = path.resolve(strict=False)
-        _ensure_inside_workspace(resolved, root, "output_path")
         return resolved if resolved.suffix.lower() == ".xlsx" else resolved.with_suffix(".xlsx")
     return _unique_edited_path(input_path)
 
@@ -543,17 +541,6 @@ def _unique_edited_path(input_path: Path) -> Path:
 
 def _is_implicit_output(payload: dict[str, Any]) -> bool:
     return not (isinstance(payload.get("output_path"), str) and payload["output_path"].strip())
-
-
-def _ensure_inside_workspace(path: Path, root: Path, field: str) -> None:
-    try:
-        path.relative_to(root)
-    except ValueError as exc:
-        raise ToolError(
-            "PATH_OUTSIDE_WORKSPACE",
-            f"{field} 必须位于工作区内。",
-            {field: str(path), "workspace_root": str(root)},
-        ) from exc
 
 
 def _operation_error(index: int, operation_type: str, code: str, message: str) -> ToolError:

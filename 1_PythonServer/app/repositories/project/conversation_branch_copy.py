@@ -6,16 +6,19 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from app.core.errors import ConflictError
 from app.domain.project.project_conversation import ProjectConversationMessage
 from app.repositories.project.conversation_attachment_repository import (
     copy_referenced_attachments,
 )
 from app.repositories.project.conversation_database import (
+    inherit_message_prefix,
     read_document,
     read_events,
     replace_events,
     write_document,
 )
+from app.repositories.project.conversation_serialization import _message_to_payload
 
 COMPRESSIONS_FILE = "compressions.jsonl"
 PROJECT_MEMORY_MANAGEMENT_STATE_FILE = "project_memory_management_state.json"
@@ -37,11 +40,18 @@ def copy_message_prefix(
         message.message_id: f"msg_{uuid4().hex[:16]}"
         for message in messages
     }
+    preceding_users = set()
+    for message in messages:
+        if message.continuation_of is not None and message.continuation_of not in preceding_users:
+            raise ConflictError("续写消息缺少对应的历史用户消息，无法创建分支。")
+        if message.role == "user":
+            preceding_users.add(message.message_id)
     copied = tuple(
         replace(
             message,
             message_id=id_map[message.message_id],
             session_id=target_session_id,
+            continuation_of=id_map[message.continuation_of] if message.continuation_of is not None else None,
             origin_message_id=message.origin_message_id or message.message_id,
             variant_group_id=(
                 message.variant_group_id or message.origin_message_id or message.message_id
@@ -63,6 +73,12 @@ def write_derived_session_snapshot(
     message_id_map: dict[str, str],
     references: list[dict[str, Any]] | None = None,
 ) -> None:
+    source_ids = {new: old for old, new in message_id_map.items()}
+    inherit_message_prefix(
+        source_session_dir,
+        target_session_dir,
+        ((source_ids[message.message_id], _message_to_payload(message)) for message in copied_messages),
+    )
     copy_referenced_attachments(
         source_session_dir,
         target_session_dir,

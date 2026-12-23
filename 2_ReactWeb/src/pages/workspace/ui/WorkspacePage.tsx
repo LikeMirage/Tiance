@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import "./workspace-layout.css";
 
@@ -67,7 +67,7 @@ import { WorkspaceNavigationProvider } from "../../../shared/model/workspaceNavi
 import { ReferenceProjectNavigationContext } from "../../../entities/editor/model/referenceProjectNavigation";
 import type { ReferenceProject } from "../../../entities/editor/model/editorReference";
 import type { AppThemeControl } from "../../../shared/theme";
-import { saveWorkspaceLayoutPreferences } from "../../../services/workspace/workspaceLayoutPreferences";
+import { clearLegacyProjectLayouts, readLegacyProjectLayout, saveWorkspaceLayoutPreferences } from "../../../services/workspace/workspaceLayoutPreferences";
 import { WorkspaceCanvasPanel } from "./WorkspaceCanvasPanel";
 import { WorkspaceSidePanel } from "./WorkspaceSidePanel";
 import { useWorkspaceStatusPath } from "./WorkspaceStatusPath";
@@ -93,7 +93,7 @@ export function WorkspacePage({
   themeControl,
 }: WorkspacePageProps) {
   const { t } = useI18n();
-  const { canHideToTray } = useDesktopShell();
+  const { canHideToTray, state: shellState } = useDesktopShell();
   const [activeSection, setActiveSection] =
     useState<HoverSidebarSectionId>("overview");
   const [isWindowClosePromptOpen, setIsWindowClosePromptOpen] = useState(false);
@@ -219,12 +219,31 @@ export function WorkspacePage({
     layoutPreferenceSaveQueueRef.current = layoutPreferenceSaveQueueRef.current
       .catch(() => undefined)
       .then(async () => {
-        await saveWorkspaceLayoutPreferences(normalizedUpdate);
+        const saved = await saveWorkspaceLayoutPreferences(normalizedUpdate);
+        if (normalizedUpdate.projectOverviewLayout && saved.projectOverviewLayout === normalizedUpdate.projectOverviewLayout) {
+          clearLegacyProjectLayouts();
+        }
       })
       .catch((error) => {
         console.warn("Failed to save workspace layout preferences.", error);
       });
   }, []);
+  const checkedLegacyLayout = useRef(false);
+  useLayoutEffect(() => {
+    if (checkedLegacyLayout.current || !shellState.available || !initialLayoutPreferences || !projectCategories.length) return;
+    checkedLegacyLayout.current = true;
+    if (initialLayoutPreferences.projectOverviewLayout) {
+      clearLegacyProjectLayouts();
+      return;
+    }
+    if (layoutPreferences.projectOverviewLayout) return;
+    const ids = projectCategories.map(category => category.category_id);
+    if (projectSelectedCategoryId) ids.unshift(projectSelectedCategoryId);
+    const layout = readLegacyProjectLayout(ids);
+    if (layout) handleLayoutPreferenceChange({ projectOverviewLayout: layout });
+  }, [handleLayoutPreferenceChange, initialLayoutPreferences, layoutPreferences.projectOverviewLayout,
+    projectCategories, projectSelectedCategoryId, shellState.available]);
+
   const sidePanelLayout = useSidePanelLayout({
     initialWidth: layoutPreferences.sidePanelWidth,
     onWidthCommit: (sidePanelWidth) => {
@@ -243,12 +262,6 @@ export function WorkspacePage({
     },
   );
   const toolDocumentTabs = useDocumentTabs(toolFolders.selectedFolder?.project_id ?? null, "tools", toolFolders.selectedFolder?.root_path);
-  const displayedToolset = useMemo(
-    () => toolFolders.displayedToolsetId
-      ? toolCatalog.items.find((item) => item.category_id === toolFolders.displayedToolsetId) ?? null
-      : toolCatalog.selectedToolset,
-    [toolCatalog.items, toolCatalog.selectedToolset, toolFolders.displayedToolsetId],
-  );
   const toolBrowser = useToolFolderBrowser(
     toolFolders.displayedToolsetId,
     toolFolders.expandedFolderId,
@@ -391,7 +404,7 @@ export function WorkspacePage({
         setWindowCloseError(null);
         try {
           if (!closeRequest) throw new Error("关闭请求已失效，请重新点击关闭按钮。");
-          await finishWorkspaceWrites();
+          await finishWorkspaceWrites(layoutPreferenceSaveQueueRef.current);
           if (await closeDesktopShell(closeRequest.requestId) === false) {
             throw new Error("关闭请求已失效，请重新点击关闭按钮。");
           }
@@ -1147,7 +1160,7 @@ export function WorkspacePage({
           selectedProvider={providerCatalog.selectedProvider}
           selectedToolFolder={toolFolders.selectedFolder}
           expandedToolFolder={toolFolders.expandedFolder}
-          selectedToolset={displayedToolset}
+          selectedToolset={toolCatalog.selectedToolset}
           toolFolders={toolFolders.items}
           toolFoldersError={toolFolders.error}
           toolFoldersReadonly={toolFolders.readonly}

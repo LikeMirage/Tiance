@@ -172,7 +172,8 @@ def test_real_routes_keep_file_tree_and_authenticated_exit_responsive_during_sca
             get_project_root=lambda _id: str(tmp_path),
             list_tree_result=lambda *_args, **_kwargs: SimpleNamespace(items=[])))
         monkeypatch.setattr(desktop, 'is_managed_shell_request', lambda *_: True)
-        monkeypatch.setattr(desktop, 'get_desktop_exit_coordinator', lambda: SimpleNamespace(begin=lambda: 0))
+        monkeypatch.setattr(desktop, 'get_desktop_exit_coordinator',
+                            lambda: SimpleNamespace(begin=lambda: 0, stage="ready"))
         app = FastAPI()
         app.include_router(files.router)
         app.include_router(desktop.router)

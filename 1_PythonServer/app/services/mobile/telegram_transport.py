@@ -78,10 +78,10 @@ class TelegramTransport:
     async def call(self, method: str, payload=None, *, poll=False):
         response = None
         try:
-            async with lease_http_client(get_shared_http_client()) as client:
+            async with lease_http_client(get_shared_http_client(long_poll=poll)) as client:
                 # Long polling has its own HTTP wait, independent of AI execution.
                 response = await client.post(f"{self.base}/bot{self.token}/{method}", json=payload or {},
-                                             timeout=httpx.Timeout(40 if poll else 30, connect=10))
+                                             timeout=httpx.Timeout(40 if poll else 30, connect=10, pool=client.timeout.pool))
                 data = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise TelegramError(f"Telegram 连接失败（{type(exc).__name__}），请检查网络设置。",
@@ -112,7 +112,7 @@ class TelegramTransport:
                     raise TelegramError("Telegram 文件地址无效。")
                 async with lease_http_client(get_shared_http_client()) as client:
                     async with client.stream("GET", f"{self.base}/file/bot{self.token}/{quote(file_path, safe='/')}",
-                                             timeout=httpx.Timeout(60, connect=10)) as response:
+                                             timeout=httpx.Timeout(60, connect=10, pool=client.timeout.pool)) as response:
                         response.raise_for_status()
                         with temporary.open("wb") as output:
                             async for chunk in response.aiter_bytes(128 * 1024):

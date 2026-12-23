@@ -36,6 +36,9 @@ from app.repositories.project.conversation_long_term_memory_repository import (
 from app.repositories.project.conversation_repository import (
     ProjectConversationRepository,
 )
+from app.schemas.global_memory import GlobalMemoryOperationRequest
+from app.schemas.memory_management import MemoryManagementToolRequest
+from app.schemas.project.project_memory import ProjectMemoryOperationRequest
 from app.services.project.conversation_memory import (
     ProjectConversationMemoryService,
     _compaction_record_needs_protocol_repair,
@@ -236,6 +239,7 @@ def _install_successful_runner(
         )
 
     memory.set_functional_conversation_runner(run)
+    return run
 
 
 def test_token_plan_compresses_fixed_target_and_keeps_token_reserve():
@@ -1323,19 +1327,39 @@ def test_memory_management_remains_independent_from_compaction(tmp_path):
     )
 
 
-def test_memory_management_requires_explicit_reason(tmp_path):
+@pytest.mark.parametrize("scope", ["project", "global"])
+def test_memory_management_allows_omitted_and_blank_reasons(tmp_path, scope):
     repository = ProjectConversationMemoryRepository(
         FakeProjectRepository(str(tmp_path / "project")),
         global_memory_root=tmp_path / "runtime" / "memory",
     )
-    with pytest.raises(BadRequestError, match="变更原因"):
-        ProjectMemoryManagementService(repository).apply_operation(
-            scope="project",
-            operation="add",
-            project_id=PROJECT_ID,
-            content="无依据记忆",
-            reason=" ",
-        )
+    service = ProjectMemoryManagementService(repository)
+    target = {"scope": scope, "project_id": PROJECT_ID}
+    added = service.apply_operation(**target, operation="add", content="初稿")
+    memory_id = added["memory_id"]
+    service.apply_operation(
+        **target, operation="update", memory_id=memory_id, content="定稿", reason="  ",
+    )
+    service.apply_operation(**target, operation="delete", memory_id=memory_id, reason="")
+
+    events = service.list_memory_events(**target)["items"]
+    assert [event["operation"] for event in events] == ["delete", "update", "add"]
+    assert [event["reason"] for event in events] == ["", "", ""]
+    assert events[0]["before"]["content"] == "定稿"
+    assert not service.list_memory_records(**target)["items"]
+
+    with pytest.raises(BadRequestError, match="content"):
+        service.apply_operation(**target, operation="add", content=" ")
+    with pytest.raises(BadRequestError, match="记忆 ID"):
+        service.apply_operation(**target, operation="delete")
+
+
+@pytest.mark.parametrize("operation", ["add", "update", "delete"])
+def test_memory_write_requests_default_to_empty_reason(operation):
+    payload = {"operation": operation, "memory_id": "gm_example", "content": "正文"}
+    assert GlobalMemoryOperationRequest(**payload).reason == ""
+    assert ProjectMemoryOperationRequest(scope="project", **payload).reason == ""
+    assert MemoryManagementToolRequest(scope="global", **payload).reason == ""
 
 
 def test_global_memory_delete_keeps_tombstone_and_complete_event_log(tmp_path):
@@ -1482,4 +1506,124 @@ def test_repeated_compaction_notice_preserves_response_boundary_and_deduplicates
             assert len(notices) == 1 and notices[0].status == "done"
         finally:
             await conversation_notifications.close(PROJECT_ID, session.session_id)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("blocking", [True, False])
+def test_composer_starts_immediately_and_shares_one_job_per_session(tmp_path, blocking):
+    conversation, session, repository, memory = _create_services(
+        tmp_path, settings={"memory_context_token_trigger_threshold": 100000},
+        functional_overrides={"blockingEnabled": not blocking},
+    )
+    key = (PROJECT_ID, session.session_id)
+    _append_turn(conversation, session.session_id, 1)
+    _append_turn(conversation, session.session_id, 2)
+    snapshot = _snapshot_for_latest_assistant(conversation, session.session_id)
+    release = asyncio.Event()
+    calls = []
+    run = _install_successful_runner(conversation, memory, calls=calls)
+
+    async def hold(request):
+        await release.wait()
+        await run(request)
+
+    memory.set_functional_conversation_runner(hold)
+
+    async def scenario():
+        options = await memory.compaction_state(*key, detail=True)
+        assert options["status"] == "ready" and 0 < options["remaining_tokens"] < 100000
+        # The automatic preflight has not reached its threshold. The manual click still works.
+        auto = asyncio.create_task(memory.compact_context_if_enabled(*key, run_snapshot=snapshot))
+        first, second = await asyncio.gather(
+            memory.start_manual_compaction(*key, blocking=blocking),
+            memory.start_manual_compaction(*key, blocking=blocking),
+        )
+        await auto
+        assert first == second == {"status": "running"}
+        assert await memory.compaction_state(*key, detail=True) == {"status": "running"}
+        assert await memory.start_manual_compaction(*key, blocking=not blocking) == first
+        assert memory.blocking_compaction(PROJECT_ID, "another-session").task is None
+        gate = asyncio.create_task(memory.blocking_compaction(*key).wait())
+        await asyncio.sleep(0)
+        assert gate.done() is not blocking
+        _append_turn(conversation, session.session_id, 3)
+        await memory.compact_context_if_enabled(
+            *key, run_snapshot=_snapshot_for_latest_assistant(conversation, session.session_id),
+        )
+        release.set()
+        await gate
+        from app.services.project.conversation_background_tasks import get_conversation_background_task_registry
+        registry = get_conversation_background_task_registry()
+        async with asyncio.timeout(5):
+            while registry.has_project_activity(PROJECT_ID):
+                await asyncio.sleep(0.01)
+        records = repository.list_compressions(*key)
+        assert len(calls) == len(records) == 1
+        assert records[0]["trigger"]["trigger_type"] == "manual_ui"
+        assert options["remaining_tokens"] == 100010 - records[0]["trigger"]["context_token_count"]
+        assert any(m.content == ("正在执行记忆压缩。" if blocking else "正在异步执行记忆压缩。")
+                   for m in conversation.list_messages(*key))
+        # A later explicit click can extend the previous summary without a new main-model run.
+        assert (await memory.compaction_state(*key, detail=True))["status"] == "ready"
+        assert await memory.start_manual_compaction(*key, blocking=True) == first
+        await memory.blocking_compaction(*key).wait()
+        records = repository.list_compressions(*key)
+        assert records[-1]["supersedes_compression_id"] == records[0]["compression_id"]
+        assert set(records[-1]["newly_covered_message_ids"]).isdisjoint(records[0]["source_message_ids"])
+        assert (await memory.compaction_state(*key, detail=True))["status"] == "not_needed"
+        assert await memory.start_manual_compaction(*key, blocking=True) == {"status": "not_needed"}
+        assert len(calls) == 2
+
+    asyncio.run(scenario())
+
+
+def test_manual_click_during_threshold_job_keeps_original_mode(tmp_path):
+    conversation, session, repository, memory = _create_services(tmp_path)
+    key = (PROJECT_ID, session.session_id)
+    _append_turn(conversation, session.session_id, 1)
+    _append_turn(conversation, session.session_id, 2)
+    started, release = asyncio.Event(), asyncio.Event()
+    run = _install_successful_runner(conversation, memory)
+
+    async def hold(request):
+        started.set()
+        await release.wait()
+        await run(request)
+
+    memory.set_functional_conversation_runner(hold)
+
+    async def scenario():
+        auto = asyncio.create_task(memory.compact_context_if_enabled(
+            *key, run_snapshot=_snapshot_for_latest_assistant(conversation, session.session_id),
+        ))
+        await asyncio.wait_for(started.wait(), 5)
+        assert await memory.start_manual_compaction(*key, blocking=True) == {"status": "running"}
+        assert memory.blocking_compaction(*key).task is None
+        release.set()
+        await auto
+        records = repository.list_compressions(*key)
+        assert [r["trigger"]["trigger_type"] for r in records] == ["automatic_threshold"]
+
+    asyncio.run(scenario())
+
+def test_composer_claim_consumes_external_tool_request_arriving_during_planning(tmp_path, monkeypatch):
+    conversation, session, _, memory = _create_services(tmp_path)
+    key = (PROJECT_ID, session.session_id)
+    _append_turn(conversation, session.session_id, 1)
+    _append_turn(conversation, session.session_id, 2)
+    _install_successful_runner(conversation, memory)
+    repo = memory._compaction_repository
+    create = repo.create_task
+
+    def tool_request_then_create(*args, **kwargs):
+        assert memory.handle_compaction_tool_call(*key, {})["action"] == "scheduled"
+        return create(*args, **kwargs)
+
+    monkeypatch.setattr(repo, "create_task", tool_request_then_create)
+
+    async def scenario():
+        assert await memory.start_manual_compaction(*key, blocking=True) == {"status": "running"}
+        await memory.blocking_compaction(*key).wait()
+        assert repo.read_manual_compaction_request(*key) is None
+
     asyncio.run(scenario())

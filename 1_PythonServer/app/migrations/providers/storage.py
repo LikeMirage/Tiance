@@ -29,7 +29,7 @@ from app.migrations.providers.validation import _validate_rule_files
 from app.migrations.providers.presets import _empty_provider_rules, _empty_model_rules
 from app.migrations.providers.presets import _load_preset_manifests, _load_preset_rules
 
-PROVIDER_PRESET_CATALOG_VERSION = 2
+PROVIDER_PRESET_CATALOG_VERSION = 3
 
 def upgrade_storage(providers_path: Path, database_path: Path | None) -> bool:
     settings_file = providers_path / PROVIDER_SETTINGS_FILE
@@ -46,7 +46,7 @@ def upgrade_storage(providers_path: Path, database_path: Path | None) -> bool:
             preset_manifests=preset_manifests,
             updated_at=now,
         )
-        _ensure_missing_preset_manifests(store, preset_manifests, now)
+        _upgrade_preset_catalog(store, preset_manifests, now)
         _ensure_preset_rule_files(store)
         for provider_id in store.list_provider_ids():
             store.ensure_provider_sidecars(provider_id)
@@ -178,7 +178,7 @@ def upgrade_storage(providers_path: Path, database_path: Path | None) -> bool:
         raise
 
 
-def _ensure_missing_preset_manifests(
+def _upgrade_preset_catalog(
     store: ProviderFileStore,
     preset_manifests: dict[str, dict[str, Any]],
     now: str,
@@ -193,22 +193,43 @@ def _ensure_missing_preset_manifests(
     catalog_version = raw_catalog_version if isinstance(raw_catalog_version, int) else 1
     if catalog_version >= PROVIDER_PRESET_CATALOG_VERSION:
         return
-    changed = False
-    for provider_id in {"opencode"}:
-        manifest = preset_manifests.get(provider_id)
-        if manifest is None:
-            continue
-        if store.has_provider(provider_id):
-            continue
-        store.write_provider_file(provider_id, PROVIDER_MANIFEST_FILE, manifest)
-        store.ensure_provider_sidecars(provider_id)
-        provider_order.append(provider_id)
-        changed = True
+    # Only v2 introduced a provider. Later upgrades must respect user deletions.
+    if catalog_version < 2:
+        for provider_id in {"opencode"}:
+            manifest = preset_manifests.get(provider_id)
+            if manifest is None or store.has_provider(provider_id):
+                continue
+            store.write_provider_file(provider_id, PROVIDER_MANIFEST_FILE, manifest)
+            provider_order.append(provider_id)
+            settings["providerOrder"] = provider_order
+    if catalog_version < 3:
+        _upgrade_cache_affinity_headers(store)
     settings["providerPresetCatalogVersion"] = PROVIDER_PRESET_CATALOG_VERSION
     settings["updatedAt"] = now
-    if changed:
-        settings["providerOrder"] = provider_order
     store.write_settings(settings)
+
+
+def _upgrade_cache_affinity_headers(store: ProviderFileStore) -> None:
+    """Upgrade only existing session headers opted into lineage routing by the preset."""
+    for provider_id, rules in _load_preset_rules().items():
+        defaults = rules["providerRules"].get("request", {}).get("headers", {})
+        names = {name.lower() for name, spec in defaults.items() if spec.get("source") == "cache_affinity_id"}
+        if not names or not store.has_provider(provider_id):
+            continue
+        payload = store.read_provider_file(provider_id, PROVIDER_RULES_FILE, required=False)
+        if not payload:
+            continue
+        request = payload.get("request")
+        headers = request.get("headers") if isinstance(request, dict) else None
+        if not isinstance(headers, dict):
+            continue
+        changed = False
+        for name, spec in headers.items():
+            if name.lower() in names and spec == {"source": "session_id"}:
+                headers[name] = {"source": "cache_affinity_id"}
+                changed = True
+        if changed:
+            store.write_provider_file(provider_id, PROVIDER_RULES_FILE, payload)
 
 
 def _ensure_preset_rule_files(store: ProviderFileStore) -> None:

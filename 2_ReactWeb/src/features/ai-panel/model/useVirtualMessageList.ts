@@ -49,6 +49,7 @@ export function useVirtualMessageList({
   const internalSizeCacheRef = useRef(new Map<string, number>());
   const heightsRef = sizeCacheRef ?? internalSizeCacheRef;
   const offsetsRef = useRef<number[]>([0]);
+  const pendingShift = useRef<{ offsets: number[]; pixels: number } | null>(null);
   const contentTopRef = useRef(0);
   const viewportRef = useRef({ height: 0, scrollTop: 0 });
   const [measureVersion, setMeasureVersion] = useState(0);
@@ -138,6 +139,17 @@ export function useVirtualMessageList({
       totalSize: offsets[offsets.length - 1] ?? 0,
     };
   }, [estimateSize, measureVersion, messages]);
+
+  useLayoutEffect(() => {
+    const shift = pendingShift.current;
+    if (!shift || shift.offsets === layout.offsets) return;
+    pendingShift.current = null;
+    const parent = scrollParentRef.current;
+    if (enabled && parent) {
+      parent.scrollTop += shift.pixels;
+      updateViewport();
+    }
+  }, [enabled, layout.offsets, scrollParentRef, updateViewport]);
 
   const previousFirstRef = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -231,8 +243,12 @@ export function useVirtualMessageList({
 
     if (!scrollEl || delta === 0) return;
     if (rowBottom < viewportStart) {
-      scrollEl.scrollTop += delta;
-      return;
+      // Reopening a distant row can grow the rows above it by several screens.
+      // The old list height caps scrollTop until the measured layout commits.
+      const desired = scrollEl.scrollTop + delta + (pendingShift.current?.pixels ?? 0);
+      scrollEl.scrollTop = desired;
+      const remaining = desired - scrollEl.scrollTop;
+      pendingShift.current = remaining > 1 ? { offsets: offsetsRef.current, pixels: remaining } : null;
     }
   }, [enabled, estimateSize, scrollParentRef]);
 

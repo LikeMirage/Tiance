@@ -4,11 +4,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「查看目标项目的会话列表」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「查看目标项目的会话列表」。"
     },
     "action": {
-      "permission_type": "tiance_data_write",
       "description": "动作。list_sessions 列出会话；get_messages 读取最近消息；send 发送消息并等待回复；stop 停止运行。",
       "enum": [
         "list_sessions",
@@ -20,28 +18,24 @@
       "type": "string"
     },
     "project_id": {
-      "permission_type": "tiance_data_read",
       "description": "目标 Tiance 项目 ID。",
       "title": "项目 ID",
       "type": "string",
       "minLength": 1
     },
     "session_id": {
-      "permission_type": "tiance_data_read",
       "description": "目标会话 ID。除 list_sessions 外必填。",
       "title": "会话 ID",
       "type": "string",
       "minLength": 1
     },
     "message": {
-      "permission_type": "tiance_data_write",
       "description": "send 要发送给目标会话的普通用户消息正文。",
       "title": "消息",
       "type": "string",
       "minLength": 1
     },
     "limit": {
-      "permission_type": "none",
       "description": "get_messages 最多返回多少条消息。",
       "title": "消息数量",
       "type": "integer",

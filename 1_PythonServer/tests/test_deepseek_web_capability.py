@@ -106,4 +106,37 @@ def test_invalid_upstream_response(endpoint,monkeypatch,payload,code):
             with pytest.raises(AppError) as exc:
                 await service.post_to_endpoint(grant,"lookup",{})
             assert exc.value.code == code
+
+
+def test_declared_file_upload_preserves_bytes_and_scoped_bearer(endpoint, monkeypatch):
+    import base64
+    from dataclasses import replace
+    from email import policy
+    from email.parser import BytesParser
+
+    grant, *_ = endpoint
+    url = "https://api.deepseek.com/v1/tools/asr"
+    declared = declared_provider_endpoints({"host_capabilities": ["provider_auth"], "provider_endpoints": {
+        "transcribe": {"provider_id": "deepseek", "url": url, "auth_scheme": "bearer_token",
+                       "request_format": "multipart_file"}}})
+    grant = replace(grant, provider_endpoints=declared)
+    audio = b"RIFF\x00\x80\xff\r\n"
+
+    def respond(req):
+        assert str(req.url) == url and req.headers["authorization"].startswith("Bearer ")
+        message = BytesParser(policy=policy.default).parsebytes(
+            ("Content-Type: " + req.headers["content-type"] + "\r\n\r\n").encode() + req.content)
+        part, = message.iter_parts()
+        assert part.get_param("name", header="content-disposition") == "file"
+        assert part.get_filename() == "audio.wav" and part.get_payload(decode=True) == audio
+        return httpx.Response(200, json={"text": "测试"})
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            monkeypatch.setattr(service, "get_shared_http_client", lambda: client)
+            body = {"filename": "audio.wav", "content_base64": base64.b64encode(audio).decode()}
+            assert (await service.post_to_endpoint(grant, "transcribe", body))["data"]["text"] == "测试"
+            with pytest.raises(AppError):
+                await service.post_to_endpoint(grant, "transcribe", dict(body, content_base64="!!"))
+    asyncio.run(check())
     asyncio.run(check())

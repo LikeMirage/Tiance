@@ -33,7 +33,6 @@ from app.services.tools.client_tool_bridge import (
 )
 from app.services.tools.tool_folder_files import ToolFolderFileService
 from app.services.tools.tool_metadata import load_tool
-from app.services.tools.tool_permissions import evaluate_tool_permissions
 from app.services.tools.tool_execution_arguments import validate_tool_arguments
 from app.services.tools.tool_projects import ToolProjectService
 from app.services.tools.tool_registry import ToolRegistryService
@@ -117,20 +116,6 @@ def test_creator_metadata_and_templates_are_current_standard_files():
             normalized = json.loads(storage.normalize_standard_file_content(
                 f".tool/{path.name}", path.read_text(encoding="utf-8")))
             assert normalized == original, path
-
-
-@pytest.mark.parametrize("args,decision", [
-    # The action parameter covers writes too; current per-parameter permission
-    # policy conservatively asks for the management capability for every action.
-    ({"action": "list_categories"}, "ask"),
-    ({"action": "create_category", "name": "新分类"}, "ask"),
-    ({"action": "create_tool", "name": "新工具", "category_id": "category"}, "ask"),
-])
-def test_creator_read_and_write_permissions(args, decision):
-    schema = load_tool(str(CREATOR)).input_schema
-    evaluation = evaluate_tool_permissions(tool_name="create_blank_tool", arguments=args,
-        input_schema=schema, tool_root=str(CREATOR), workspace_root=None, project_id="caller")
-    assert evaluation.decision == decision
 
 
 @pytest.mark.parametrize("args,valid", [

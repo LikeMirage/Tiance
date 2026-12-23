@@ -23,7 +23,7 @@ def _factory(monkeypatch, handler):
             await super().aclose()
             self.closed_event.set()
 
-    def build():
+    def build(*, long_poll=False):
         client = Client()
         clients.append(client)
         return client

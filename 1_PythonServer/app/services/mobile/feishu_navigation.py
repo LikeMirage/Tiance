@@ -8,7 +8,7 @@ class FeishuNavigation(ScopedNavigation):
         role = 'pagination' if 'page' in args else (
             'navigation' if action in {'back', 'collections', 'categories', 'sessions', 'select'} else 'operation')
         tone = 'danger' if action in {'stop', 'clear'} or args.get('decision') == 'deny' else (
-            'primary' if action in {'new', 'newcategory', 'newproject', 'select', 'permission'} else 'default')
+            'primary' if action in {'new', 'newcategory', 'newproject', 'select'} else 'default')
         button['presentation'] = {'role': role, 'tone': tone}
         return button
 

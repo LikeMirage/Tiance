@@ -9,6 +9,7 @@ from urllib import request as urllib_request
 import httpx
 
 from app.domain.network_settings import NetworkConnectionMode, NetworkSettings
+from app.infra.http_proxy_transport import HTTPProxyTransport
 
 
 @dataclass(eq=False)
@@ -21,17 +22,14 @@ class _ClientEntry:
     close_task: asyncio.Task[None] | None = None
 
 
-_HTTP_CLIENTS: dict[asyncio.AbstractEventLoop, _ClientEntry] = {}
+# Long polls hold a connection while idle. Give them an independent, lazily
+# created pool. Both groups follow the same settings and retirement rules.
+_HTTP_CLIENTS: dict[tuple[asyncio.AbstractEventLoop, bool], _ClientEntry] = {}
 _CLIENT_ENTRIES: dict[int, _ClientEntry] = {}
 _CLIENT_LOCK = RLock()
 _LOGGER = logging.getLogger(__name__)
 _HTTP_CLIENT_SETTINGS: NetworkSettings | None = None
 _HTTP_SYSTEM_PROXY: str | None = None
-_HTTP_LIMITS = httpx.Limits(
-    max_connections=100,
-    max_keepalive_connections=20,
-    keepalive_expiry=30.0,
-)
 
 
 def configure_shared_http_client(settings: NetworkSettings) -> None:
@@ -53,20 +51,21 @@ def configure_shared_http_client(settings: NetworkSettings) -> None:
         _HTTP_CLIENTS.clear()
 
 
-def get_shared_http_client() -> httpx.AsyncClient:
+def get_shared_http_client(*, long_poll: bool = False) -> httpx.AsyncClient:
     loop = asyncio.get_running_loop()
+    key = (loop, long_poll)
     with _CLIENT_LOCK:
         # Check once per request, not per stream chunk or on a background timer.
         # The same retirement path protects requests still using the old proxy.
         configure_shared_http_client(_require_settings())
-        entry = _HTTP_CLIENTS.get(loop)
+        entry = _HTTP_CLIENTS.get(key)
         if entry is not None and not entry.client.is_closed:
             return entry.client
         if entry is not None:
             _CLIENT_ENTRIES.pop(id(entry.client), None)
-        client = _build_http_client()
+        client = _build_http_client(long_poll=long_poll)
         entry = _ClientEntry(client, loop)
-        _HTTP_CLIENTS[loop] = entry
+        _HTTP_CLIENTS[key] = entry
         _CLIENT_ENTRIES[id(client)] = entry
         return client
 
@@ -160,28 +159,41 @@ def get_http_timeout(*, stream: bool = False) -> httpx.Timeout:
             else settings.read_timeout_seconds
         ),
         write=settings.read_timeout_seconds,
-        pool=settings.connect_timeout_seconds,
+        pool=settings.connection_pool.pool_timeout_seconds or None,
     )
 
 
-def _build_http_client() -> httpx.AsyncClient:
+def _build_http_client(*, long_poll: bool = False) -> httpx.AsyncClient:
     settings = _require_settings()
+    pool = settings.connection_pool
+    limits = httpx.Limits(
+        max_connections=pool.long_poll_max_connections if long_poll else pool.max_connections,
+        max_keepalive_connections=(
+            pool.long_poll_max_keepalive_connections if long_poll else pool.max_keepalive_connections
+        ),
+        keepalive_expiry=pool.keepalive_expiry_seconds,
+    )
     kwargs: dict[str, object] = {
-        "limits": _HTTP_LIMITS,
+        "limits": limits,
         "timeout": get_http_timeout(),
         "trust_env": False,
         "follow_redirects": True,
     }
+    proxy = None
     if settings.connection_mode == NetworkConnectionMode.SYSTEM:
         # Build from the exact snapshot used to invalidate the shared pools.
         # No environment fallback: a disabled Windows proxy means direct access.
-        if _HTTP_SYSTEM_PROXY is not None:
-            kwargs["proxy"] = _HTTP_SYSTEM_PROXY
+        proxy = _HTTP_SYSTEM_PROXY
     elif settings.connection_mode == NetworkConnectionMode.CUSTOM_PROXY:
-        kwargs["proxy"] = (
+        proxy = (
             f"{settings.proxy_scheme.value}://"
             f"{settings.proxy_host}:{settings.proxy_port}"
         )
+    if proxy is not None:
+        if httpx.URL(proxy).scheme in ("http", "https"):
+            kwargs["transport"] = HTTPProxyTransport(proxy, limits)
+        else:
+            kwargs["proxy"] = proxy
     return httpx.AsyncClient(**kwargs)
 
 

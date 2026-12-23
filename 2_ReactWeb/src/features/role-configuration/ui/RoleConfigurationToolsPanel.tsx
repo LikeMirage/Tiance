@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 
 import type { ToolSummary } from "../../../services/tools/getToolSummaries";
-import { OptionSelect } from "../../../shared/ui/option-select/OptionSelect";
 import type { RoleConfigurationEditor } from "../model/useRoleConfigurationEditor";
 import { RoleField, RoleNumberInput, RoleSection, RoleToggle } from "./RoleConfigurationFields";
 
@@ -48,8 +47,8 @@ export function RoleConfigurationToolsPanel({
 
   return (
     <div className="role-dashboard__panel-grid">
-      <RoleSection title="工具权限" description="控制角色是否可以调用工具以及单轮调用上限。">
-        <div className="role-dashboard__permission-grid">
+      <RoleSection className="role-dashboard__section--wide" title="工具设置" description="设置新会话是否启用工具及单轮调用上限。">
+        <div className="role-dashboard__tool-settings">
           <RoleToggle
             checked={configuration.tools_enabled}
             label="工具总开关"
@@ -65,24 +64,6 @@ export function RoleConfigurationToolsPanel({
               onCommit={(value) => editor.updateSection("tools", {
                 ...configuration,
                 max_tool_calls: value ?? 1,
-              })}
-            />
-          </RoleField>
-          <RoleField label="工具授权方式">
-            <OptionSelect
-              ariaLabel="工具授权方式"
-              className="role-dashboard__select"
-              disabled={!configuration.tools_enabled}
-              floating
-              options={[
-                { label: "按工具权限配置", value: "follow_tool_policy" },
-                { label: "自动允许询问项", value: "auto_allow_ask" },
-              ]}
-              showSelectedOption
-              value={configuration.tool_approval_mode}
-              onChange={(value) => editor.updateSection("tools", {
-                ...configuration,
-                tool_approval_mode: value,
               })}
             />
           </RoleField>

@@ -408,6 +408,7 @@ test("上游重试只撤销未提交片段并保留已经完成的工具轮次",
   accumulator.handleEvent({
     kind: "retry_reset",
     error: "上游请求失败",
+    retry_at: 1797147090,
     attempt_index: 2,
     attempt_count: 2,
   });
@@ -435,10 +436,15 @@ test("上游重试只撤销未提交片段并保留已经完成的工具轮次",
   assert.deepEqual(messages[0].retryStatus, {
     error: "上游请求失败",
     errorCode: null,
+    retryAt: 1797147090,
     attemptIndex: 2,
     attemptCount: 2,
   });
 
+  const localTime = new Date(1797147090 * 1000).toLocaleString(undefined, { hour12: false });
+  assert.equal(formatChatRetryNotice(messages[0].retryStatus), `预计 ${localTime} 开始第 2/2 次尝试`);
+  accumulator.handleEvent({ kind: "model_response_started" });
+  assert.equal(formatChatRetryNotice(messages[0].retryStatus), "正在进行第 2/2 次尝试");
   accumulator.handleEvent({ kind: "thinking_delta", content: "第二次尝试开始输出" });
   accumulator.flushNow();
   assert.equal(messages[0].retryStatus, null);
@@ -507,7 +513,7 @@ test("上游重试和刷新后的最终失败使用同一尝试次数语义", ()
       attemptIndex: 2,
       attemptCount: 2,
     }),
-    "上游请求失败，正在进行第 2/2 次尝试",
+    "等待第 2/2 次尝试",
   );
 
   const [failureMessage] = mapConversationMessages([], [{

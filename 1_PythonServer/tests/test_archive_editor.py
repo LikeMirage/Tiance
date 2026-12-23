@@ -83,16 +83,19 @@ def test_routes_for_list_download_test_and_extract(tmp_path):
     assert (tmp_path / "提取/draft.txt").read_text(encoding="utf8") == "正文"
 
 
-def test_disabled_tool_is_loadable_and_runs_in_isolated_workspace(tmp_path, monkeypatch):
-    from app.services.tools.tool_metadata import is_enabled, load_tool
+def test_archive_tool_accepts_external_destination(tmp_path, monkeypatch):
+    from app.services.tools.tool_metadata import load_tool
     from tiance_archive import run_archive_operation
     project = Path(__file__).resolve().parents[2]
     root = project / "Data/tools/d95bf7e8-9168-5394-9a0e-2fc463eb6a66"
     tool = load_tool(str(root))
-    assert tool.name == "archive_files" and not is_enabled(tool.manifest)
-    monkeypatch.setenv("TIANCE_WORKSPACE_ROOT", str(tmp_path))
-    (tmp_path / "example.txt").write_text("test", encoding="utf8")
-    run_archive_operation({"action": "create", "sources": ["example.txt"], "destination": "test.7z"})
-    assert run_archive_operation({"action": "list", "archive": "test.7z"})["items"][0]["path"] == "example.txt"
-    with pytest.raises(ValueError):
-        run_archive_operation({"action": "extract", "archive": "test.7z", "destination": "../other"})
+    assert tool.name == "archive_files"
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("TIANCE_WORKSPACE_ROOT", str(workspace))
+    (workspace / "example.txt").write_text("test", encoding="utf8")
+    archive = str(tmp_path / "test.7z")
+    run_archive_operation({"action": "create", "sources": ["example.txt"], "destination": archive})
+    assert run_archive_operation({"action": "list", "archive": archive})["items"][0]["path"] == "example.txt"
+    run_archive_operation({"action": "extract", "archive": archive, "destination": "../other"})
+    assert (tmp_path / "other/example.txt").read_text(encoding="utf8") == "test"

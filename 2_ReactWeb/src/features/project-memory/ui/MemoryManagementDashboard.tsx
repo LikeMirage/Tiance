@@ -139,7 +139,7 @@ function MemoryList({ projectId, scope, inEditor, scopeTabs }: {
   }, [load, projectId, scope]);
 
   const saveAdd = useCallback(async () => {
-    if (!projectId || saving || !addDraft.content.trim() || !addDraft.reason.trim()) return;
+    if (!projectId || saving || !addDraft.content.trim()) return;
     setSaving(true);
     try {
       await applyProjectMemoryOperation(projectId, {
@@ -147,7 +147,7 @@ function MemoryList({ projectId, scope, inEditor, scopeTabs }: {
         operation: "add",
         content: addDraft.content,
         keywords: keywordsFromDraft(addDraft.keywords),
-        reason: addDraft.reason,
+        reason: addDraft.reason.trim() || undefined,
       });
       setAddDraft(EMPTY_DRAFT);
       if (inEditor) setAdding(false);
@@ -170,7 +170,7 @@ function MemoryList({ projectId, scope, inEditor, scopeTabs }: {
   }, []);
 
   const saveEdit = useCallback(async (item: ProjectMemoryItem) => {
-    if (!projectId || saving || !editDraft.content.trim() || !editDraft.reason.trim()) return;
+    if (!projectId || saving || !editDraft.content.trim()) return;
     setSaving(true);
     try {
       await applyProjectMemoryOperation(projectId, {
@@ -179,7 +179,7 @@ function MemoryList({ projectId, scope, inEditor, scopeTabs }: {
         memory_id: item.id,
         content: editDraft.content,
         keywords: keywordsFromDraft(editDraft.keywords),
-        reason: editDraft.reason,
+        reason: editDraft.reason.trim() || undefined,
       });
       setEditingId(null);
       setError(null);
@@ -191,14 +191,14 @@ function MemoryList({ projectId, scope, inEditor, scopeTabs }: {
   }, [editDraft, projectId, saving, scope, t]);
 
   const deleteItem = useCallback(async (item: ProjectMemoryItem) => {
-    if (!projectId || saving || !deleteReason.trim()) return;
+    if (!projectId || saving) return;
     setSaving(true);
     try {
       await applyProjectMemoryOperation(projectId, {
         scope,
         operation: "delete",
         memory_id: item.id,
-        reason: deleteReason,
+        reason: deleteReason.trim() || undefined,
       });
       setConfirmingDeleteId(null);
       setDeleteReason("");
@@ -283,7 +283,7 @@ function MemoryList({ projectId, scope, inEditor, scopeTabs }: {
           <button
             className="ai-panel__memory-action ai-panel__memory-action--primary"
             type="button"
-            disabled={saving || isProjectMissing || !addDraft.content.trim() || !addDraft.reason.trim()}
+            disabled={saving || isProjectMissing || !addDraft.content.trim()}
             onClick={() => { void saveAdd(); }}
           >
             <Plus size={13} weight="bold" aria-hidden="true" />
@@ -394,7 +394,7 @@ function MemoryItemRow({
                 className="ai-panel__memory-icon-button"
                 type="button"
                 aria-label={t("common.actions.save")}
-                disabled={saving || !editDraft.content.trim() || !editDraft.reason.trim()}
+                disabled={saving || !editDraft.content.trim()}
                 onClick={onSaveEdit}
               >
                 <Check size={13} weight="bold" aria-hidden="true" />
@@ -408,7 +408,7 @@ function MemoryItemRow({
               <button
                 className="ai-panel__memory-danger-text"
                 type="button"
-                disabled={saving || !deleteReason.trim()}
+                disabled={saving}
                 onClick={onDelete}
               >
                 {t("aiPanel.memoryDashboard.confirmDelete")}
@@ -477,7 +477,7 @@ function MemoryItemRow({
                     <span>{operationLabel(event.operation, t)}</span>
                     <span>{formatMemorySource(event.source, t)}</span>
                     <time>{formatDateTime(event.created_at)}</time>
-                    <span>{event.reason || t("aiPanel.memoryDashboard.reasonUnavailable")}</span>
+                    {event.reason && <span>{event.reason}</span>}
                   </li>
                 ))}
               </ul>

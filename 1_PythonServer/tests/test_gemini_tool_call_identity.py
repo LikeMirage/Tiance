@@ -6,7 +6,6 @@ import pytest
 from app.domain.llm.chat import ChatMessage, ChatMessageRole, ChatStreamEvent, ChatStreamEventKind, ChatToolResult
 from app.infra.llm.chat_adapters.gemini import _build_gemini_body
 from app.services.project.conversation_tool_loop import ConversationToolLoop
-from app.services.tools.tool_permission_bridge import ToolPermissionBridgeService
 from tests.test_chat_stream_cancellation import _FakeToolExecutionService
 from tests.test_llm_protocol_continuation import _collect_gemini, _request
 
@@ -94,7 +93,7 @@ def test_tool_loop_executes_each_distinct_call_and_replays_its_result(parts, exp
         loop = ConversationToolLoop(
             chat_service=Chat(), conversation_service=None, tool_execution_service=Execution(),
             tool_result_guidance_service=None, project_service=None, tool_call_record_service=None,
-            client_tool_bridge_service=None, tool_permission_bridge_service=ToolPermissionBridgeService(),
+            client_tool_bridge_service=None,
         )
         request = _request("gemini", "model")
         return [event async for event in loop.stream_events(request, request)]

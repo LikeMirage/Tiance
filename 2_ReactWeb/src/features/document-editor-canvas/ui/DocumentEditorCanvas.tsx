@@ -44,6 +44,9 @@ import { normalizeWebAddress, useEditorBrowserAvailable } from "../../../shared/
 import "./document-editor-canvas.css";
 
 type Props = {
+  editorActions?: ReactNode;
+  bottomPanel?: ReactNode;
+  snapshotRef?: React.Ref<import("../../../entities/editor/model/editorDocument").EditorSnapshot>;
   overviewTabs?: ReactNode;
   onOpenWebTab: (url: string) => void;
   onOpenDownloadedFile: (path: string) => Promise<void>;
@@ -96,7 +99,7 @@ type PendingCloseAction =
   | { mode: "others"; tabId: string }
   | { mode: "all" };
 
-type ToolDashboardView = "basics" | "permissions" | "examples" | "dependencies" | "callRecords";
+type ToolDashboardView = "basics" | "examples" | "dependencies" | "callRecords";
 type MarkdownEditorMode = "source" | "preview" | "visual";
 type MarkdownDocxGenerationResult = {
   outputPath: string;
@@ -104,6 +107,7 @@ type MarkdownDocxGenerationResult = {
 };
 
 export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
+  editorActions, bottomPanel, snapshotRef,
   overviewTabs,
   onOpenWebTab, onOpenDownloadedFile, onWebTabChanged, webPaneVisible,
   activeConversationMessageId = null, activeConversationSessionId = null, activeTab, activeTabId, aiPanelInitialWidth, assistantPanel = null, emptyContent = null, emptyMessage = "点击左侧文件树中的文件以打开", persistentEmptyContent = null, persistentEmptyContentVisible = false, projectConversationOverviewContent = null, projectKnowledgeContent = null, roleConfigurationContent = null, themeConfigurationContent = null, projectRootPath = "", onSaveCodeBlock, statusMessage = null, tabs, toolEntryCandidates = [],
@@ -129,7 +133,7 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
   const hasAssistantPanel = Boolean(assistantPanel);
   const webAvailable = useEditorBrowserAvailable();
   const hasOverviewTabs = Boolean(overviewTabs);
-  const hasTabBar = webAvailable || hasOverviewTabs || tabs.length > 0;
+  const hasTabBar = webAvailable || hasOverviewTabs || tabs.length > 0 || Boolean(editorActions);
   const hasPersistentEmptyContent = Boolean(persistentEmptyContent);
   const [pendingCloseAction, setPendingCloseAction] = useState<PendingCloseAction | null>(null);
   const [isCloseSaving, setIsCloseSaving] = useState(false);
@@ -450,6 +454,7 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
       <div className="workspace-page__canvas-chat-main">
         <div className="doc-editor">
           <DocumentEditorTabBar
+            actions={editorActions}
             overviewTabs={overviewTabs}
             onNewWebTab={webAvailable ? () => onOpenWebTab("") : undefined}
             activeTabId={activeTabId}
@@ -506,6 +511,7 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
                     : <EditorWebHome visible={webPaneVisible && !persistentEmptyContentVisible}
                         onNavigate={url => window.open(url, "_blank", "noopener,noreferrer")} />
               ) : <DocumentEditorActiveContent
+                snapshotRef={snapshotRef}
                 activeConversationMessageId={activeConversationMessageId}
                 activeConversationSessionId={activeConversationSessionId}
                 activeTab={activeTab}
@@ -564,6 +570,7 @@ export const DocumentEditorCanvas = memo(function DocumentEditorCanvas({
               </DocumentReadingStateProvider>
             </div>
           </div>
+          {bottomPanel}
         </div>
       </div>
 
@@ -675,9 +682,6 @@ function getToolDashboardView(tab: DocumentTab | null): ToolDashboardView {
   }
   if (tab?.id.includes("__tool_dashboard_callRecords__")) {
     return "callRecords";
-  }
-  if (tab?.id.includes("__tool_dashboard_permissions__")) {
-    return "permissions";
   }
   return tab?.id.includes("__tool_dashboard_examples__") ? "examples" : "basics";
 }

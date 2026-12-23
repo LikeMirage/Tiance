@@ -1,6 +1,19 @@
 {
   "schemaVersion": 1,
   "providers": {
+    "opencode": {
+      "providerRules": {
+        "schemaVersion": 1,
+        "capabilities": {},
+        "request": {
+          "headers": {
+            "x-opencode-session": {"source": "cache_affinity_id"},
+            "User-Agent": {"source": "client_user_agent"}
+          }
+        },
+        "behavior": {"promptCacheRetentionSeconds": 300}
+      }
+    },
     "deepseek": {
       "providerRules": {
         "schemaVersion": 1,

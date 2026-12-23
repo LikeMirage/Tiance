@@ -228,7 +228,10 @@ def test_wechat_long_poll_reaches_http_with_preserved_timeouts(monkeypatch, read
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond), trust_env=False) as client:
-            monkeypatch.setattr(wechat_transport, 'get_shared_http_client', lambda: client)
+            def poll_client(*, long_poll):
+                assert long_poll is True
+                return client
+            monkeypatch.setattr(wechat_transport, 'get_shared_http_client', poll_client)
             transport = wechat_transport.WeChatTransport(token='test-token')
             result = await transport.call(method, auth=not get, get=get, poll=True,
                                           params={'qrcode': 'test-code'} if get else None)

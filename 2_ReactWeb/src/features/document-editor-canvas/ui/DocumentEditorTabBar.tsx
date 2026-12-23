@@ -17,6 +17,7 @@ type DocumentEditorTabIndicator = {
 } | null;
 
 type DocumentEditorTabBarProps = {
+  actions?: ReactNode;
   overviewTabs?: ReactNode;
   onNewWebTab?: () => void;
   activeTabId: string | null;
@@ -30,6 +31,7 @@ type DocumentEditorTabBarProps = {
 };
 
 export function DocumentEditorTabBar({
+  actions,
   overviewTabs,
   onNewWebTab,
   activeTabId,
@@ -41,7 +43,7 @@ export function DocumentEditorTabBar({
   tabIndicator,
   tabs,
 }: DocumentEditorTabBarProps) {
-  if (tabs.length === 0 && !onNewWebTab && !overviewTabs) {
+  if (tabs.length === 0 && !onNewWebTab && !overviewTabs && !actions) {
     return null;
   }
 
@@ -128,6 +130,7 @@ export function DocumentEditorTabBar({
         ))}
       </div>
       {onNewWebTab && <button className="doc-editor__new-web" type="button" title="新建网页标签" aria-label="新建网页标签" onClick={onNewWebTab}><Plus size={15} /></button>}
+      {actions}
     </div>
   );
 }

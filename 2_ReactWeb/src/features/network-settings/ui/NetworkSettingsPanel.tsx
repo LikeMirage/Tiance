@@ -2,7 +2,7 @@ import { useEffect, useId } from "react";
 import { CheckCircle, FloppyDisk, GithubLogo, WarningCircle } from "@phosphor-icons/react";
 
 import { useI18n } from "../../../shared/i18n";
-import type { NetworkSettings } from "../../../services/network/networkSettings";
+import type { ConnectionPoolSettings, NetworkSettings } from "../../../services/network/networkSettings";
 import { useNetworkSettings } from "../model/useNetworkSettings";
 import { OptionSelect } from "@/shared/ui/option-select/OptionSelect";
 
@@ -33,6 +33,12 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
   }
 
   const draft = settings.draft;
+  const pool = draft.connection_pool;
+  const poolInvalid = pool && (
+    !validCapacity(pool.max_connections, pool.max_keepalive_connections)
+    || !validCapacity(pool.long_poll_max_connections, pool.long_poll_max_keepalive_connections)
+    || pool.keepalive_expiry_seconds < 0 || pool.pool_timeout_seconds < 0
+  );
   const isCustomProxy = draft.connection_mode === "custom_proxy";
   const isFixedPort = draft.backend_port_mode === "fixed";
 
@@ -52,7 +58,7 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
           <button
             className="network-settings__button network-settings__button--primary"
             type="button"
-            disabled={!settings.canEdit || !settings.hasChanges || settings.isSaving}
+            disabled={!settings.canEdit || !settings.hasChanges || settings.isSaving || poolInvalid}
             onClick={() => void settings.save()}
           >
             <FloppyDisk size={16} aria-hidden="true" />
@@ -159,6 +165,28 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
         </div>
       </section>
 
+      {pool && (
+        <section className="network-settings__section">
+          <div className="network-settings__section-head">
+            <h3>{t("networkSettings.pool.title")}</h3>
+            <p>{t("networkSettings.pool.description")}</p>
+          </div>
+          <div className="network-settings__grid">
+            {poolFields.map(({ key, min, seconds }) => (
+              <NumberField
+                key={key}
+                label={t(`networkSettings.pool.${key}`)}
+                min={min}
+                unit={seconds ? t("networkSettings.seconds") : undefined}
+                value={pool[key]}
+                onChange={(value) => settings.updateSetting("connection_pool", { ...pool, [key]: value })}
+              />
+            ))}
+          </div>
+          {poolInvalid && <div className="network-settings__error" role="alert">{t("networkSettings.pool.invalid")}</div>}
+        </section>
+      )}
+
       <section className="network-settings__section">
         <div className="network-settings__section-head">
           <h3>{t("networkSettings.localService.title")}</h3>
@@ -237,6 +265,19 @@ export function NetworkSettingsPanel({ onReady }: NetworkSettingsPanelProps) {
   );
 }
 
+const poolFields: { key: keyof ConnectionPoolSettings; min: number; seconds?: boolean }[] = [
+  { key: "max_connections", min: 1 },
+  { key: "max_keepalive_connections", min: 0 },
+  { key: "pool_timeout_seconds", min: 0, seconds: true },
+  { key: "long_poll_max_connections", min: 1 },
+  { key: "long_poll_max_keepalive_connections", min: 0 },
+  { key: "keepalive_expiry_seconds", min: 0, seconds: true },
+];
+
+function validCapacity(total: number, idle: number) {
+  return Number.isSafeInteger(total) && total >= 1 && Number.isSafeInteger(idle) && idle >= 0 && idle <= total;
+}
+
 function TextField({
   label,
   onChange,
@@ -263,7 +304,7 @@ function NumberField({
   value,
 }: {
   label: string;
-  max: number;
+  max?: number;
   min: number;
   onChange: (value: number) => void;
   unit?: string;

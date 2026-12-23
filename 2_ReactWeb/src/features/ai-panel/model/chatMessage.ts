@@ -3,7 +3,6 @@ import type {
   ChatCompletionMessageContentPart,
   ConversationMessageReferences,
   ChatToolCallEvent,
-  ChatToolPermissionRequestEvent,
   ChatToolResultEvent,
 } from "../../../entities/llm-chat/model/chatCompletion";
 import type {
@@ -17,12 +16,13 @@ import { toolCallSummary } from "./toolCallSummary";
 export type ChatToolProcessStatus =
   | "preparing"
   | "running"
-  | "waiting_permission"
   | "done"
   | "error"
   | "cancelled";
 
 export type ChatRetryStatus = {
+  retryAt?: number;
+  started?: boolean;
   error: string;
   errorCode: string | null;
   attemptIndex: number;
@@ -42,7 +42,6 @@ export type ChatToolProcessItem = {
   status: ChatToolProcessStatus;
   startedAt: number | null;
   finishedAt: number | null;
-  permissionRequest?: ChatToolPermissionRequestEvent | null;
   detailSource?: ProcessDetailSource;
   title?: string;
 };
@@ -137,10 +136,21 @@ export function isChatNotificationMessage(message: ChatMessage) {
 }
 
 export function formatChatRetryNotice(retryStatus: ChatRetryStatus) {
-  return `上游请求失败，正在进行第 ${retryStatus.attemptIndex}/${retryStatus.attemptCount} 次尝试`;
+  const attempt = `第 ${retryStatus.attemptIndex}/${retryStatus.attemptCount} 次尝试`;
+  if (retryStatus.started) return `正在进行${attempt}`;
+  if (retryStatus.retryAt !== undefined) {
+    const scheduled = new Date(retryStatus.retryAt * 1000);
+    if (Number.isFinite(scheduled.getTime())) {
+      return `预计 ${scheduled.toLocaleString(undefined, { hour12: false })} 开始${attempt}`;
+    }
+  }
+  return `等待${attempt}`;
 }
 
 export function formatChatRunFailureNotice(message: ChatMessage) {
+  if ((message.runAttemptFailure?.error_code ?? message.runOutcome?.error_code) === "upstream_output_limit") {
+    return "已达到单次输出上限。";
+  }
   if (message.runAttemptFailure) {
     const { attemptIndex, attemptCount } = normalizeAttemptPosition(
       message.runAttemptFailure.attempt_index,
@@ -483,38 +493,6 @@ export function createFinishedToolProcessItem(
   };
 }
 
-export function createWaitingPermissionToolProcessItem(
-  request: ChatToolPermissionRequestEvent,
-  current: ChatToolProcessItem | null,
-  now = Date.now(),
-): ChatToolProcessItem {
-  return {
-    id: current?.id ?? toolProcessId(request.call_id, request.name),
-    callId: request.call_id,
-    name: current?.name || request.name,
-    arguments: current?.arguments ?? "",
-    result: current?.result ?? "",
-    error: current?.error ?? "",
-    ok: null,
-    status: "waiting_permission",
-    startedAt: current?.startedAt ?? now,
-    finishedAt: null,
-    permissionRequest: request,
-  };
-}
-
-export function resolveWaitingPermissionToolProcessItem(
-  current: ChatToolProcessItem,
-  requestId: string,
-): ChatToolProcessItem {
-  if (current.permissionRequest?.request_id !== requestId) return current;
-  return {
-    ...current,
-    status: "running",
-    permissionRequest: null,
-  };
-}
-
 const toolProcessItemByMessageCache = new WeakMap<ChatMessage, { item: ChatToolProcessItem | null }>();
 
 export function readToolProcessItemFromMessage(
@@ -779,7 +757,6 @@ function mergeToolProcessItem(
     ...next,
     startedAt: current.startedAt ?? next.startedAt,
     finishedAt: next.finishedAt ?? current.finishedAt,
-    permissionRequest: next.permissionRequest,
   };
 }
 

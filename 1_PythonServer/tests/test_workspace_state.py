@@ -143,6 +143,7 @@ def test_workspace_layout_preferences_drop_old_modes_without_losing_other_settin
     loaded = workspace_service.get_layout_preferences()
     expected = {key: value for key, value in payload.items() if key != "project_overview_layout_modes"}
     expected["version"] = 7
+    expected["project_overview_layout"] = None
     assert WorkspaceLayoutPreferencesResponse.from_domain(loaded).model_dump() == expected
     saved = workspace_service.save_layout_preferences(side_panel_width=320)
     expected["side_panel_width"] = 320
@@ -164,6 +165,52 @@ def test_workspace_layout_preferences_start_without_layout_mode_settings(tmp_pat
     assert "project_overview_layout_modes" not in loads(
         repository.get_metadata_value(WORKSPACE_LAYOUT_PREFERENCES_KEY),
     )
+
+
+def test_project_overview_layout_is_shared_and_survives_restart(tmp_path, monkeypatch):
+    from app.api.routes import workspace
+    from app.schemas.workspace import WorkspaceLayoutPreferencesSaveRequest
+
+    projects, service, repository, _ = _create_services(tmp_path)
+    monkeypatch.setattr(workspace, "get_workspace_state_service", lambda: service)
+    assert workspace.get_workspace_layout_preferences().project_overview_layout is None
+    workspace.save_workspace_layout_preferences(WorkspaceLayoutPreferencesSaveRequest(
+        project_overview_layout="cards",
+    ))
+    category = projects.create_project_category(name="新分类")
+    service.save_layout_preferences(
+        side_panel_width=314, project_overview_view_category_id=category.category_id,
+        project_overview_view="conversation",
+    )
+    stored = loads(repository.get_metadata_value(WORKSPACE_LAYOUT_PREFERENCES_KEY))
+    assert stored["project_overview_layout"] == "cards"
+    assert "project_overview_layouts" not in stored
+
+    restarted = WorkspaceStateService(ProjectRepository(tmp_path / "tiance.db"))
+    monkeypatch.setattr(workspace, "get_workspace_state_service", lambda: restarted)
+    prefs = workspace.get_workspace_layout_preferences()
+    assert prefs.project_overview_layout == "cards"
+    assert prefs.side_panel_width == 314
+    assert prefs.project_overview_views == {category.category_id: "conversation"}
+    workspace.save_workspace_layout_preferences(WorkspaceLayoutPreferencesSaveRequest(
+        project_overview_layout="grid",
+    ))
+    with pytest.raises(BadRequestError):
+        restarted.save_layout_preferences(project_overview_layout="wide")
+    assert service.get_layout_preferences().project_overview_layout == "grid"
+
+
+def test_legacy_layouts_collapse_to_one_preference(tmp_path):
+    _, service, repository, _ = _create_services(tmp_path)
+    repository.set_metadata_value(
+        key=WORKSPACE_LAYOUT_PREFERENCES_KEY, updated_at="old",
+        value=dumps({"project_overview_layouts": {"invalid": "wide", "a": "cards", "b": "grid"}}),
+    )
+    assert service.get_layout_preferences().project_overview_layout == "cards"
+    service.save_layout_preferences(composer_height=160)
+    stored = loads(repository.get_metadata_value(WORKSPACE_LAYOUT_PREFERENCES_KEY))
+    assert stored["project_overview_layout"] == "cards"
+    assert "project_overview_layouts" not in stored
 
 
 def test_workspace_layout_preferences_do_not_persist_project_branch_view(tmp_path):

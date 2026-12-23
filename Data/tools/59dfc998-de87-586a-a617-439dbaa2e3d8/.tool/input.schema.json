@@ -4,11 +4,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「对照三份报价清单」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「对照三份报价清单」。"
     },
     "files": {
-      "permission_type": "filesystem_read",
       "description": "要读取的文本或图片列表。元素可以是路径字符串，或 {\"file_path\":\"...\",\"start_line\":1,\"max_lines\":200,\"image_scale_percent\":60}。文本使用行数参数，图片使用尺寸百分比。",
       "items": {
         "oneOf": [
@@ -50,7 +48,6 @@
       "type": "array"
     },
     "image_scale_percent": {
-      "permission_type": "none",
       "default": 60,
       "description": "请求的图片宽高百分比，10 到 100，默认 60。单个 files 对象可以覆盖。超过模型最长边上限时会自动等比缩小，每个文件的 returned_width 和 returned_height 是实际返回尺寸。原图保留。",
       "maximum": 100,
@@ -59,7 +56,6 @@
       "type": "integer"
     },
     "max_chars_per_file": {
-      "permission_type": "none",
       "default": 30000,
       "description": "每个文件最多返回字符数。",
       "maximum": 500000,
@@ -68,7 +64,6 @@
       "type": "integer"
     },
     "total_max_chars": {
-      "permission_type": "none",
       "default": 100000,
       "description": "所有文件合计最多返回字符数。",
       "maximum": 2000000,
@@ -77,7 +72,6 @@
       "type": "integer"
     },
     "default_max_lines": {
-      "permission_type": "none",
       "default": 1000,
       "description": "单个文件默认最多读取行数。",
       "maximum": 20000,
@@ -86,7 +80,6 @@
       "type": "integer"
     },
     "encoding": {
-      "permission_type": "none",
       "default": "auto",
       "enum": [
         "auto",
@@ -100,7 +93,6 @@
       "description": "文本解码方式；auto 按读取工具的编码检测顺序尝试。图片不使用此字段。"
     },
     "include_line_numbers": {
-      "permission_type": "none",
       "default": false,
       "description": "是否为每个文件内容添加行号。",
       "title": "包含行号",

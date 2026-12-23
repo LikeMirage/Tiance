@@ -11,6 +11,7 @@ from app.domain.llm.provider_catalog import AuthScheme, ProviderProtocolFamily
 
 
 class HostCapability(StrEnum):
+    SPEECH_TRANSCRIPTION = "speech_transcription"
     SESSION_MODEL = "session_model"
     PROVIDER_AUTH = "provider_auth"
     GITHUB_SYNC = "github_sync"
@@ -34,10 +35,11 @@ class HostCapabilityDefinition:
 
 
 HOST_CAPABILITIES = {
+    HostCapability.SPEECH_TRANSCRIPTION: HostCapabilityDefinition("/tools/capabilities/speech-transcription", "为本次语音转写的一段音频签发短期设备凭证"),
     HostCapability.EXTERNAL_MESSAGING: HostCapabilityDefinition("/tools/capabilities/external-messaging", "列出接入连接，并通过已配置机器人向明确指定的聊天单向发送文字或文件"),
     HostCapability.CONVERSATION_NAMING: HostCapabilityDefinition("/tools/capabilities/conversation-naming", "自动命名功能会话向自己的来源会话提交标题"),
     HostCapability.SESSION_MODEL: HostCapabilityDefinition("/llm/provider-capabilities/session-model", "读取调用会话的模型来源，向绑定模型提交已鉴权的请求"),
-    HostCapability.PROVIDER_AUTH: HostCapabilityDefinition("/llm/provider-capabilities/authenticated-post", "使用供应商凭据向工具声明的同源接口提交 JSON"),
+    HostCapability.PROVIDER_AUTH: HostCapabilityDefinition("/llm/provider-capabilities/authenticated-post", "使用供应商凭据向工具声明的同源接口提交 JSON 或单个文件"),
     HostCapability.GITHUB_SYNC: HostCapabilityDefinition("/github/sync/tool", "使用宿主 GitHub 登录同步仓库"),
     HostCapability.GIT_REPOSITORY: HostCapabilityDefinition("/git/repository/tool", "当前项目的 Git 仓库操作"),
     HostCapability.GITHUB_REPOSITORIES: HostCapabilityDefinition("/github/platform/repositories", "GitHub 仓库管理"),
@@ -72,6 +74,7 @@ class ProviderEndpointGrant:
     provider_id: str
     url: str
     auth_scheme: AuthScheme | None = None
+    request_format: str = "json"
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +116,7 @@ def declared_provider_endpoints(runtime: dict) -> tuple[ProviderEndpointGrant, .
     for name, entry in entries.items():
         if not isinstance(name, str) or not name.strip():
             raise ValueError("供应商接口名称不能为空。")
-        if not isinstance(entry, dict) or not {"provider_id", "url"} <= set(entry) <= {"provider_id", "url", "auth_scheme"}:
+        if not isinstance(entry, dict) or not {"provider_id", "url"} <= set(entry) <= {"provider_id", "url", "auth_scheme", "request_format"}:
             raise ValueError("供应商地址须声明 provider_id 与 url。")
         provider_id, url = entry["provider_id"], entry["url"]
         if not isinstance(provider_id, str) or not provider_id.strip() or not isinstance(url, str):
@@ -125,5 +128,8 @@ def declared_provider_endpoints(runtime: dict) -> tuple[ProviderEndpointGrant, .
             raise ValueError("供应商地址须为固定的 HTTPS 接口地址。")
         _ = parsed.port  # Reject invalid port numbers during manifest validation.
         scheme = AuthScheme(entry["auth_scheme"]) if "auth_scheme" in entry else None
-        endpoints.append(ProviderEndpointGrant(name, provider_id, url, scheme))
+        request_format = entry.get("request_format", "json")
+        if request_format not in ("json", "multipart_file"):
+            raise ValueError("供应商请求格式须为 json 或 multipart_file。")
+        endpoints.append(ProviderEndpointGrant(name, provider_id, url, scheme, request_format))
     return tuple(endpoints)

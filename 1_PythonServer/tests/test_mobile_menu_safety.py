@@ -127,7 +127,7 @@ def test_upgrade_resets_only_menu_state_preserving_live_work(tmp_path):
     ensure_database_schema(path)
     payloads = {'menus': {'mode': 'conversation', 'stack': [{'action': 'sessions'}], 'options': ['old']},
                 'navigation': {'kind': 'tool'}, 'selection': TARGET,
-                'callbacks': {'action': 'permission', 'request_id': 'approve'},
+                'callbacks': {'action': 'select', 'session_id': 'previous'},
                 'jobs': {'status': 'running'}, 'staged': [{'reference': {'id': 'file'}}],
                 'peers': {'allowed': True}, 'messages': {'target': TARGET}, 'offsets': 12}
     with sqlite3.connect(path) as db:

@@ -101,8 +101,9 @@ def test_messages_api_returns_durable_run_outcomes(monkeypatch, tmp_path):
             event_type="model.request_attempt.failed",
             occurred_at=f"2026-08-19T00:00:0{attempt_index}+00:00",
             payload={
-                "attempt_index": attempt_index,
-                "attempt_count": 2,
+                "attempt_index": attempt_index if attempt_index == 1 else 5,
+                "attempt_count": 2 if attempt_index == 1 else 5,
+                **({"failure_attempt_index": 2, "failure_attempt_count": 2} if attempt_index == 2 else {}),
                 "error_code": "upstream_stream_incomplete",
                 "error_message": error_message,
             },

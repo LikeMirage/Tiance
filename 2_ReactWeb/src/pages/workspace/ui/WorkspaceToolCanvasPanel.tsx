@@ -379,11 +379,13 @@ export const WorkspaceToolCanvasPanel = memo(function WorkspaceToolCanvasPanel({
     sessionSelectionError,
   ]);
 
+  const overviewTabSelected = visibleActiveTab !== null && isOverviewEditorTab(visibleActiveTab);
+  const viewingOverview = !expandedToolFolder && !overviewTabSelected;
   const toolOverviewContent = (
     <ToolsetOverview
       error={folderError ?? workspaceError}
       folders={folders}
-      isActive={isActive}
+      isActive={isActive && viewingOverview && overviewView === "tools"}
       onOpenFolder={onOpenFolder}
       onSelectFolder={onSelectFolder}
       onReload={onReloadFolders}
@@ -549,8 +551,6 @@ export const WorkspaceToolCanvasPanel = memo(function WorkspaceToolCanvasPanel({
     </div>
   );
 
-  const overviewTabSelected = visibleActiveTab !== null && isOverviewEditorTab(visibleActiveTab);
-  const viewingOverview = !expandedToolFolder && !overviewTabSelected;
   return (
     <DocumentEditorCanvas
       overviewTabs={!expandedToolFolder && (

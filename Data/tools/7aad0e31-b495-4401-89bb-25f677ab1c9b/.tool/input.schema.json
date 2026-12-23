@@ -1,0 +1,1369 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "邮件管理",
+  "description": "使用指定账户收发邮件。每次选择一个 action，parameters 只填该操作字段。除新增和列出之外必传 account_id。首次登录先读对应厂商案例。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "list_accounts",
+        "add_account",
+        "prepare_login",
+        "login",
+        "get_account",
+        "update_account",
+        "test_account",
+        "remove_account",
+        "search",
+        "read",
+        "read_thread",
+        "download_attachments",
+        "create_draft",
+        "list_drafts",
+        "get_draft",
+        "update_draft",
+        "preview_draft",
+        "send",
+        "delete_draft",
+        "mark",
+        "move",
+        "copy",
+        "archive",
+        "trash",
+        "restore",
+        "list_folders",
+        "create_folder",
+        "rename_folder",
+        "delete_folder"
+      ],
+      "description": "先 list_accounts 查 ID，或 add_account 创建模板，再 login 提交路径。写信先 create_draft 再 preview_draft，经用户授权后 send。"
+    },
+    "account_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "账户 ID，禁止以名称替代。"
+    },
+    "parameters": {
+      "type": "object",
+      "description": "按 action 对应的同名 $defs 填写，无参数传 {}。读取 output_mode=result/save/both；保存附件另传 save_attachments=all。"
+    },
+    "call_summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "显示给用户的操作标题，例如「导出报价附件」，不写凭证。"
+    }
+  },
+  "required": [
+    "action",
+    "parameters"
+  ],
+  "$defs": {
+    "login_text_file": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\.[tT][xX][tT]$",
+      "description": "本次登记生成的 .txt 文件路径。实际路径和归属由工具核验。"
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": { "type": "string", "minLength": 1 },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "security": {
+          "type": "string",
+          "enum": [
+            "tls",
+            "starttls"
+          ]
+        }
+      },
+      "required": [
+        "host",
+        "port",
+        "security"
+      ]
+    },
+    "list_accounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "description": "列出账户"
+    },
+    "add_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "qq",
+            "exmail",
+            "163",
+            "126",
+            "yeah",
+            "aliyun",
+            "gmail",
+            "outlook",
+            "microsoft365",
+            "icloud",
+            "yahoo",
+            "custom"
+          ],
+          "description": "默认 auto。企业邮箱请选择具体服务商或 custom，OAuth 需指定 gmail、outlook 或 microsoft365。"
+        },
+        "imap": { "$ref": "#/$defs/server" },
+        "smtp": { "$ref": "#/$defs/server" },
+        "file_layout": {
+          "type": "string",
+          "enum": [
+            "single",
+            "split"
+          ]
+        },
+        "open_file": { "type": "boolean" },
+        "auth": {
+          "type": "string",
+          "enum": [
+            "app_password",
+            "password",
+            "oauth2"
+          ],
+          "description": "客户端授权码、密码或浏览器 OAuth。微软默认 oauth2，其他默认 app_password。"
+        },
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "imap",
+            "pop3"
+          ],
+          "description": "默认 imap。pop3 只支持收件箱检索、阅读、下载附件，搭配 SMTP 发件。"
+        },
+        "pop3": { "$ref": "#/$defs/server" }
+      },
+      "required": [
+        "name"
+      ],
+      "if": {
+        "properties": {
+          "provider": {
+            "const": "custom"
+          }
+        },
+        "required": [
+          "provider"
+        ]
+      },
+      "then": {
+        "required": [
+          "smtp"
+        ],
+        "if": {
+          "required": [
+            "protocol"
+          ],
+          "properties": {
+            "protocol": {
+              "const": "pop3"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "pop3"
+          ],
+          "not": {
+            "required": [
+              "imap"
+            ]
+          }
+        },
+        "else": {
+          "required": [
+            "imap"
+          ],
+          "not": {
+            "required": [
+              "pop3"
+            ]
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "imap"
+              ]
+            },
+            {
+              "required": [
+                "smtp"
+              ]
+            },
+            {
+              "required": [
+                "pop3"
+              ]
+            }
+          ]
+        }
+      },
+      "description": "建立待登录账户并生成模板"
+    },
+    "prepare_login": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file_layout": {
+          "type": "string",
+          "enum": [
+            "single",
+            "split"
+          ]
+        },
+        "open_file": { "type": "boolean" }
+      },
+      "description": "为已有账户重新生成填写模板"
+    },
+    "login": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "credentials_file": { "$ref": "#/$defs/login_text_file" },
+        "email_file": { "$ref": "#/$defs/login_text_file" },
+        "auth_code_file": { "$ref": "#/$defs/login_text_file" },
+        "password_file": { "$ref": "#/$defs/login_text_file" },
+        "username_file": { "$ref": "#/$defs/login_text_file" },
+        "client_id_file": { "$ref": "#/$defs/login_text_file" },
+        "client_secret_file": { "$ref": "#/$defs/login_text_file" }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "credentials_file"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "email_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "auth_code_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "password_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "username_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "client_id_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "client_secret_file"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "required": [
+                "email_file"
+              ],
+              "not": {
+                "required": [
+                  "credentials_file"
+                ]
+              },
+              "allOf": [
+                {
+                  "oneOf": [
+                    {
+                      "required": [
+                        "auth_code_file"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "password_file"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "client_id_file"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "仅传本次生成的 .txt 文件路径，不要粘贴明文，不要读取填写后的模板。验证收发成功并保存后自动删除模板，失败保留可重试。"
+    },
+    "get_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "查看非敏感配置和状态"
+    },
+    "update_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "display_name": { "type": "string" },
+        "signature": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "minProperties": 1,
+      "description": "改名、设置发件名、签名或启停"
+    },
+    "test_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "type": "string",
+          "enum": [
+            "imap",
+            "smtp",
+            "both",
+            "pop3"
+          ]
+        }
+      },
+      "description": "测试现有配置，不发信"
+    },
+    "remove_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "confirm"
+      ],
+      "description": "移除本地账户或取消待登录登记"
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 },
+        "query": { "type": "string", "minLength": 1 },
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "cc": { "type": "string", "minLength": 1 },
+        "subject": { "type": "string", "minLength": 1 },
+        "since": {
+          "type": "string",
+          "minLength": 1,
+          "format": "date-time"
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1,
+          "format": "date-time"
+        },
+        "unread": { "type": "boolean" },
+        "flagged": { "type": "boolean" },
+        "has_attachments": { "type": "boolean" },
+        "order": {
+          "type": "string",
+          "enum": [
+            "newest",
+            "oldest"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": { "type": "string", "minLength": 1 },
+        "output_mode": {
+          "type": "string",
+          "enum": [
+            "result",
+            "save",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" }
+      },
+      "description": "支持地址、日期、标题、正文及附件条件。时间带时区，默认 20 项。next_cursor 非空时可续查，即使本页无匹配。"
+    },
+    "read": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": { "type": "string", "minLength": 1 },
+        "mark_read": { "type": "boolean" },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "output_mode": {
+          "type": "string",
+          "enum": [
+            "result",
+            "save",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" },
+        "save_eml": { "type": "boolean" },
+        "save_attachments": {
+          "type": "string",
+          "enum": [
+            "none",
+            "all"
+          ]
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "description": "默认只读预览，mark_read 默认 false。output_mode=save 只返回保存信息，both 同时给正文；save_eml 保存原件。"
+    },
+    "read_thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": { "type": "string", "minLength": 1 },
+        "mark_read": { "type": "boolean" },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "output_mode": {
+          "type": "string",
+          "enum": [
+            "result",
+            "save",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" },
+        "save_eml": { "type": "boolean" },
+        "save_attachments": {
+          "type": "string",
+          "enum": [
+            "none",
+            "all"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_id"
+      ],
+      "description": "以指定邮件为中心按 Message-ID 关联当前文件夹最近 2000 封，返回是否受范围限制。"
+    },
+    "download_attachments": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": { "type": "string", "minLength": 1 },
+        "attachment_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "all": {
+          "const": true,
+          "type": "boolean"
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" }
+      },
+      "required": [
+        "message_id"
+      ],
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "attachment_ids"
+              ]
+            },
+            {
+              "required": [
+                "all"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "下载指定附件或全部附件"
+    },
+    "create_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "new",
+            "reply",
+            "reply_all",
+            "forward"
+          ]
+        },
+        "source_message_id": { "type": "string", "minLength": 1 },
+        "to": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "cc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "bcc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "body_file": { "type": "string", "minLength": 1 },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "attachments": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "include_signature": { "type": "boolean" },
+        "quote_original": { "type": "boolean" },
+        "include_original_attachments": { "type": "boolean" },
+        "save_to": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "mailbox",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 }
+      },
+      "if": {
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "reply",
+              "reply_all",
+              "forward"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "source_message_id"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "source_message_id"
+              ]
+            },
+            {
+              "required": [
+                "include_original_attachments"
+              ]
+            },
+            {
+              "required": [
+                "quote_original"
+              ]
+            }
+          ]
+        }
+      },
+      "not": {
+        "required": [
+          "body",
+          "body_file"
+        ]
+      },
+      "description": "mode=new/reply/reply_all/forward。回复或转发传 source_message_id。正文用 body 或 body_file。attachments 是多个附件路径。默认保存工作区草稿。"
+    },
+    "list_drafts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "mailbox",
+            "both"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": { "type": "string", "minLength": 1 }
+      },
+      "description": "本工具创建的草稿。查其他客户端草稿请按邮箱草稿文件夹搜索。"
+    },
+    "get_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "description": "读取草稿及附件清单"
+    },
+    "update_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 },
+        "to": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "cc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "bcc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "body_file": { "type": "string", "minLength": 1 },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "attachments": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "include_signature": { "type": "boolean" }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "minProperties": 2,
+      "not": {
+        "required": [
+          "body",
+          "body_file"
+        ]
+      },
+      "description": "修改现有草稿"
+    },
+    "preview_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "description": "核对内容，返回当前版本"
+    },
+    "send": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 },
+        "revision": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "draft_id",
+        "revision"
+      ],
+      "description": "仅在用户明确同意后提交预览返回的 draft_id 和 revision。若发送状态不明不要重试。"
+    },
+    "delete_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 },
+        "confirm": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "draft_id",
+        "confirm"
+      ],
+      "description": "删除指定草稿"
+    },
+    "mark": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "read": { "type": "boolean" },
+        "flagged": { "type": "boolean" }
+      },
+      "required": [
+        "message_ids"
+      ],
+      "minProperties": 2,
+      "description": "设置已读或星标"
+    },
+    "move": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "target_folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_ids",
+        "target_folder"
+      ],
+      "description": "移动邮件"
+    },
+    "copy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "target_folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_ids",
+        "target_folder"
+      ],
+      "description": "复制邮件"
+    },
+    "archive": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "message_ids"
+      ],
+      "description": "归档邮件"
+    },
+    "trash": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "message_ids"
+      ],
+      "description": "移入废纸篓"
+    },
+    "restore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "target_folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_ids"
+      ],
+      "description": "从废纸篓恢复"
+    },
+    "list_folders": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "列出文件夹"
+    },
+    "create_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "folder"
+      ],
+      "description": "新建文件夹"
+    },
+    "rename_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 },
+        "new_name": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "folder",
+        "new_name"
+      ],
+      "description": "重命名文件夹"
+    },
+    "delete_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 },
+        "confirm": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "folder",
+        "confirm"
+      ],
+      "description": "删除空文件夹"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list_accounts",
+              "add_account"
+            ]
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "account_id"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "account_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list_accounts"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/list_accounts" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "add_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/add_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "prepare_login"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/prepare_login" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "login"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/login" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "get_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/get_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "update_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/update_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "test_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/test_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "remove_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/remove_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "search"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/search" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "read"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/read" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "read_thread"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/read_thread" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "download_attachments"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/download_attachments" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "create_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/create_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list_drafts"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/list_drafts" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "get_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/get_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "update_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/update_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "preview_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/preview_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "send"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/send" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "delete_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/delete_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "mark"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/mark" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "move"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/move" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "copy"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/copy" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "archive"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/archive" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "trash"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/trash" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "restore"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/restore" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list_folders"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/list_folders" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "create_folder"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/create_folder" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "rename_folder"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/rename_folder" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "delete_folder"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/delete_folder" }
+        }
+      }
+    }
+  ]
+}

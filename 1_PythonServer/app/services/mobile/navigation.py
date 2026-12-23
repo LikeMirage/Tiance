@@ -3,7 +3,6 @@ import asyncio
 from uuid import uuid4
 
 from app.core.errors import BadRequestError
-from app.services.tools.tool_permission_bridge import get_tool_permission_bridge_service
 from .context import COLLECTIONS, resolve_target, new_conversation
 from .catalog_navigation import CatalogNavigation, CATALOG_ACTIONS
 from .menu_state import MenuState, route_origin
@@ -116,10 +115,6 @@ class MobileNavigation:
                 except Exception as exc:
                     await self.host.reply(peer, f"暂停未完成：{getattr(exc, 'message', str(exc))}", target)
             self.host.spawn(stop_and_report())
-        elif action == "permission":
-            request_id = args["request_id"]
-            accepted = await get_tool_permission_bridge_service().submit_decision(request_id, args["decision"])
-            await self.host.reply(peer, "已提交本次权限决定。" if accepted else "该权限请求已结束或已处理。", target)
         elif action in {"files", "clear"}:
             await asyncio.to_thread(resolve_target, target)
             key = self.host.staging_key(peer, target)

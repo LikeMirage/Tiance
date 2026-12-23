@@ -15,7 +15,6 @@ export type WorkspaceStateResponse = {
     | "role_configuration"
     | "theme_configuration"
     | "basics"
-    | "permissions"
     | "examples"
     | "dependencies"
     | "callRecords"

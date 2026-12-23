@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Literal
 
 
@@ -17,7 +16,6 @@ def output_limit_settings_from_payload(payload: dict | None, current: object = N
         "output_limit_action": "retry",
         "output_limit_save_partial": False,
         "output_limit_message": DEFAULT_OUTPUT_LIMIT_MESSAGE,
-        "output_limit_max_recoveries": None,
     }
     if current is not None:
         defaults = {key: getattr(current, key) for key in defaults}
@@ -32,22 +30,4 @@ def output_limit_settings_from_payload(payload: dict | None, current: object = N
     message = payload.get("output_limit_message")
     if isinstance(message, str):
         defaults["output_limit_message"] = message
-    if "output_limit_max_recoveries" in payload:
-        maximum = payload["output_limit_max_recoveries"]
-        if maximum is None or (type(maximum) is int and maximum >= 0):
-            defaults["output_limit_max_recoveries"] = maximum
     return defaults
-
-
-@dataclass(slots=True)
-class OutputLimitRecoveryBudget:
-    """Shared by all model rounds and automatic messages in one user task."""
-
-    used: int = 0
-    last_round_usage_recorded: bool = False
-
-    def consume(self, maximum: int) -> bool:
-        if self.used >= maximum:
-            return False
-        self.used += 1
-        return True

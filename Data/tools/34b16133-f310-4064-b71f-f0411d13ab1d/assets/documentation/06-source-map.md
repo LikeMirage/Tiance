@@ -18,8 +18,6 @@
 | `1_PythonServer/app/services/tools/tool_execution_runtime.py`、`tool_execution_results.py` | 进程环境、cwd、终止、JSON 结果解析 |
 | `1_PythonServer/tiance_runtime.py` | run_tool、模型模态、call_host_capability、list_host_capabilities |
 | `1_PythonServer/app/services/tools/tool_result_content.py`、`tool_resource_uris.py` | 图片内容块和受控 URI |
-| `1_PythonServer/app/domain/tools/parameter_permissions.py`、`permission_policies.py` | 权限类型、范围、默认策略 |
-| `1_PythonServer/app/services/tools/tool_permissions.py`、`tool_permission_bridge.py` | 决策、询问与生命周期 |
 | `1_PythonServer/app/services/tools/client_tool_bridge.py` | 请求、租约、提交、重放和取消 |
 | `1_PythonServer/app/domain/llm/chat.py` | ChatClientToolRequest 等内部合同 |
 | `1_PythonServer/app/services/project/conversation_tool_loop.py`、`conversation_stream_events.py` | 统一执行循环及前端事件序列化 |
@@ -68,7 +66,7 @@
 - 后端 `tests/test_gateway_auth.py`、`test_host_capability_access.py`、`test_gui_tool_suite.py`：认证边界、凭据生命周期和后台助手。
 
 - 后端 `tests/test_tool_registry.py`、`test_tool_project_config_storage.py`、`test_tool_execution.py`、`test_tool_execution_arguments.py`、`test_tiance_runtime.py`。
-- 后端 `tests/test_project_creation_application.py`、`test_conversation_run_manager.py`、`test_tool_permission_runtime.py`、`test_tool_project_scaffolder.py`。
+- 后端 `tests/test_project_creation_application.py`、`test_conversation_run_manager.py`、`test_tool_project_scaffolder.py`。
 - 前端 `tests/tool-project-client-tool.test.mjs`、`client-tool-bridge.test.mjs`、`client-tool-request-single-flight.test.mjs`、`conversation-management-client-tool-registration.test.mjs`。
 - 编辑器定位：前端 `tests/editor-reveal.test.mjs`、`code-editor-reveal.test.mjs`、`editor-tabs-client-tool-registration.test.mjs`、`document-reading.test.mjs`；后端 `tests/test_file_operation_tool_regressions.py` 中 editor_tabs 合同与示例检查。
 

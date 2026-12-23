@@ -10,6 +10,7 @@ from app.domain.tools import (
     ToolExampleSummary,
     ToolSummary,
 )
+from app.infra.tools.tool_project_config_helpers import discard_legacy_parameter_metadata
 from app.infra.tools.tool_project_config_constants import (
     TOOL_EXAMPLES_FILE,
     TOOL_FOLDER_MANIFEST_FILE,
@@ -42,6 +43,7 @@ def load_tool(folder_root: str) -> LoadedTool:
     _read_parallel_flag(manifest.get("execution"))
     _validate_runtime(manifest.get("runtime"))
     input_schema = _read_json_object(root / TOOL_INPUT_SCHEMA_FILE)
+    discard_legacy_parameter_metadata(input_schema)
     output_schema = _read_json_object(root / TOOL_OUTPUT_SCHEMA_FILE)
     examples = _read_examples(root / TOOL_EXAMPLES_FILE)
     name = normalize_tool_name(_read_string(manifest, "name"))

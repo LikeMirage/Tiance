@@ -15,6 +15,7 @@ def resolve_request_headers(
     *,
     model_id: str | None = None,
     session_id: str,
+    cache_affinity_id: str | None = None,
 ) -> dict[str, str]:
     """Resolve data-only header declarations once per logical operation."""
     rules = get_provider_adaptation_rules_repository().resolve(
@@ -28,6 +29,9 @@ def resolve_request_headers(
     for header in rules.request.headers:
         if header.source == "session_id":
             value = session_id
+        elif header.source == "cache_affinity_id":
+            # Standalone requests and provider probes have no conversation lineage.
+            value = cache_affinity_id or session_id
         elif header.source == "client_user_agent":
             value = f"Tiance/{get_settings().app_version}"
         else:

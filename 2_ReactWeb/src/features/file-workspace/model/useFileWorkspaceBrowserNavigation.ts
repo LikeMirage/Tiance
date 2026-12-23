@@ -5,7 +5,7 @@ import { getFileWorkspaceTreeWithTimeout } from "./fileWorkspaceBrowserFileLoade
 import {
   findNode,
   getAncestorFolderPaths,
-  mapFileWorkspaceNode,
+  mapFileWorkspaceNodes,
   normalizeWorkspacePath,
 } from "./fileWorkspaceBrowserTreeModel";
 import type { FileWorkspaceBrowserNode } from "./fileWorkspaceBrowserTreeModel";
@@ -71,7 +71,7 @@ export function useFileWorkspaceBrowserNavigation({
         const response = await getFileWorkspaceTreeWithTimeout(fileWorkspaceApi);
         if (revealRequestId !== revealRequestIdRef.current) return;
         if (activeWorkspaceKeyRef.current !== workspaceKey) return;
-        nodes = response.items.map(mapFileWorkspaceNode);
+        nodes = mapFileWorkspaceNodes(response.items);
         commitTreeData(nodes);
       } catch (err) {
         if (revealRequestId !== revealRequestIdRef.current) return;

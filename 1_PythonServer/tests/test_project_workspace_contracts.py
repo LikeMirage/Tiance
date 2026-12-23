@@ -91,10 +91,11 @@ def test_workspace_state_accepts_tool_dashboard():
     assert request.active_dashboard == "dependencies"
 
 
-def test_workspace_state_accepts_tool_permissions_dashboard():
-    request = ProjectWorkspaceStatePatchRequest(active_dashboard="permissions")
+def test_workspace_state_drops_retired_dashboard():
+    from app.schemas.project.project_files import ProjectWorkspaceStateResponse
+    request = ProjectWorkspaceStateResponse(project_id="p", active_dashboard="permissions")
 
-    assert request.active_dashboard == "permissions"
+    assert request.active_dashboard is None
 
 
 def test_save_text_file_rejects_stale_mtime_without_overwriting(tmp_path):

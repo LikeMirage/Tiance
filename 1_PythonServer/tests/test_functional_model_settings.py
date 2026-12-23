@@ -200,6 +200,7 @@ def test_memory_management_defaults_are_scoped(
     assert "使用 operation=list 读取全部当前有效" in defaults["prompt"]
     assert "必须先完成一次全量读取" in defaults["prompt"]
     assert f"scope={scope}" in defaults["prompt"]
+    assert "reason 可省略" in defaults["prompt"]
     assert f"{memory_label}已核对，无需更新。" in defaults["prompt"]
     assert f"{memory_label}管理已完成。" in defaults["prompt"]
     assert "不得继续、补做、重试或验证历史任务" in defaults["prompt"]

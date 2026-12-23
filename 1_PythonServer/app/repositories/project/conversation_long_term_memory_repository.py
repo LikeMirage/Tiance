@@ -289,10 +289,6 @@ class ProjectConversationLongTermMemoryRepository:
                     temporary_dir,
                     function_session,
                 )
-                self._message_store.write_messages(
-                    temporary_dir,
-                    copied_messages,
-                )
                 write_derived_session_snapshot(
                     source_session_dir,
                     temporary_dir,

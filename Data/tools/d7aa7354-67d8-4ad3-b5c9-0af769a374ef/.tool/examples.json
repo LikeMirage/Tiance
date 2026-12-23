@@ -1,0 +1,20 @@
+[
+  {
+    "title": "视频转文字、生成视频字幕与录音转写",
+    "content": "默认调用：{\"input_path\":\"recordings/会议.m4a\"}。多格式输出：{\"input_path\":\"recordings/会议.mp4\",\"output_dir\":\"transcripts\",\"formats\":[\"json\",\"txt\",\"srt\",\"ass\"]}。必须使用本地原文件路径；视频直接传 MP4、MOV、MKV 等文件，不要先提取音频或转 WAV。工具内部提取第一条音轨、处理切段并经客户端送入语音转写服务；直拷时间戳不兼容时自动从原视频解码提取。结果完整保存在返回的文件路径中，正文不自动塞入工具返回。需要分析时按需读取 JSON 或 TXT。",
+    "enabled": true,
+    "inject_content": false
+  },
+  {
+    "title": "微信语音与 SILK 文件",
+    "content": "直接调用：{\"input_path\":\"远程收件/微信/消息目录/语音.speex\",\"formats\":[\"json\",\"txt\"]}。工具按文件头识别标准 SILK v3 及微信前缀，自动用自带解码器转为临时 WAV，接续普通音频的分段、识别和结果导出。不需 AI 安装解码器、运行命令或生成中间文件，也不要仅凭 .speex 扩展名判定编码；真正的 Speex 仍走常规媒体解码。原文件不改动，正常完成或失败后清理临时解码文件。SILK 预处理目前支持 Windows；缺少解码器、音频损坏或超时会明确失败，不上传半份音频。输出目录和最终文件仍使用原文件名。",
+    "enabled": true,
+    "inject_content": false
+  },
+  {
+    "title": "长音视频分段、超时重试与断点续转",
+    "content": "按每段约 10 分钟在停顿处切分，最多 10 段并行。只重试网络超时或中断的段，最多追加 3 次。服务器按设备和音频内容合并重复识别。失败时使用原 input_path 和 output_dir 再次调用，自动复用已完成分段。也可指定上次返回的实际 job_file 路径，例如 {\"input_path\":\"会议.mp4\",\"resume_job\":\"字幕/会议_asr_abcdefgh/job.json\"}。不要自行重新切片或修改工具。成功后按原顺序合并并校准时间戳。reused_parts 是本地复用段数。",
+    "enabled": true,
+    "inject_content": false
+  }
+]

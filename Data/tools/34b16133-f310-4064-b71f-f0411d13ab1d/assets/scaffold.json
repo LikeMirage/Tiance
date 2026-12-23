@@ -16,10 +16,6 @@
       "target": ".tool/output.schema.json"
     },
     {
-      "source": "assets/template/.tool/permissions.json",
-      "target": ".tool/permissions.json"
-    },
-    {
       "source": "assets/template/.tool/tool.json",
       "target": ".tool/tool.json"
     },
@@ -50,10 +46,6 @@
     {
       "source": "assets/documentation/02-python-runtime.md",
       "target": "docs/tool-development/02-python-runtime.md"
-    },
-    {
-      "source": "assets/documentation/03-permissions.md",
-      "target": "docs/tool-development/03-permissions.md"
     },
     {
       "source": "assets/documentation/04-capability-bridges.md",

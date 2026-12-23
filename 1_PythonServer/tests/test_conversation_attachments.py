@@ -231,7 +231,7 @@ def test_unreferenced_absolute_image_path_is_rejected(tmp_path):
         )
 
 
-def test_fork_copies_inherited_session_attachment(tmp_path):
+def test_fork_keeps_inherited_attachment_after_parent_is_deleted(tmp_path):
     project_repository = _ProjectRepository(str(tmp_path))
     conversation_repository = ProjectConversationRepository(project_repository)
     session = conversation_repository.create_session(
@@ -304,6 +304,13 @@ def test_fork_copies_inherited_session_attachment(tmp_path):
     )
     assert target_attachment.is_file()
     assert target_attachment.read_bytes() == b"\x89PNG\r\n\x1a\nsource"
+    _, parent_path = attachment_repository.read(PROJECT_ID, session.session_id, attachment.uri)
+    assert parent_path.samefile(target_attachment)
+    conversation_repository.delete_session(PROJECT_ID, session.session_id, session_ids=(session.session_id,))
+    assert not parent_path.exists()
+    record, path = attachment_repository.read(PROJECT_ID, fork.session.session_id, attachment.uri)
+    assert record == attachment
+    assert path.read_bytes() == b"\x89PNG\r\n\x1a\nsource"
 
 
 class _ProjectRepository:

@@ -30,6 +30,55 @@ _VALID_PNG = base64.b64decode(
 )
 
 
+def test_explicit_text_targets_outside_workspace(monkeypatch, tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("TIANCE_WORKSPACE_ROOT", str(workspace))
+    writer = _load_tool("external_write", resolve_formal_tool_root("write_text_file"))
+    replace = _load_tool("external_replace", _REPLACE_TEXT)
+    target = tmp_path / "outside folder" / "文件.txt"
+    create = {"file_path": str(target), "content": "one"}
+    assert writer.run({**create, "dry_run": True})["ok"]
+    assert not target.parent.exists()
+    result = writer.run(create)
+    assert result["ok"] and result["data"]["relative_path"] is None
+    assert result["data"]["file_path"] == str(target)
+    assert writer.run(create)["error_info"]["code"] == "OVERWRITE_DENIED"
+    assert writer.run({"file_path": "../outside folder/文件.txt", "operation": "append", "content": " two"})["ok"]
+    assert target.read_text(encoding="utf-8") == "one two"
+    assert writer.run({**create, "operation": "overwrite", "expected_sha256": "bad"})["error_info"]["code"] == "WRITE_CONFLICT"
+    assert target.read_text(encoding="utf-8") == "one two"
+    assert writer.run({**create, "operation": "overwrite"})["ok"]
+    result = replace.run({"file_path": str(target), "old_text": "one", "new_text": "new", "backup": True})
+    assert result["ok"] and result["data"]["relative_path"] is None
+    assert Path(result["data"]["backup_path"]).read_bytes() == b"one"
+    assert target.read_bytes() == b"new"
+    assert not list(workspace.iterdir())
+
+
+def test_patch_inside_and_outside_workspace(monkeypatch, tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("TIANCE_WORKSPACE_ROOT", str(workspace))
+    patch = _load_tool("external_patch", _SAFE_PATCH)
+    target = tmp_path / "outside file.txt"
+    target.write_bytes(b"one\n")
+    diff = (
+        "--- /dev/null\n+++ b/inner.txt\n@@ -0,0 +1 @@\n+inside\n"
+        f"--- {target}\n+++ {target}\n@@ -1 +1 @@\n-one\n+two\n"
+    )
+    assert not patch.run({"patch_text": diff, "expected_sha256_map": {str(target): "bad"}})["ok"]
+    assert not (workspace / "inner.txt").exists()
+    assert target.read_bytes() == b"one\n"
+    result = patch.run({"patch_text": diff})
+    assert result["ok"], result
+    inside, outside = result["data"]["files"]
+    assert inside["relative_path"] == "inner.txt"
+    assert outside["file_path"] == str(target) and outside["relative_path"] is None
+    assert (workspace / "inner.txt").read_bytes() == b"inside\n"
+    assert target.read_bytes() == b"two\n"
+
+
 def test_replace_text_keeps_original_when_atomic_commit_fails(
     monkeypatch,
     tmp_path: Path,

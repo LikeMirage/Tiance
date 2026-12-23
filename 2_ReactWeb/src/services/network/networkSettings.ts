@@ -4,6 +4,15 @@ export type NetworkConnectionMode = "system" | "direct" | "custom_proxy";
 export type ProxyScheme = "http" | "https" | "socks5";
 export type BackendPortMode = "auto" | "fixed";
 
+export type ConnectionPoolSettings = {
+  max_connections: number;
+  max_keepalive_connections: number;
+  long_poll_max_connections: number;
+  long_poll_max_keepalive_connections: number;
+  keepalive_expiry_seconds: number;
+  pool_timeout_seconds: number;
+};
+
 export type NetworkSettings = {
   connection_mode: NetworkConnectionMode;
   proxy_scheme: ProxyScheme;
@@ -12,6 +21,7 @@ export type NetworkSettings = {
   connect_timeout_seconds: number;
   read_timeout_seconds: number;
   stream_timeout_seconds: number;
+  connection_pool: ConnectionPoolSettings;
   backend_port_mode: BackendPortMode;
   fixed_backend_port: number;
   external_access_enabled: boolean;

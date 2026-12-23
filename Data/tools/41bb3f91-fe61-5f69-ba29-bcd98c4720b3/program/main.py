@@ -77,7 +77,6 @@ def resolve_input_path(value: Any, root: Path) -> Path:
     if not path.is_absolute():
         path = root / path
     resolved = path.resolve(strict=False)
-    ensure_inside_workspace(resolved, root, "input_path")
     if not resolved.is_file():
         raise ToolError("INPUT_NOT_FOUND", "输入 DOCX 文件不存在。", {"input_path": str(resolved)})
     if resolved.suffix.lower() != ".docx":
@@ -92,21 +91,9 @@ def resolve_output_path(value: Any, root: Path) -> Path:
     if not path.is_absolute():
         path = root / path
     resolved = path.resolve(strict=False)
-    ensure_inside_workspace(resolved, root, "output_path")
     if resolved.suffix.lower() != ".docx":
         resolved = resolved.with_suffix(".docx")
     return resolved
-
-
-def ensure_inside_workspace(path: Path, root: Path, field_name: str) -> None:
-    try:
-        path.relative_to(root)
-    except ValueError as exc:
-        raise ToolError(
-            "PATH_OUTSIDE_WORKSPACE",
-            f"{field_name} 必须位于工作区内。",
-            {field_name: str(path), "workspace_root": str(root)},
-        ) from exc
 
 
 def ensure_can_write(output_path: Path, *, overwrite: bool) -> None:
@@ -283,8 +270,11 @@ def edit_validation_token(
 
 
 def create_backup(path: Path, root: Path) -> str:
-    relative_path = path.relative_to(root)
-    backup_directory = root / TOOL_BACKUP_ROOT / relative_path.parent
+    backup_directory = (
+        root / TOOL_BACKUP_ROOT / path.parent.relative_to(root)
+        if path.is_relative_to(root)
+        else path.parent
+    )
     backup_directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
     backup_path = backup_directory / f"{path.name}.{stamp}.bak"

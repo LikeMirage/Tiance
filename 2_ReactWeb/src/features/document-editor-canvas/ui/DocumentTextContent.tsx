@@ -46,6 +46,7 @@ const HtmlPreview = lazy(() =>
 );
 
 export function DocumentTextContent({
+  snapshotRef,
   activeTab,
   boundaryKey,
   isCompressionLog,
@@ -69,6 +70,7 @@ export function DocumentTextContent({
   setPreviewOpen,
 }: {
   activeTab: DocumentTab;
+  snapshotRef?: React.Ref<import("../../../entities/editor/model/editorDocument").EditorSnapshot>;
   boundaryKey: string;
   isCompressionLog: boolean;
   isConversationIndex: boolean;
@@ -138,6 +140,8 @@ export function DocumentTextContent({
           <div className="doc-editor__source">
             <EditorLazyBoundary resetKey={boundaryKey}>
               <CodeEditor
+                snapshotRef={snapshotRef}
+                tabId={activeTab.id}
                 value={activeTab.content}
                 languageId={activeTab.languageId}
                 onChange={(content) => onUpdateContent(activeTab.id, content)}

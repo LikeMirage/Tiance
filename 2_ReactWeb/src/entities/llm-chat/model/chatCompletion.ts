@@ -61,7 +61,6 @@ export type ChatCompletionRequest = {
   output_limit_action?: import("./outputLimitPolicy").OutputLimitAction;
   output_limit_save_partial?: boolean;
   output_limit_message?: string;
-  output_limit_max_recoveries?: number | null;
   max_tool_calls?: number;
   client_capabilities?: ChatClientCapability[];
   generation?: {
@@ -118,6 +117,7 @@ export type ChatClientToolRequestEvent = {
   session_id?: string | null;
   timeout_seconds?: number | null;
   model_context?: {
+    desktop_origin?: boolean;
     provider_id?: string | null;
     model_id?: string | null;
     input_modalities?: string[];
@@ -131,28 +131,6 @@ export type ChatClientToolRequestEvent = {
 export type ChatClientCapability = {
   name: string;
   version: number;
-};
-
-export type ChatToolPermissionFactEvent = {
-  tool_name: string;
-  parameter_name: string;
-  permission_type: string;
-  scope: string;
-};
-
-export type ChatToolPermissionRequestEvent = {
-  request_id: string;
-  call_id: string;
-  name: string;
-  project_id?: string | null;
-  session_id?: string | null;
-  facts: ChatToolPermissionFactEvent[];
-};
-
-export type ChatToolPermissionResolutionEvent = {
-  request_id: string;
-  call_id: string;
-  decision: "allow" | "deny";
 };
 
 export type ChatCompletionResponse = {
@@ -183,6 +161,7 @@ export type ChatStreamEvent = (
   }
   | {
     kind: "retry_reset";
+    retry_at?: number | null;
     error?: string | null;
     error_code?: string | null;
     attempt_index?: number | null;
@@ -237,18 +216,6 @@ export type ChatStreamEvent = (
   }
   | {
     kind: "client_tool_request_cancelled";
-    request_id: string;
-  }
-  | {
-    kind: "tool_permission_request";
-    tool_permission_request: ChatToolPermissionRequestEvent;
-  }
-  | {
-    kind: "tool_permission_resolved";
-    tool_permission_resolution: ChatToolPermissionResolutionEvent;
-  }
-  | {
-    kind: "tool_permission_request_cancelled";
     request_id: string;
   }
   | {

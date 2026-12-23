@@ -102,9 +102,11 @@ def test_role_package_validates_exact_files_and_configuration(tmp_path) -> None:
 def test_legacy_role_package_removes_retired_options_on_import(tmp_path) -> None:
     files = _valid_files()
     expected_tools = dict(files["tools.json"])
+    files["tools.json"].update(file_sandbox="workspace", tool_approval_mode="follow_tool_policy")
     files["tools.json"]["sandbox"] = {"enabled": True}
     files["response.json"].update({
         "return_cancelled_messages": False,
+        "output_limit_max_recoveries": 0,
         "return_user_before_cancelled": False,
         "streaming_enabled": False,
         "upstream_retry_count": 3,
@@ -117,6 +119,7 @@ def test_legacy_role_package_removes_retired_options_on_import(tmp_path) -> None
     )
     response = json.loads((extracted / "response.json").read_text(encoding="utf-8"))
 
+    assert "output_limit_max_recoveries" not in response
     assert "return_cancelled_messages" not in response
     assert "return_user_before_cancelled" not in response
     assert response["streaming_enabled"] is False
@@ -274,7 +277,6 @@ def _valid_files() -> dict[str, dict[str, object]]:
             "tools_enabled": True,
             "enabled_tool_names": ["search"],
             "max_tool_calls": 20,
-            "tool_approval_mode": "follow_tool_policy",
         },
     }
 

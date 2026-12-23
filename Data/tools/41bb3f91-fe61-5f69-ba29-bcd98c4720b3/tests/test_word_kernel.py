@@ -1068,6 +1068,25 @@ def test_word_range_content_mismatch_ranks_nearby_approximate_candidate(tmp_path
     assert candidates[0]["similarity"] >= 0.8
 
 
+def test_external_in_place_edit_backs_up_beside_original(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    source = tmp_path / "external.docx"
+    doc = Document()
+    doc.add_paragraph("before")
+    doc.save(source)
+    original = source.read_bytes()
+    result = call(workspace, {
+        "action": "edit", "input_path": str(source), "output_path": str(source),
+        "overwrite": True, "backup": True,
+        "operations": [{"type": "replace_text", "old_text": "before", "new_text": "after"}],
+    })
+    assert result["ok"], result
+    backup = Path(result["data"]["backup_path"])
+    assert backup.parent == tmp_path and backup.read_bytes() == original
+    assert Document(source).paragraphs[0].text == "after"
+
+
 def test_dry_run_checks_overwrite_and_token_includes_write_policy(tmp_path: Path) -> None:
     source = tmp_path / "source.docx"
     output = tmp_path / "output.docx"

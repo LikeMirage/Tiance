@@ -1,11 +1,42 @@
 from __future__ import annotations
 
 import asyncio
+import httpx
 import pytest
 
 from app.domain.llm.chat import ChatCompletionRequest
 from app.infra.llm import chat_remote_client as remote_client_module
 from app.infra.llm.chat_remote_client import ChatRemoteClient
+from app.core.errors import upstream_http_error_message
+from app.domain.llm.response_body import body_chunks
+
+
+@pytest.mark.parametrize("size", [0, 561, remote_client_module.ERROR_PREVIEW_BYTES + 17])
+def test_streamed_429_preserves_reason_retry_header_and_full_audit(monkeypatch, size):
+    prefix = b"monthly usage limit reached"
+    body = prefix.ljust(size, b".")[:size]
+    monkeypatch.setattr(remote_client_module, "get_http_timeout", lambda **kwargs: None)
+    async def respond(request):
+        return httpx.Response(429, headers={"Retry-After": "405207"}, stream=httpx.ByteStream(body))
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            monkeypatch.setattr(remote_client_module, "get_shared_http_client", lambda: client)
+            captured = []
+            async def audit(_request, exchange):
+                captured.append(b"".join(body_chunks(exchange.response_body)))
+            request = ChatCompletionRequest(provider_id="p", model_id="m", messages=())
+            with pytest.raises(httpx.HTTPStatusError) as failure:
+                async for _ in ChatRemoteClient()._stream_body("https://example.test", {}, {}, request=request, on_exchange=audit):
+                    pytest.fail("Error body was sent as model output")
+            assert failure.value.response.headers["Retry-After"] == "405207"
+            assert captured == [body]
+            shown = upstream_http_error_message(failure.value)
+            if not size:
+                assert "429" in shown
+            else:
+                limit = remote_client_module.ERROR_PREVIEW_BYTES
+                assert shown == body[:limit].decode() + ("…" if size > limit else "")
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize('streaming', [False, True])

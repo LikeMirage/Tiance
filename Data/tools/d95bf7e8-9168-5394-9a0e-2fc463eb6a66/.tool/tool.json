@@ -1,13 +1,12 @@
 {
-  "description": "浏览、检索、校验与解压工作区中的 ZIP、7z、RAR，或将文件和目录打包为 ZIP、7z。",
+  "description": "浏览、检索、校验与解压本机的 ZIP、7z、RAR，或将文件和目录打包为 ZIP、7z。",
   "execution": {
     "parallel": false
   },
   "files": {
     "examples": ".tool/examples.json",
     "input_schema": ".tool/input.schema.json",
-    "output_schema": ".tool/output.schema.json",
-    "permissions": ".tool/permissions.json"
+    "output_schema": ".tool/output.schema.json"
   },
   "io": {
     "input": "stdin_json",
@@ -24,6 +23,6 @@
     "type": "python"
   },
   "state": {
-    "enabled": false
+    "enabled": true
   }
 }

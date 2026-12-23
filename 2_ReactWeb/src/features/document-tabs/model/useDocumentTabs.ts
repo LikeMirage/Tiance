@@ -694,7 +694,6 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
   ) => {
     const runtime = registerFileSource(sourceRuntime);
     const basicsTabId = makeToolDashboardTabId(runtime.source.key, "basics");
-    const permissionsTabId = makeToolDashboardTabId(runtime.source.key, "permissions");
     const examplesTabId = makeToolDashboardTabId(runtime.source.key, "examples");
     const dependenciesTabId = makeToolDashboardTabId(runtime.source.key, "dependencies");
     const callRecordsTabId = makeToolDashboardTabId(runtime.source.key, "callRecords");
@@ -704,18 +703,15 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
 
     setTabs((prev) => {
       const existingBasics = prev.find((tab) => tab.id === basicsTabId);
-      const existingPermissions = prev.find((tab) => tab.id === permissionsTabId);
       const existingExamples = prev.find((tab) => tab.id === examplesTabId);
       const existingDependencies = prev.find((tab) => tab.id === dependenciesTabId);
       const existingCallRecords = prev.find((tab) => tab.id === callRecordsTabId);
       const basicsTab = buildToolDashboardTab(runtime.source, title, "basics", existingBasics);
-      const permissionsTab = buildToolDashboardTab(runtime.source, title, "permissions", existingPermissions);
       const examplesTab = buildToolDashboardTab(runtime.source, title, "examples", existingExamples);
       const dependenciesTab = buildToolDashboardTab(runtime.source, title, "dependencies", existingDependencies);
       const callRecordsTab = buildToolDashboardTab(runtime.source, title, "callRecords", existingCallRecords);
       const remaining = prev.filter((tab) =>
         tab.id !== basicsTabId &&
-        tab.id !== permissionsTabId &&
         tab.id !== examplesTabId &&
         tab.id !== dependenciesTabId &&
         tab.id !== callRecordsTabId &&
@@ -724,12 +720,11 @@ export function useDocumentTabs(projectId: string | null, group = "projects", wo
       );
       const sourceIndex = remaining.findIndex((tab) => tab.fileSource?.key === runtime.source.key);
       if (sourceIndex < 0) {
-        return [basicsTab, permissionsTab, examplesTab, dependenciesTab, callRecordsTab, ...remaining];
+        return [basicsTab, examplesTab, dependenciesTab, callRecordsTab, ...remaining];
       }
       return [
         ...remaining.slice(0, sourceIndex),
         basicsTab,
-        permissionsTab,
         examplesTab,
         dependenciesTab,
         callRecordsTab,

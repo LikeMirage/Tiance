@@ -111,9 +111,13 @@ export function useNetworkSettings() {
 }
 
 function settingsEqual(left: NetworkSettings, right: NetworkSettings) {
-  return (Object.keys(left) as Array<keyof NetworkSettings>).every(
-    (key) => left[key] === right[key],
-  );
+  const { connection_pool: leftPool, ...leftSettings } = left;
+  const { connection_pool: rightPool, ...rightSettings } = right;
+  return equalFields(leftSettings, rightSettings) && equalFields(leftPool, rightPool);
+}
+
+function equalFields<T extends object>(left: T, right: T) {
+  return left === right || (Object.keys(left) as Array<keyof T>).every((key) => left[key] === right[key]);
 }
 
 function toErrorMessage(error: unknown, fallback: string) {

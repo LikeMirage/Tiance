@@ -22,13 +22,14 @@ export function formatProjectCreatedAt(
   createdAt: string,
   locale: string,
   fallback: string,
+  format: "datetime" | "date" = "datetime",
 ) {
   const timestamp = Date.parse(createdAt);
   if (Number.isNaN(timestamp)) return fallback;
   return new Intl.DateTimeFormat(locale, {
     day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
+    hour: format === "datetime" ? "2-digit" : undefined,
+    minute: format === "datetime" ? "2-digit" : undefined,
     month: "2-digit",
     year: "numeric",
   }).format(new Date(timestamp));

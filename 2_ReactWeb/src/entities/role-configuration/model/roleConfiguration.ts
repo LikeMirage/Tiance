@@ -59,7 +59,6 @@ export type RoleToolsConfiguration = {
   tools_enabled: boolean;
   enabled_tool_names: string[] | null;
   max_tool_calls: number;
-  tool_approval_mode: "follow_tool_policy" | "auto_allow_ask";
 };
 
 export type RoleConfiguration = {
@@ -165,8 +164,6 @@ function parseSectionPayload<Section extends RoleConfigurationSection>(
         output_limit_save_partial: payload.output_limit_save_partial === true,
         output_limit_message: typeof payload.output_limit_message === "string"
           ? payload.output_limit_message : DEFAULT_OUTPUT_LIMIT_POLICY.output_limit_message,
-        output_limit_max_recoveries: typeof payload.output_limit_max_recoveries === "number"
-          ? integerValue(payload.output_limit_max_recoveries, 0) : null,
         streaming_enabled: booleanValue(payload.streaming_enabled),
         auto_collapse_assistant_process: booleanValue(payload.auto_collapse_assistant_process),
         malformed_tool_call_recovery_enabled: booleanValue(
@@ -208,7 +205,6 @@ function parseSectionPayload<Section extends RoleConfigurationSection>(
         tools_enabled: booleanValue(payload.tools_enabled),
         enabled_tool_names: nullableStringArrayValue(payload.enabled_tool_names),
         max_tool_calls: integerValue(payload.max_tool_calls, 1),
-        tool_approval_mode: toolApprovalModeValue(payload.tool_approval_mode),
       } as RoleConfigurationSectionValueMap[Section];
   }
 }
@@ -244,8 +240,4 @@ function nullableStringArrayValue(value: unknown) {
   if (value === null) return null;
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === "string" && Boolean(item.trim()));
-}
-
-function toolApprovalModeValue(value: unknown): "follow_tool_policy" | "auto_allow_ask" {
-  return value === "follow_tool_policy" ? "follow_tool_policy" : "auto_allow_ask";
 }

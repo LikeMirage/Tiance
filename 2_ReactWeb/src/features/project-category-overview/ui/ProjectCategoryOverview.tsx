@@ -1,5 +1,5 @@
 import { EdgeScrollArea } from "@/shared/ui/edge-scrollbar";
-import { ArrowClockwise } from "@phosphor-icons/react";
+import { ArrowClockwise, Cards } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import type {
@@ -7,10 +7,12 @@ import type {
   ProjectCategory,
   ProjectOverviewItem,
 } from "../../../entities/project/model/project";
+import type { ProjectOverviewLayout, WorkspaceLayoutPreferenceUpdate } from "../../../entities/workspace/model/workspaceLayoutPreferences";
 import { LoadingStrip } from "../../../shared/ui/loading-strip";
 import { OptionSelect, type OptionSelectItem } from "../../../shared/ui/option-select/OptionSelect";
 import { useI18n } from "../../../shared/i18n";
 import { useProjectCategoryOverview } from "../model/useProjectCategoryOverview";
+import { useProjectCardLayout } from "../model/useProjectCardLayout";
 import { useProjectOverviewSessionActions } from "../model/useProjectOverviewSessionActions";
 import { ProjectOverviewCard } from "./ProjectOverviewCard";
 import { ProjectOverviewSessionContextMenu } from "./ProjectOverviewSessionContextMenu";
@@ -24,6 +26,8 @@ type ProjectCategoryOverviewProps = {
   categories: ProjectCategory[];
   categoryId: string | null;
   isActive?: boolean;
+  layout: ProjectOverviewLayout | null;
+  onLayoutPreferenceChange: (update: WorkspaceLayoutPreferenceUpdate) => void;
   maximizedProjectId: string | null;
   onCreateSession: (projectId: string) => Promise<void>;
   onEnterSession: (projectId: string, sessionId: string) => Promise<boolean>;
@@ -45,6 +49,8 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
   categories,
   categoryId,
   isActive = true,
+  layout,
+  onLayoutPreferenceChange,
   maximizedProjectId,
   onCreateSession,
   onEnterSession,
@@ -165,6 +171,10 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
     (category) => category.category_id === categoryId,
   )?.category_kind;
   const overviewKind = selectedCategoryKind ?? categories[0]?.category_kind ?? "project";
+  const { cardLayout, gridRef, toggleLayout } = useProjectCardLayout(
+    layout,
+    onLayoutPreferenceChange,
+  );
 
   const handleCreateSession = useCallback(async (projectId: string) => {
     if (creatingProjectId) return;
@@ -249,6 +259,7 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
   const maximizedProject = maximizedProjectId
     ? projects.find((item) => item.project.project_id === maximizedProjectId) ?? null
     : null;
+  const canSwitchLayout = !maximizedProject;
 
   const renderProjectCard = (project: ProjectOverviewItem) => project.root_unavailable ? (
     <article className="project-category-overview__card" key={project.project.project_id}>
@@ -274,6 +285,7 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
   ) : (
     <ProjectOverviewCard
       key={project.project.project_id}
+      cardLayout={canSwitchLayout && cardLayout}
       creating={creatingProjectId === project.project.project_id}
       isMaximized={maximizedProjectId === project.project.project_id}
       item={project}
@@ -377,7 +389,9 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
 
       {projects.length > 0 ? (
         <EdgeScrollArea
+          viewportRef={gridRef}
           frameClassName="project-category-overview__grid-frame"
+          data-layout={canSwitchLayout ? (cardLayout ? "cards" : "grid") : undefined}
           className={[
             "project-category-overview__grid",
             maximizedProject
@@ -398,6 +412,18 @@ export const ProjectCategoryOverview = memo(function ProjectCategoryOverview({
           )}
         </div>
       )}
+      {canSwitchLayout ? (
+        <button
+          type="button"
+          className="project-category-overview__layout-toggle"
+          aria-pressed={cardLayout}
+          aria-label={t("projectOverview.cardLayout")}
+          title={t(cardLayout ? "projectOverview.switchToGrid" : "projectOverview.switchToCards")}
+          onClick={toggleLayout}
+        >
+          <Cards size={19} weight={cardLayout ? "duotone" : "regular"} aria-hidden="true" />
+        </button>
+      ) : null}
       {isActive && sessionContextMenu && contextMenuSession ? (
         <ProjectOverviewSessionContextMenu
           relations={projects.find(item => item.project.project_id === sessionContextMenu.projectId)?.session_relations ?? []}

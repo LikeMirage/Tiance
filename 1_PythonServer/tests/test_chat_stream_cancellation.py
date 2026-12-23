@@ -41,7 +41,6 @@ from app.services.project.conversation_tool_call_recovery import (
 )
 from app.services.tools.client_tool_bridge import ClientToolResultPayload
 from app.services.tools.tool_execution import PreparedClientToolExecution
-from app.services.tools.tool_permissions import ToolPermissionEvaluation
 
 
 def test_stream_close_persists_partial_assistant_without_rebinding_session_model():
@@ -1011,6 +1010,58 @@ def test_tool_starts_while_blocking_memory_finishes_before_next_model_round():
 
     payloads = asyncio.run(run_test())
     assert any(payload["kind"] == "tool_result" for payload in payloads)
+
+
+@pytest.mark.parametrize("with_tools", [False, True])
+def test_manual_blocking_refreshes_next_dispatch_without_interrupting_previous_round(with_tools):
+    from app.services.project.conversation_memory import BlockingCompaction
+
+    gate = BlockingCompaction()
+    entered, release = asyncio.Event(), asyncio.Event()
+    summary = ChatMessage(role=ChatMessageRole.SYSTEM, content="manual compaction summary")
+
+    class Memory(_FakeMemoryService):
+        def blocking_compaction(self, project_id, session_id):
+            assert (project_id, session_id) == ("project-1", "session-1")
+            return gate
+
+        def build_request_with_compressed_context(self, request):
+            if gate.revision and summary not in request.messages:
+                return replace(request, messages=(summary, *request.messages))
+            return request
+
+    chat = _ToolCallingChatService() if with_tools else _CapturingCompletingChatService()
+    service = ProjectConversationStreamService(chat, _FakeConversationService(), _FakeUsageService(),
+        _FakeNamingService(), Memory(), tool_execution_service=_FakeToolExecutionService(),
+        project_service=_FakeProjectService())
+    original_write = service._write_request_snapshot
+
+    async def finish():
+        await release.wait()
+        gate.task = None
+        gate.revision += 1
+
+    async def write_snapshot(request):
+        await original_write(request)
+        if len(chat.requests) == int(with_tools) and not entered.is_set():
+            gate.task = asyncio.create_task(finish())
+            entered.set()
+
+    service._write_request_snapshot = write_snapshot
+    request = _request()
+    if with_tools:
+        request = replace(request, tools=(_tool_definition("read_text_file"),))
+
+    async def scenario():
+        stream = asyncio.create_task(_collect_payloads(service, request=request))
+        await asyncio.wait_for(entered.wait(), 5)
+        assert len(chat.requests) == int(with_tools)
+        release.set()
+        await asyncio.wait_for(stream, 5)
+        assert len(chat.requests) == int(with_tools) + 1
+        assert summary in chat.requests[-1].messages
+
+    asyncio.run(scenario())
 
 
 def test_tool_starts_while_model_exchange_audit_is_still_being_written():
@@ -3160,9 +3211,6 @@ class _FakeToolExecutionService:
 
     def is_client_tool(self, _tool_name: str) -> bool:
         return False
-
-    def evaluate_permissions(self, _tool_call, *, context):
-        return ToolPermissionEvaluation(decision="allow", facts=())
 
     def execute(self, tool_call, *, context):
         assert context.workspace_root == "C:/work"

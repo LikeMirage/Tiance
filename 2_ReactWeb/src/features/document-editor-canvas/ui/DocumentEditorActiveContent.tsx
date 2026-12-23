@@ -45,6 +45,7 @@ const ConversationBranchDashboard = lazy(() =>
 );
 
 type DocumentEditorActiveContentProps = {
+  snapshotRef?: React.Ref<import("../../../entities/editor/model/editorDocument").EditorSnapshot>;
   activeConversationMessageId: string | null;
   activeConversationSessionId: string | null;
   activeTab: DocumentTab | null;
@@ -138,6 +139,7 @@ export function DocumentEditorActiveContent({
   onSelectExportDirectory,
   onSaveCodeBlock,
   onGenerateMarkdownDocx,
+  snapshotRef,
   onSaveTab,
   onUpdateContent,
   previewOpen,
@@ -306,6 +308,7 @@ export function DocumentEditorActiveContent({
 
   return withTextReferenceMenu(
     <DocumentTextContent
+      snapshotRef={snapshotRef}
       activeTab={activeTab}
       boundaryKey={boundaryKey}
       isCompressionLog={isCompressionLog}

@@ -375,6 +375,17 @@
         "loadTimeout": "会话加载超时，请重试。",
         "empty": "发送消息开始对话。"
       },
+      "compaction": {
+        "open": "压缩",
+        "title": "压缩上下文",
+        "async": "异步压缩",
+        "blocking": "阻塞压缩",
+        "remaining": "距自动压缩还差约 {count} Token",
+        "reached": "已达到自动压缩阈值",
+        "running": "正在压缩…",
+        "disabled": "记忆压缩已关闭",
+        "noHistory": "暂无可压缩的历史消息。"
+      },
       "usage": {
         "aria": "会话 Token 统计",
         "title": "用量统计",
@@ -402,8 +413,6 @@
         "outputLimitRetry": "重试原请求",
         "outputLimitSend": "发送新内容",
         "outputLimitSavePartial": "保存截断前的正文和思考",
-        "outputLimitMaxRecoveries": "最多恢复次数",
-        "outputLimitInheritedCount": "留空沿用上游失败重试次数；0 表示不自动恢复",
         "outputLimitRetrySavedHint": "原请求重试时，保留片段仅供查看，不返回模型。",
         "outputLimitMessage": "自动发送的内容",
         "outputLimitResetMessage": "恢复预设内容",
@@ -449,8 +458,8 @@
         "search": "搜索{scope}",
         "add": "新增{scope}",
         "keywordsPlaceholder": "关键词，用逗号或空格分隔",
-        "reasonPlaceholder": "变更依据（只写明确事实，不推测动机）",
-        "deleteReasonPlaceholder": "删除依据（必填）",
+        "reasonPlaceholder": "变更理由（选填）",
+        "deleteReasonPlaceholder": "删除理由（选填）",
         "reasonUnavailable": "历史事件未记录依据",
         "noProject": "当前没有项目，无法读取长期记忆。",
         "loading": "正在读取长期记忆。",
@@ -614,6 +623,17 @@
         "scheme": "代理协议",
         "host": "代理主机",
         "port": "代理端口"
+      },
+      "pool": {
+        "title": "连接池",
+        "description": "模型等普通请求与后台长轮询分别使用连接池，按需建立连接。排队超时与连接超时分开计时。排队超时填 0 可一直等待，期间可以取消。",
+        "max_connections": "普通连接上限",
+        "max_keepalive_connections": "普通空闲连接保留数",
+        "long_poll_max_connections": "长轮询连接上限",
+        "long_poll_max_keepalive_connections": "长轮询空闲连接保留数",
+        "keepalive_expiry_seconds": "空闲保留时间",
+        "pool_timeout_seconds": "排队超时",
+        "invalid": "连接上限须为正整数，空闲保留数须为 0 到对应上限之间的整数。时间不能为负数。"
       },
       "timeout": {
         "title": "请求超时",

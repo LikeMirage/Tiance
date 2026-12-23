@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "error": {
+      "type": "string"
+    },
+    "error_code": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "text_path": {
+          "type": "string"
+        },
+        "json_path": {
+          "type": "string"
+        },
+        "completed_parts": {
+          "type": "integer"
+        },
+        "duration_seconds": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "ok"
+  ],
+  "additionalProperties": false
+}

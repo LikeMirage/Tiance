@@ -36,7 +36,9 @@ export const ToolsetOverview = memo(function ToolsetOverview({
   toolset,
 }: ToolsetOverviewProps) {
   const [revealingFolderId, setRevealingFolderId] = useState<string | null>(null);
-  const callSummary = useToolsetCallRecordSummary(toolset?.category_id ?? null, { isActive });
+  const callSummary = useToolsetCallRecordSummary(toolset?.category_id ?? null, {
+    isActive: isActive && folders.length > 0,
+  });
   const runtimeSettings = useToolRuntimeSettings();
 
   if (!toolset) {
@@ -73,10 +75,6 @@ export const ToolsetOverview = memo(function ToolsetOverview({
       ) : runtimeSettings.error ? (
         <div className="toolset-overview__inline-error" role="status">
           {runtimeSettings.error}
-        </div>
-      ) : callSummary.state === "loading" && !callSummary.summary ? (
-        <div className="toolset-overview__inline-note" role="status">
-          正在读取调用统计。
         </div>
       ) : null}
 

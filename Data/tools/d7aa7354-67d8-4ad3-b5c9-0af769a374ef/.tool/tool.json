@@ -1,0 +1,29 @@
+{
+  "description": "将视频、录音或微信语音转写为文字和字幕（TXT、JSON、SRT、ASS）。直接传 MP4、MOV、MKV、M4A、MP3、WAV、SILK 等原文件，视频自动提取第一条音轨，无需预先转码。支持长音视频分段并发、超时重试和断点续转。仅上传音频，天策服务端逐段保存识别成功的音频和转写结果。",
+  "execution": {
+    "parallel": false
+  },
+  "files": {
+    "examples": ".tool/examples.json",
+    "input_schema": ".tool/input.schema.json",
+    "output_schema": ".tool/output.schema.json"
+  },
+  "io": {
+    "input": "stdin_json",
+    "output": "stdout_json"
+  },
+  "loading": {
+    "dynamic": true
+  },
+  "name": "speech_transcribe",
+  "registration_name": "音视频转写",
+  "runtime": {
+    "entry": "program/main.py",
+    "host_capabilities": ["speech_transcription"],
+    "timeout_seconds": 3600,
+    "type": "python"
+  },
+  "state": {
+    "enabled": true
+  }
+}

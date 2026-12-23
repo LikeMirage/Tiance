@@ -1,8 +1,10 @@
+from dataclasses import replace
 from time import monotonic
 
 import httpx
 from fastapi import APIRouter, Request
 
+from app.core.errors import local_exception_message
 from app.domain.network_settings import ExternalAccessStatus
 from app.infra.http_client import lease_http_client, get_shared_http_client
 from app.schemas.network_settings import (
@@ -30,9 +32,12 @@ def get_network_settings() -> NetworkSettingsResponse:
 def save_network_settings(
     payload: NetworkSettingsSaveRequest,
 ) -> NetworkSettingsResponse:
-    return NetworkSettingsResponse.from_domain(
-        get_network_settings_service().save_settings(payload.settings.to_domain()),
-    )
+    service = get_network_settings_service()
+    settings = payload.settings.to_domain()
+    if "connection_pool" not in payload.settings.model_fields_set:
+        # Older open windows do not know about the pool controls.
+        settings = replace(settings, connection_pool=service.get_settings().connection_pool)
+    return NetworkSettingsResponse.from_domain(service.save_settings(settings))
 
 
 @router.get("/access", response_model=ExternalAccessStatusResponse)
@@ -79,5 +84,5 @@ async def diagnose_github_connection() -> NetworkDiagnosticResponse:
             ok=False,
             target=_GITHUB_TARGET,
             elapsed_ms=round((monotonic() - started_at) * 1000),
-            error=str(exc),
+            error=local_exception_message(exc),
         )

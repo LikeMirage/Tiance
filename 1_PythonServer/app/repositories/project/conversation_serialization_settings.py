@@ -2,10 +2,7 @@ from __future__ import annotations
 
 from app.domain.llm.output_limit import output_limit_settings_from_payload
 
-from app.domain.project.project_conversation import (
-    ProjectConversationSessionSettings,
-    ProjectConversationToolApprovalMode,
-)
+from app.domain.project.project_conversation import ProjectConversationSessionSettings
 
 
 def _session_settings_from_payload(payload: object) -> ProjectConversationSessionSettings:
@@ -78,10 +75,6 @@ def _session_settings_from_payload(payload: object) -> ProjectConversationSessio
             payload.get("max_tool_calls"),
             default_value=99999,
             minimum=1,
-        ),
-        tool_approval_mode=_optional_tool_approval_mode(
-            payload.get("tool_approval_mode"),
-            default_value="auto_allow_ask",
         ),
     )
 
@@ -213,10 +206,6 @@ def _merge_session_settings(
             if "max_tool_calls" in payload
             else current.max_tool_calls
         ),
-        tool_approval_mode=_optional_tool_approval_mode(
-            payload.get("tool_approval_mode"),
-            default_value=current.tool_approval_mode,
-        ),
     )
 
 
@@ -245,7 +234,6 @@ def _session_settings_to_payload(settings: ProjectConversationSessionSettings) -
         "output_limit_action": settings.output_limit_action,
         "output_limit_save_partial": settings.output_limit_save_partial,
         "output_limit_message": settings.output_limit_message,
-        "output_limit_max_recoveries": settings.output_limit_max_recoveries,
         "temperature": settings.temperature,
         "top_p": settings.top_p,
         "tools_enabled": settings.tools_enabled,
@@ -253,7 +241,6 @@ def _session_settings_to_payload(settings: ProjectConversationSessionSettings) -
         if settings.enabled_tool_names is not None
         else None,
         "max_tool_calls": settings.max_tool_calls,
-        "tool_approval_mode": settings.tool_approval_mode,
     }
     return payload
 
@@ -328,13 +315,3 @@ def _optional_tool_names(
         names.append(name)
         seen.add(name)
     return tuple(names)
-
-
-def _optional_tool_approval_mode(
-    value: object,
-    *,
-    default_value: ProjectConversationToolApprovalMode,
-) -> ProjectConversationToolApprovalMode:
-    if value in {"follow_tool_policy", "auto_allow_ask"}:
-        return value
-    return default_value

@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import lru_cache
 import json
@@ -7,6 +8,7 @@ import sqlite3
 from app.core.config import get_settings
 from app.domain.network_settings import (
     BackendPortMode,
+    ConnectionPoolSettings,
     NetworkConnectionMode,
     NetworkSettings,
     ProxyScheme,
@@ -44,6 +46,7 @@ class NetworkSettingsRepository:
             "connect_timeout_seconds": settings.connect_timeout_seconds,
             "read_timeout_seconds": settings.read_timeout_seconds,
             "stream_timeout_seconds": settings.stream_timeout_seconds,
+            "connection_pool": asdict(settings.connection_pool),
             "backend_port_mode": settings.backend_port_mode.value,
             "fixed_backend_port": settings.fixed_backend_port,
         }
@@ -86,6 +89,9 @@ class NetworkSettingsRepository:
 def _row_to_settings(row: sqlite3.Row) -> NetworkSettings | None:
     try:
         payload = json.loads(str(row["settings_json"]))
+        # Old records used the connect timeout for the pool as well. Keep
+        # their existing wait until the user saves an independent value.
+        pool = payload.get("connection_pool", {"pool_timeout_seconds": float(payload["connect_timeout_seconds"])})
         return NetworkSettings(
             connection_mode=NetworkConnectionMode(str(payload["connection_mode"])),
             proxy_scheme=ProxyScheme(str(payload["proxy_scheme"])),
@@ -94,6 +100,7 @@ def _row_to_settings(row: sqlite3.Row) -> NetworkSettings | None:
             connect_timeout_seconds=float(payload["connect_timeout_seconds"]),
             read_timeout_seconds=float(payload["read_timeout_seconds"]),
             stream_timeout_seconds=float(payload["stream_timeout_seconds"]),
+            connection_pool=ConnectionPoolSettings(**pool),
             backend_port_mode=BackendPortMode(str(payload["backend_port_mode"])),
             fixed_backend_port=int(payload["fixed_backend_port"]),
             external_access_enabled=payload.get("gateway_v2_external_access_enabled") is True,

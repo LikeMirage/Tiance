@@ -219,8 +219,6 @@ def test_contract_and_examples_describe_independent_api():
     assert isinstance(metadata["loading"]["dynamic"], bool)
     assert schema["properties"]["count"]["maximum"] == 50
     assert schema["properties"]["query"]["maxLength"] == 128
-    assert schema["properties"]["query"]["permission_scope"] == "unresolved"
-    assert schema["properties"]["api_key"]["permission_type"] == "credential_use"
     assert schema["properties"]["action"]["enum"] == ["search", "fetch", "configure", "config_info"]
     for path in (TOOL_ROOT / "program").glob("*.py"):
         source = path.read_text(encoding="utf-8")

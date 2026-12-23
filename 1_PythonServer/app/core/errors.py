@@ -92,9 +92,18 @@ def upstream_http_error_message(error: httpx.HTTPStatusError) -> str:
 
 
 def local_exception_message(error: Exception) -> str:
-    """Preserve the local exception text, or its concrete type when text is empty."""
+    """Distinguish a local pool wait from an upstream failure, preserving other errors."""
 
+    if isinstance(error, httpx.PoolTimeout):
+        return "等待本地连接池分配连接超时（PoolTimeout）。"
     return str(error) or type(error).__name__
+
+
+def to_provider_request_error(error: httpx.RequestError) -> AppError:
+    message = local_exception_message(error)
+    if isinstance(error, httpx.PoolTimeout):
+        return AppError(message, code="local_connection_pool_timeout", status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return UpstreamProviderError(message, code="upstream_connection_error")
 
 
 def to_upstream_provider_error(error: httpx.HTTPStatusError) -> UpstreamProviderError:

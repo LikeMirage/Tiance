@@ -210,7 +210,6 @@ WorkspaceDashboardName = Literal[
     "role_configuration",
     "theme_configuration",
     "basics",
-    "permissions",
     "examples",
     "dependencies",
     "callRecords",
@@ -266,6 +265,11 @@ class ProjectWorkspaceStateResponse(WorkspaceTabList):
     open_file_paths: list[str] = Field(default_factory=list)
     active_file_path: str | None = None
     active_dashboard: WorkspaceDashboardName | None = None
+
+    @field_validator("active_dashboard", mode="before")
+    @classmethod
+    def discard_retired_dashboard(cls, value: object) -> object:
+        return None if value == "permissions" else value
 
 
 class ProjectWorkspaceStateReadResponse(ProjectWorkspaceStateResponse):

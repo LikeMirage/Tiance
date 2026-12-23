@@ -60,22 +60,65 @@
   opacity: 0.48;
 }
 
+/* Keep the actions and the two fields on one shared control column. */
+.ai-panel__tool-settings {
+  container: tool-settings / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  --tool-control-width: 14rem;
+}
+
+.ai-panel__tool-settings:lang(zh) { --tool-control-width: 9.5rem; }
+.ai-panel__tool-settings:lang(ru) { --tool-control-width: 17rem; }
+
+.ai-panel__tool-settings > .ai-panel__setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tool-control-width);
+}
+
+.ai-panel__tool-settings .ai-panel__number-input,
+.ai-panel__tool-settings .ai-panel__settings-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.ai-panel__tool-settings .ds-option-select__value {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.35;
+  padding-block: 4px;
+}
+
+@container tool-settings (width < 26rem) {
+  .ai-panel__setting-row:not(:lang(zh)) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
+@container tool-settings (width < 16.5rem) {
+  .ai-panel__tool-settings > .ai-panel__setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
 .ai-panel__tool-bulk-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   min-width: 0;
 }
 
 .ai-panel__tool-bulk-button {
   min-height: 28px;
-  padding: 4px 10px;
+  padding: 4px;
   border: 1px solid var(--color-border-soft);
   border-radius: 4px;
   background: var(--color-surface-input);
   color: var(--color-text-secondary);
   font: inherit;
+  font-size: .76rem;
+  line-height: 1.35;
   cursor: pointer;
   transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }

@@ -57,16 +57,14 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「输入订单编号，查找待核对的订单」。",
-      "permission_type": "none"
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「输入订单编号，查找待核对的订单」。"
     },
     "screenshot_delay_seconds": {
       "type": "number",
       "minimum": 0,
       "maximum": 30,
       "default": 1,
-      "description": "操作全部结束后等待再截图，默认1秒，可设0到30秒（含小数）；0立即截图，等待期间Esc立即取消。截图等待计入调用总时限。",
-      "permission_type": "none"
+      "description": "操作全部结束后等待再截图，默认1秒，可设0到30秒（含小数）；0立即截图，等待期间Esc立即取消。截图等待计入调用总时限。"
     },
     "action": {
       "type": "string",
@@ -75,26 +73,22 @@
         "press_key",
         "hotkey"
       ],
-      "description": "键盘动作。",
-      "permission_type": "ui_control"
+      "description": "键盘动作。"
     },
     "gui_session_id": {
       "type": "string",
       "pattern": "^gui_[a-f0-9]{32}$",
-      "permission_type": "none",
       "description": "gui_inspect start 实际返回的 GUI 会话 ID，不使用示例占位值。"
     },
     "text": {
       "type": "string",
       "maxLength": 100000,
-      "description": "type_text输入的Unicode文本。",
-      "permission_type": "none"
+      "description": "type_text输入的Unicode文本。"
     },
     "key": {
       "type": "string",
       "minLength": 1,
-      "description": "press_key按键名，支持字母、数字、F1-F24及常用控制键。",
-      "permission_type": "none"
+      "description": "press_key按键名，支持字母、数字、F1-F24及常用控制键。"
     },
     "keys": {
       "type": "array",
@@ -104,15 +98,13 @@
       },
       "minItems": 2,
       "maxItems": 8,
-      "description": "hotkey按下顺序，按相反顺序释放。",
-      "permission_type": "none"
+      "description": "hotkey按下顺序，按相反顺序释放。"
     },
     "presses": {
       "type": "integer",
       "minimum": 1,
       "maximum": 20,
       "default": 1,
-      "permission_type": "none",
       "description": "按键重复次数。"
     },
     "interval_ms": {
@@ -120,22 +112,19 @@
       "minimum": 0,
       "maximum": 2000,
       "default": 20,
-      "description": "文本字符或重复按键间隔。",
-      "permission_type": "none"
+      "description": "文本字符或重复按键间隔。"
     },
     "hold_ms": {
       "type": "integer",
       "minimum": 0,
       "maximum": 2000,
       "default": 0,
-      "description": "hotkey全部按下后的保持时间。",
-      "permission_type": "none"
+      "description": "hotkey全部按下后的保持时间。"
     },
     "frame_id": {
       "type": "integer",
       "minimum": 0,
-      "description": "实际观察过的最新Frame ID，不能自动使用后台新截图。",
-      "permission_type": "none"
+      "description": "实际观察过的最新Frame ID，不能自动使用后台新截图。"
     }
   },
   "required": [

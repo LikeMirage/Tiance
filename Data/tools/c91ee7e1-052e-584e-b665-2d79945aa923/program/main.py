@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import http.client
@@ -19,7 +19,8 @@ from urllib.parse import unquote, urlparse
 from zipfile import ZipFile
 
 from mineru_result_download import ResultDownloadError, download_result_bytes
-from pdf_ocr_policy import OCR_MODES, OcrDependencyMissingError, decide_ocr
+from pdf_ocr_policy import OCR_MODES, OcrDecision, OcrDependencyMissingError, plan_ocr
+from pdf_parts import MAX_PDF_PAGES, PdfPart, join_structure, split_pdf
 from tiance_runtime import run_tool
 from vision_selection import select_vision_images, should_force_ocr_rerun
 
@@ -263,11 +264,10 @@ def prepare_options(payload: dict[str, Any]) -> ParseOptions:
         )
 
     output_root = resolve_path(payload.get("output_root"), root)
-    ensure_inside(output_root, root, "OUTPUT_OUTSIDE_WORKSPACE", "输出根目录必须在工作区内。")
     output_name = str(payload.get("output_folder_name") or "").strip()
     folder_name = sanitize_folder_name(output_name or source_file.stem)
     output_dir = (output_root / folder_name).resolve(strict=False)
-    ensure_inside(output_dir, root, "OUTPUT_OUTSIDE_WORKSPACE", "输出目录必须在工作区内。")
+    ensure_inside(output_dir, output_root, "INVALID_OUTPUT_DIRECTORY", "结果目录必须位于指定的输出根目录内。")
 
     ocr_mode = str(payload.get("ocr_mode") or "auto").strip().lower()
     if ocr_mode not in OCR_MODES:
@@ -1259,13 +1259,80 @@ def meaningful_markdown_char_count(markdown: str) -> int:
     return sum(1 for character in markdown_to_plain_text(markdown) if character.isalnum())
 
 
+def parse_with_ocr(options: ParseOptions, config: ToolConfig, decision: OcrDecision, warnings: list[str]) -> list[MineruAttempt]:
+    first = execute_mineru_attempt(options, config, is_ocr=decision.enabled, attempt=1)
+    selection = select_vision_images(
+        first.referenced_image_paths, content_list_path=first.content_list_path,
+        known_page_count=decision.page_count, source_suffix=options.source_file.suffix,
+        analyze_full_page_images=options.analyze_full_page_images,
+    )
+    if should_force_ocr_rerun(
+        selection=selection, markdown_text_chars=meaningful_markdown_char_count(first.markdown),
+        ocr_mode=options.ocr_mode, ocr_enabled=first.is_ocr,
+    ):
+        warnings.append(f"{options.source_file.name} 首次结果疑似漏识别，已开启 OCR 重新解析一次。")
+        return [first, execute_mineru_attempt(options, config, is_ocr=True, attempt=2)]
+    return [first]
+
+
+def merge_part_artifacts(parts: list[tuple[PdfPart, MineruAttempt]], directory: Path) -> None:
+    images = directory / "images"
+    images.mkdir(parents=True)
+    sections = []
+    structures = {key: [] for key, _, _ in STRUCTURED_ARTIFACTS}
+    for part, result in parts:
+        root = result.extracted_root
+        names = {}
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
+                name = f"p{part.first}-{len(names) + 1}{path.suffix.lower()}"
+                shutil.copyfile(path, images / name)
+                names[path.relative_to(root).as_posix()] = f"images/{name}"
+
+        def resolver(origin, root=root, names=names):
+            def resolve(reference):
+                relative = normalize_markdown_image_reference(origin, root, reference)
+                return names.get(relative, reference)
+            return resolve
+
+        resolve = resolver(result.full_md_path)
+        sections.append(MARKDOWN_IMAGE_PATTERN.sub(
+            lambda m: f"![{m.group(1)}]({resolve(m.group(2))})", result.markdown,
+        ).strip())
+        for key, suffix, _ in STRUCTURED_ARTIFACTS:
+            path = find_artifact_by_suffix(root, suffix)
+            if path:
+                structures[key].append((path, part.first - 1, resolver(path)))
+    for key, _, name in STRUCTURED_ARTIFACTS:
+        entries = structures[key]
+        if entries:
+            if len(entries) != len(parts):
+                raise ToolError("INCOMPLETE_STRUCTURE", f"部分 PDF 分段未返回 {name}，无法生成完整结构。")
+            try:
+                join_structure(entries, directory / name)
+            except ValueError as exc:
+                raise ToolError("INVALID_STRUCTURE", str(exc)) from exc
+    (directory / "full.md").write_text("\n\n".join(sections) + "\n", encoding="utf-8")
+
+
 def run(payload: dict[str, Any]) -> dict[str, Any]:
     warnings: list[str] = []
     try:
         options = prepare_options(payload)
         config = ensure_tool_config(options)
         try:
-            ocr_decision = decide_ocr(options.source_file, options.ocr_mode)
+            decisions = plan_ocr(options.source_file, options.ocr_mode, MAX_PDF_PAGES)
+            ocr_decision = decisions[0]
+            if len(decisions) > 1:
+                ocr_decision = OcrDecision(
+                    mode=options.ocr_mode, applicable=True, enabled=any(d.enabled for d in decisions),
+                    reason="按各 PDF 分段分别确定 OCR。",
+                    page_count=sum(d.page_count for d in decisions),
+                    text_page_count=sum(d.text_page_count for d in decisions),
+                    unknown_page_count=sum(d.unknown_page_count for d in decisions),
+                    scan_candidate_count=sum(d.scan_candidate_count for d in decisions),
+                    meaningful_char_count=sum(d.meaningful_char_count for d in decisions),
+                )
         except OcrDependencyMissingError as exc:
             raise ToolError("DEPENDENCY_MISSING", str(exc)) from exc
         except Exception as exc:
@@ -1283,40 +1350,51 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         copied_source = options.output_dir / "source" / options.source_file.name
         shutil.copy2(options.source_file, copied_source)
 
-        attempts = [
-            execute_mineru_attempt(
-                options,
-                config,
-                is_ocr=ocr_decision.enabled,
-                attempt=1,
-            )
-        ]
-        final_attempt = attempts[-1]
-        initial_selection = select_vision_images(
-            final_attempt.referenced_image_paths,
-            content_list_path=final_attempt.content_list_path,
-            known_page_count=ocr_decision.page_count,
-            source_suffix=options.source_file.suffix,
-            analyze_full_page_images=options.analyze_full_page_images,
-        )
-        if should_force_ocr_rerun(
-            selection=initial_selection,
-            markdown_text_chars=meaningful_markdown_char_count(final_attempt.markdown),
-            ocr_mode=options.ocr_mode,
-            ocr_enabled=final_attempt.is_ocr,
-        ):
-            warnings.append("首次结果疑似把扫描页当成整页图片，已强制开启 OCR 重新解析一次。")
-            attempts.append(execute_mineru_attempt(options, config, is_ocr=True, attempt=2))
+        parts_root = copied_source.parent / "parts"
+        try:
+            parts = split_pdf(copied_source, parts_root, ocr_decision.page_count)
+        except Exception as exc:
+            raise ToolError("PDF_SPLIT_FAILED", f"无法检查或拆分 PDF：{exc}") from exc
+        part_details = []
+        if parts:
+            results = []
+            attempts = []
+            for part, decision in zip(parts, decisions, strict=True):
+                span = {"first_page": part.first, "last_page": part.last}
+                update_status(options.output_dir, "mineru_part", f"解析原文第 {part.first}–{part.last} 页", span)
+                part_options = replace(options, source_file=part.source, output_dir=part.source.with_suffix(""))
+                part_options.output_dir.mkdir()
+                try:
+                    batch = parse_with_ocr(part_options, config, decision, warnings)
+                except ToolError as exc:
+                    raise ToolError(exc.code, f"第 {part.first}–{part.last} 页：{exc.message}", {**exc.details, **span}) from exc
+                attempts.extend(batch)
+                latest = batch[-1]
+                results.append((part, latest))
+                part_details.append({**span, "task_ref": latest.task_ref, "data_id": latest.data_id,
+                                     "ocr_enabled": latest.is_ocr, "attempt_count": len(batch)})
+            extracted_root = parts_root / "merged"
+            merge_part_artifacts(results, extracted_root)
+            full_md_path = extracted_root / "full.md"
+            markdown = full_md_path.read_text(encoding="utf-8")
+            referenced_image_paths = collect_markdown_image_references(markdown, full_md_path, extracted_root)
+            content_list_path = find_artifact_by_suffix(extracted_root, "_content_list.json")
+            # Keep the first remote task ID for callers of the single-task interface.
+            final_attempt = results[0][1]
+            page_count = parts[-1].last
+            actual_ocr = any(result.is_ocr for _, result in results)
+        else:
+            attempts = parse_with_ocr(options, config, ocr_decision, warnings)
             final_attempt = attempts[-1]
-
-        extracted_root = final_attempt.extracted_root
-        full_md_path = final_attempt.full_md_path
-        markdown = final_attempt.markdown
-        referenced_image_paths = final_attempt.referenced_image_paths
+            extracted_root, full_md_path = final_attempt.extracted_root, final_attempt.full_md_path
+            markdown, referenced_image_paths = final_attempt.markdown, final_attempt.referenced_image_paths
+            content_list_path = final_attempt.content_list_path
+            page_count, actual_ocr = ocr_decision.page_count, final_attempt.is_ocr
+        rerun_count = len(attempts) - (len(parts) or 1)
         vision_selection = select_vision_images(
             referenced_image_paths,
-            content_list_path=final_attempt.content_list_path,
-            known_page_count=ocr_decision.page_count,
+            content_list_path=content_list_path,
+            known_page_count=page_count,
             source_suffix=options.source_file.suffix,
             analyze_full_page_images=options.analyze_full_page_images,
         )
@@ -1341,7 +1419,10 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         write_json(image_analysis_path, image_results)
 
         image_dir = options.output_dir / "images"
-        image_link_mapping = copy_images_to_output(extracted_root, image_dir, referenced_image_paths)
+        output_image_paths = referenced_image_paths
+        if parts:
+            output_image_paths = [p.relative_to(extracted_root).as_posix() for p in (extracted_root / "images").iterdir()]
+        image_link_mapping = copy_images_to_output(extracted_root, image_dir, output_image_paths)
         document_markdown = build_vision_markdown(markdown, image_results, full_md_path, extracted_root, image_link_mapping)
         document_markdown_path = options.output_dir / f"{sanitize_folder_name(options.source_file.stem)}.md"
         document_markdown_path.write_text(document_markdown, encoding="utf-8")
@@ -1364,10 +1445,12 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
                 "task_ref": final_attempt.task_ref,
                 "data_id": final_attempt.data_id,
                 "status": final_attempt.status,
+                **({"parts": part_details} if parts else {}),
                 "ocr": {
                     **ocr_decision.to_dict(),
-                    "actual_enabled": final_attempt.is_ocr,
-                    "rerun_count": len(attempts) - 1,
+                    "page_count": page_count,
+                    "actual_enabled": actual_ocr,
+                    "rerun_count": rerun_count,
                 },
                 "attempts": [
                     {
@@ -1456,8 +1539,9 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
                 "task_ref": final_attempt.task_ref,
                 "data_id": final_attempt.data_id,
                 "model_version": final_attempt.model_version,
-                "ocr_enabled": final_attempt.is_ocr,
-                "ocr_rerun_count": len(attempts) - 1,
+                "ocr_enabled": actual_ocr,
+                "ocr_rerun_count": rerun_count,
+                **({"parts": part_details} if parts else {}),
             },
             "image_analysis": {
                 "total": len(image_results),

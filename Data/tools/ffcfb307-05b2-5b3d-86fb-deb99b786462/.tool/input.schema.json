@@ -4,14 +4,12 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「为本次报价核对会话命名」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「为本次报价核对会话命名」。"
     },
     "title": {
       "type": "string",
       "minLength": 1,
-      "description": "根据已有会话内容生成的最终标题。",
-      "permission_type": "tiance_data_write"
+      "description": "根据已有会话内容生成的最终标题。"
     }
   },
   "required": [

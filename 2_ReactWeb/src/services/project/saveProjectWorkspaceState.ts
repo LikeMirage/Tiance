@@ -5,13 +5,12 @@ const pendingWrites = new Map<string, Promise<WorkspaceStateResponse>>();
 
 const pendingReads = new Map<string, Promise<WorkspaceStateResponse>>();
 
-export async function finishWorkspaceWrites() {
-  if (!pendingWrites.size) return;
-  // Give queued tab preferences a chance to finish on exit even when the backend is slow.
+export async function finishWorkspaceWrites(layoutWrites: Promise<void>) {
+  // Give queued tab and layout preferences a chance to finish on exit even when the backend is slow.
   let timer: number | undefined;
   try {
     await Promise.race([
-      Promise.allSettled(pendingWrites.values()),
+      Promise.allSettled([layoutWrites, ...pendingWrites.values()]),
       new Promise<void>(resolve => { timer = window.setTimeout(resolve, 2500); }),
     ]);
   } finally {

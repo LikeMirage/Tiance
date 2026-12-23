@@ -12,6 +12,7 @@ from typing import Any, BinaryIO
 from zlib import compressobj
 
 from app.domain.llm.response_body import ResponseBody, body_chunks
+from app.repositories.project.conversation_compression import zstd_encoder
 
 BLOCK_MIN_BYTES = 1024
 TEXT_CHUNK_CHARS = 16 * 1024
@@ -130,7 +131,9 @@ def prepare_audit_snapshot(payload: dict[str, Any]) -> PreparedAuditSnapshot:
             # spill too. Raw text and complete JSON are never accumulated here.
             output = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
             try:
-                compressor = compressobj(wbits=31)
+                # response_text produces AuditText for both UTF-8 and binary HTTP
+                # responses. Other blocks and the v2 snapshot tree stay gzip.
+                compressor = zstd_encoder().compressobj() if isinstance(value, AuditText) else compressobj(wbits=31)
                 digest = sha256(kind.encode() + b"\0")
                 size = 0
                 small = bytearray()

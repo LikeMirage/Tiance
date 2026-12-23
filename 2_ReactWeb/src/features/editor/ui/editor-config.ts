@@ -6,6 +6,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
+import { cpp } from "@codemirror/lang-cpp";
 import { bracketMatching, indentOnInput } from "@codemirror/language";
 import { highlightSelectionMatches } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
@@ -32,6 +33,7 @@ const languageExtensions: Record<DocumentLanguage, () => Extension> = {
   javascript,
   typescript: javascript,
   python,
+  c: cpp,
   html: () => html(),
   css,
   json,

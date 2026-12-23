@@ -21,7 +21,7 @@
 
 平台按能力名称和版本分发，不按某个具体工具名分支。清单里随便写一个能力名称不会产生实现；前端必须实际登记。一个能力可以被不同调用名的工具复用。新增 client 工具的 Python 入口不会自动被执行，实际程序是已登记的前端执行器。
 
-调用过程：模型 tool call → 后端校验参数、权限、启用与能力兼容 → 创建 client 请求 → 前端领取请求 → 执行已有产品 API/界面操作 → 提交标准结果 → 后端继续工具循环。
+调用过程：模型 tool call → 后端校验参数、启用状态与能力兼容 → 创建 client 请求 → 前端领取请求 → 执行已有产品 API/界面操作 → 提交标准结果 → 后端继续工具循环。
 
 请求上下文包括 request_id、call_id、name、arguments、调用方 project_id/session_id、timeout_seconds、model_context、client_capability，以及 tool_project_id。最后一项是后端从注册表确定的“被调用工具项目”，不能由模型参数伪造，也不能与调用方项目混用。动态工具执行时它指向实际目标工具。
 
@@ -148,7 +148,7 @@ clone_session 使用调用会话为源，默认选最后一条已完成用户消
 }
 ```
 
-`host_capabilities` 是可选数组，省略或空数组表示不申请宿主权限。只能填当前注册表中的能力名称；未知名称、非数组、非字符串元素都会使配置校验失败。非 Python 执行类型不能声明非空数组。需要多个能力可以列出多个，但应只声明业务实际需要的能力。它不属于模型输入参数，也不替代 input.schema.json 的参数权限。
+`host_capabilities` 是可选数组，省略或空数组表示不申请宿主权限。只能填当前注册表中的能力名称；未知名称、非数组、非字符串元素都会使配置校验失败。非 Python 执行类型不能声明非空数组。需要多个能力可以列出多个，但应只声明业务实际需要的能力。它不属于模型输入参数，在 runtime 中声明。
 
 入口示例（实际工具的输入 Schema 须声明 tool_name）：
 
@@ -167,7 +167,7 @@ if __name__ == "__main__":
     run_tool(main)
 ```
 
-平台先检查工具启用、会话选择、参数与权限，然后从实际目标工具的配置读取声明，签发本次调用的短期凭据。凭据绑定能力集合、工具项目、调用 ID、调用方项目/会话、模型上下文和运行身份；工具运行成功、失败或取消后都会撤销。动态执行时按被执行工具自己的声明授权，不继承外层工具的全部权限。
+平台先检查工具启用、会话选择、参数，然后从实际目标工具的配置读取声明，签发本次调用的短期凭据。凭据绑定能力集合、工具项目、调用 ID、调用方项目/会话、模型上下文和运行身份；工具运行成功、失败或取消后都会撤销。动态执行时按被执行工具自己的声明授权，不继承外层工具的全部权限。
 
 SDK 从环境读取 `TIANCE_API_BASE_URL` 和 `TIANCE_HOST_CAPABILITY_TOKEN`，发送受限 POST 请求。不要把 token 写进 input.schema、返回给 AI、保存到工具配置或打印日志。手动运行程序不会自动获得授权；不要复制浏览器 Cookie 或全局网关密钥来补齐它。
 
@@ -189,6 +189,7 @@ SDK 从环境读取 `TIANCE_API_BASE_URL` 和 `TIANCE_HOST_CAPABILITY_TOKEN`，�
 | `memory_management` | `/memory/management/tool` | 调用方项目记忆与全局记忆管理 |
 | `conversation_naming` | `/tools/capabilities/conversation-naming` | 自动命名功能会话向其来源会话提交标题；目标取自授权与分支关系 |
 | `tool_catalog` | `/tools/capabilities/catalog` | 读取本次调用范围内工具的参数和案例 |
+| `speech_transcription` | `/tools/capabilities/speech-transcription` | 仅授权给 `speech_transcribe`，按单段音频的 SHA-256 和字节数签发一次性上传凭证 |
 | `external_messaging` | `/tools/capabilities/external-messaging` | 列出脱敏机器人连接，向显式目标聊天单向发送纯文本或文件；支持 Telegram、飞书、微信 |
 | `run_status` | `/tools/capabilities/run-status` | 只读查询所属生成任务，也可申请短期观察租约 |
 
@@ -196,7 +197,7 @@ SDK 从环境读取 `TIANCE_API_BASE_URL` 和 `TIANCE_HOST_CAPABILITY_TOKEN`，�
 
 ### 各类能力的请求方式
 
-下列是能力端点的请求体示例，不能原样当成任意工具的输入 Schema。业务工具可以提供更适合用户的参数，再转换为能力请求；仍须保留真实操作对应的参数权限。
+下列是能力端点的请求体示例，不能原样当成任意工具的输入 Schema。业务工具可以提供更适合用户的参数，再转换为能力请求。
 
 **供应商鉴权与会话模型**
 
@@ -227,7 +228,7 @@ call_host_capability("github_repositories", {"action": "list_repositories"}, tim
 
 **记忆与工具资料：**
 
-自动命名的提交示例：`call_host_capability("conversation_naming", {"title": "订单汇总与核对"}, timeout_seconds=30)`。请求只接收 title，不能传入项目或会话 ID；当前调用必须属于有效的自动命名功能会话，后端核对任务、父节点和手动命名状态。普通会话即使声明此能力也不能冒充命名任务。标准工具是 `submit_conversation_title`，不再通过前端会话管理动作提交。工具的普通启用、参数权限和执行时限仍然生效。
+自动命名的提交示例：`call_host_capability("conversation_naming", {"title": "订单汇总与核对"}, timeout_seconds=30)`。请求只接收 title，不能传入项目或会话 ID；当前调用必须属于有效的自动命名功能会话，后端核对任务、父节点和手动命名状态。普通会话即使声明此能力也不能冒充命名任务。标准工具是 `submit_conversation_title`，不再通过前端会话管理动作提交。工具的普通启用、参数校验和执行时限仍然生效。
 
 ```python
 call_host_capability("memory_management", {"operation": "list", "scope": "project"}, timeout_seconds=20)
@@ -257,7 +258,7 @@ watch 返回绑定该任务的只读 token 和 lease_seconds（当前 90 秒）�
 
 ### 授权边界与常见排错
 
-能力声明属于安装工具时信任的配置，天策没有 Python 沙箱；它让宿主接口的权限和目标明确，并不把不可信 Python 程序变成安全程序。它也不会替用户开启工具、跳过参数权限或解除会话工具选择。
+能力声明属于安装工具时信任的配置，天策没有 Python 沙箱；它让宿主接口的权限和目标明确，并不把不可信 Python 程序变成安全程序。它也不会替用户开启工具或解除会话工具选择。
 
 - 缺少宿主授权：检查 runtime.host_capabilities、是否经平台执行、是否已加载新配置，以及所需模型上下文是否存在。
 - 401 / 授权过期：检查调用是否已经结束、token 是否属于对应能力；不要将本次 token 持久保存供下次使用。

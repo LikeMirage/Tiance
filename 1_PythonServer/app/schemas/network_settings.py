@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.domain.network_settings import (
     DEFAULT_NETWORK_SETTINGS,
     BackendPortMode,
+    ConnectionPoolSettings,
     NetworkConnectionMode,
     NetworkSettings,
     ProxyScheme,
@@ -22,9 +23,10 @@ class NetworkSettingsPayload(BaseModel):
     backend_port_mode: BackendPortMode
     fixed_backend_port: int = Field(ge=1, le=65535)
     external_access_enabled: bool
+    connection_pool: ConnectionPoolSettings = DEFAULT_NETWORK_SETTINGS.connection_pool
 
     def to_domain(self) -> NetworkSettings:
-        return NetworkSettings(**self.model_dump())
+        return NetworkSettings(**self.model_dump(exclude={"connection_pool"}), connection_pool=self.connection_pool)
 
     @classmethod
     def from_domain(cls, settings: NetworkSettings) -> "NetworkSettingsPayload":
@@ -39,6 +41,7 @@ class NetworkSettingsPayload(BaseModel):
             backend_port_mode=settings.backend_port_mode,
             fixed_backend_port=settings.fixed_backend_port,
             external_access_enabled=settings.external_access_enabled,
+            connection_pool=settings.connection_pool,
         )
 
 

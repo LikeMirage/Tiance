@@ -23,11 +23,14 @@ def ensure_version(connection: sqlite3.Connection, target: int) -> None:
     from app.migrations.project_db.v6_to_v7 import upgrade as upgrade_indexes
     from app.migrations.project_db.v7_to_v8 import upgrade as upgrade_payloads
     from app.migrations.project_db.v8_to_v9 import upgrade as group_child_sessions
+    from app.migrations.project_db.v9_to_v10 import upgrade as remove_recovery_limit
+    from app.migrations.project_db.v10_to_v11 import upgrade as compress_conversation_payloads
+    from app.migrations.project_db.v11_to_v12 import upgrade as share_inherited_messages
 
     tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    required = {"conversation_schema", "conversation_meta", "conversation_sessions", "conversation_messages",
+    required = {"conversation_schema", "conversation_meta", "conversation_sessions",
                 "conversation_session_documents", "conversation_session_events", "conversation_project_events"}
-    if not required <= tables:
+    if not required <= tables or not ({"conversation_messages", "conversation_message_entries"} & tables):
         raise RuntimeError("Unsupported project database structure; original data was preserved.")
     migrate(
         connection, database="project conversation", target=target, read_version=read_version,
@@ -40,5 +43,8 @@ def ensure_version(connection: sqlite3.Connection, target: int) -> None:
             Migration(6, 7, "compression_record_indexes", upgrade_indexes),
             Migration(7, 8, "legacy_payload_contracts", upgrade_payloads),
             Migration(8, 9, "child_session_folders", group_child_sessions),
+            Migration(9, 10, "remove_output_recovery_limit", remove_recovery_limit),
+            Migration(10, 11, "compress_conversation_payloads", compress_conversation_payloads),
+            Migration(11, 12, "share_inherited_messages", share_inherited_messages),
         ),
     )

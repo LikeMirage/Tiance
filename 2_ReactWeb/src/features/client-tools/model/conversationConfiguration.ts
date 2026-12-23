@@ -43,13 +43,11 @@ const CONFIGURABLE_SETTING_KEYS = [
   "output_limit_action",
   "output_limit_save_partial",
   "output_limit_message",
-  "output_limit_max_recoveries",
   "temperature",
   "top_p",
   "tools_enabled",
   "enabled_tool_names",
   "max_tool_calls",
-  "tool_approval_mode",
 ] as const satisfies readonly (keyof ConfigurableConversationSettings)[];
 
 type MissingConfigurableSettingKey = Exclude<

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from functools import lru_cache
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -566,9 +567,17 @@ def _find_windows_app_path_from_registry(executable_name: str) -> Path | None:
     return None
 
 
-def _sort_key(entry: Path) -> tuple[int, str]:
-    is_dir = entry.is_dir()
-    return (0 if is_dir else 1, entry.name.lower())
+def _number_key(match: re.Match[str]) -> str:
+    # Match fileWorkspaceBrowserTreeModel.ts. Compare significant length, digits,
+    # then padding, without converting long identifiers to floating point.
+    raw = match[0]
+    digits = raw.lstrip("0") or "0"
+    return f"0{len(digits):04d}{digits}{len(raw):04d}"
+
+
+def _sort_key(entry: Path) -> tuple[int, str, str]:
+    name = re.sub(r"[0-9]+", _number_key, entry.name.lower())
+    return (0 if entry.is_dir() else 1, name, entry.name)
 
 
 def _validate_entry_name(name: str) -> str:

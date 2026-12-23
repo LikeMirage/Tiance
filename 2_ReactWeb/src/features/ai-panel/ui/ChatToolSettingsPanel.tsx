@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { ConversationSessionSettings } from "../../../entities/llm-chat/model/conversation";
 import { subscribeToolCatalogChanges } from "../../../entities/tool/model/toolCatalogEvents";
 import { useI18n } from "../../../shared/i18n";
-import { OptionSelect } from "../../../shared/ui/option-select/OptionSelect";
 import {
   getToolSummaries,
   type ToolSummary,
@@ -17,7 +16,7 @@ type Props = {
 };
 
 export function ChatToolSettingsPanel({ onChange, settings }: Props) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [tools, setTools] = useState<ToolSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -89,7 +88,7 @@ export function ChatToolSettingsPanel({ onChange, settings }: Props) {
   };
 
   return (
-    <div className="ai-panel__settings">
+    <div className="ai-panel__settings ai-panel__tool-settings" lang={language}>
       <div className="ai-panel__setting-group">
         <div className="ai-panel__tool-settings-heading">
           <span className="ai-panel__setting-group-title">{t("aiPanel.toolSettings.title")}</span>
@@ -132,27 +131,6 @@ export function ChatToolSettingsPanel({ onChange, settings }: Props) {
         value={settings.max_tool_calls}
         onCommit={(value) => onChange({ max_tool_calls: value })}
       />
-      <div className="ai-panel__setting-row">
-        <span className="ai-panel__setting-label">{t("aiPanel.toolSettings.approvalMode")}</span>
-        <OptionSelect
-          ariaLabel={t("aiPanel.toolSettings.approvalMode")}
-          className="ai-panel__settings-select"
-          floating
-          options={[
-            {
-              label: t("aiPanel.toolSettings.approvalFollowPolicy"),
-              value: "follow_tool_policy",
-            },
-            {
-              label: t("aiPanel.toolSettings.approvalAutoAllowAsk"),
-              value: "auto_allow_ask",
-            },
-          ]}
-          showSelectedOption
-          value={settings.tool_approval_mode}
-          onChange={(value) => onChange({ tool_approval_mode: value })}
-        />
-      </div>
 
       {isLoading ? (
         <p className="ai-panel__tool-settings-empty">{t("aiPanel.toolSettings.loading")}</p>

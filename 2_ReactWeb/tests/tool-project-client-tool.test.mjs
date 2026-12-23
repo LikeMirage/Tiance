@@ -8,6 +8,8 @@ import {
 } from "./helpers/conversationClientToolRegistrationFixtures.mjs";
 
 const packageRoot = new URL("../../Data/tools/34b16133-f310-4064-b71f-f0411d13ab1d/", import.meta.url);
+const scaffold = JSON.parse(await readFile(new URL("assets/scaffold.json", packageRoot), "utf8"));
+const templatePaths = scaffold.files.map(file => file.target).sort();
 const vite = await createServer({
   appType: "custom", logLevel: "silent",
   root: fileURLToPath(new URL("../", import.meta.url)), server: { middlewareMode: true },
@@ -86,7 +88,7 @@ test("从执行工具包读取完整模板，整组提交且默认关闭，不�
   } });
   const result = await execute({ action: "create_tool", category_id: "category-a", name: '中文"名称', call_name: "process_orders" });
   assert.equal(result.ok, true, result.error);
-  assert.equal(writes.length, 17);
+  assert.deepEqual(writes.map(file => file.path).sort(), templatePaths);
   assert.equal(writes.at(-1).path, ".tool/tool.json");
   const manifest = JSON.parse(writes.at(-1).content);
   assert.equal(manifest.registration_name, '中文"名称');
@@ -96,7 +98,8 @@ test("从执行工具包读取完整模板，整组提交且默认关闭，不�
   assert.ok(result.content.documentation_path.endsWith("docs/tool-development/README.md"));
   assert.ok(result.content.guidance.join("\n").includes("用户意愿"));
   const createdAt = calls.findIndex((call) => call.method === "POST");
-  assert.ok(calls.slice(0, createdAt).filter((call) => call.path.endsWith("/files/content")).length === 18);
+  const reads = calls.slice(0, createdAt).filter((call) => call.path.endsWith("/files/content"));
+  assert.equal(reads.length, templatePaths.length + 1);
   assert.equal(calls.some((call) => call.path.includes("caller-project")), false);
   assert.equal(calls.filter(call => call.path.endsWith("/files/scaffold")).length, 1);
 });
@@ -167,7 +170,7 @@ test("取消前无副作用；开始提交后等待模板事务结算", async ()
   const result = await execute({ action: "create_tool", category_id: "category-a", name: "新工具" }, { signal: after.signal });
   assert.equal(result.ok, true, result.error);
   assert.equal(result.content.project.project_id, project.project_id);
-  assert.equal(state.writes.length, 17);
+  assert.deepEqual(state.writes.map(file => file.path).sort(), templatePaths);
 });
 
 test("初始化绑定调用工作区，无新目录，并返回保留后的真实启用状态", async () => {

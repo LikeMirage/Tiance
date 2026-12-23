@@ -39,6 +39,7 @@ from app.schemas.project import (
     SaveConversationAsRoleResponse,
 )
 from app.schemas.project.project_conversations import (
+    ConversationCompactionRequest, ConversationCompactionState,
     ChildSessionFolderCreateRequest, ChildSessionFolderDeleteRequest, ChildSessionFolderMoveRequest,
     ChildSessionFolderRenameRequest, ConversationDraftEdit, ConversationReplyReadRequest, GroupedConversationCreateRequest,
 )
@@ -55,6 +56,8 @@ from app.services.project import (
 from app.services.project.conversation_background_tasks import (
     get_conversation_background_task_registry,
 )
+from app.services.project.conversation_memory import get_project_conversation_memory_service
+from app.services.project.conversation_stream import get_project_conversation_stream_service
 from app.services.project.conversation_audit import get_conversation_audit_service
 from app.services.project.conversation_run_manager import get_conversation_run_manager
 from app.services.project.conversation_attachments import (
@@ -67,6 +70,19 @@ from app.repositories.project.conversation_data_view_repository import (
 from app.repositories.project.project_repository import get_project_repository
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+@router.get("/{project_id}/conversations/{session_id}/compaction", response_model=ConversationCompactionState)
+async def read_compaction_state(project_id: str, session_id: str, detail: bool = True):
+    return await get_project_conversation_memory_service().compaction_state(project_id, session_id, detail=detail)
+
+
+@router.post("/{project_id}/conversations/{session_id}/compaction", response_model=ConversationCompactionState)
+async def start_compaction(project_id: str, session_id: str, payload: ConversationCompactionRequest):
+    get_project_conversation_stream_service()  # Bind the runner even before the first chat request.
+    return await get_project_conversation_memory_service().start_manual_compaction(
+        project_id, session_id, blocking=payload.mode == "blocking",
+    )
 
 
 @router.get(

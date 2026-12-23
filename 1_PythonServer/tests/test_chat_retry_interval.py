@@ -1,11 +1,11 @@
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from app.core.errors import to_provider_request_error
 from app.domain.llm.chat import ChatCompletionResult, ChatMessage, ChatMessageRole, ChatStreamEvent, ChatStreamEventKind
 from app.services.llm.chat import retry, service as service_module
 from app.services.llm.provider import config_runtime
@@ -29,27 +29,6 @@ def test_request_contract_preserves_zero_and_rejects_negative_interval():
         ChatCompletionRequestBody(**payload, upstream_retry_interval_seconds=-1)
 
 
-@pytest.mark.parametrize(("header", "expected"), [
-    ("5", 5), ("0", 0), ("-8", 0), (None, 0), ("bad", 0),
-    ("nan", 0), ("inf", 0), ("1e309", 0),
-    ("Fri, 06 Nov 2026 02:06:16 GMT", 5),
-    ("Fri, 06 Nov 2026 02:06:10 GMT", 0),
-])
-def test_standard_retry_after(header, expected):
-    assert retry.retry_after_seconds(upstream_error(header), now=datetime(2026, 11, 6, 2, 6, 11, tzinfo=UTC)) == expected
-    assert retry.retry_after_seconds(TimeoutError()) == 0
-
-
-@pytest.mark.parametrize(("configured", "provider", "expected"), [(2, 5, [5]), (17, 5, [17]), (0, 0, []), (0, 5, [5])])
-def test_wait_uses_larger_interval_without_hidden_backoff(monkeypatch, configured, provider, expected):
-    delays = []
-    async def sleep(seconds):
-        delays.append(seconds)
-    monkeypatch.setattr(retry, "asyncio", SimpleNamespace(sleep=sleep))
-    asyncio.run(retry.wait_for_upstream_retry(configured, provider))
-    assert delays == expected
-
-
 @pytest.fixture(autouse=True)
 def decrypt_test_key(monkeypatch):
     monkeypatch.setattr(config_runtime, "resolve_api_key_secret", lambda _key: "sk-test")
@@ -71,19 +50,71 @@ def setup_attempts(streaming, failure=None):
 
 
 @pytest.mark.parametrize("streaming", [False, True])
-def test_retry_waits_between_attempts_and_preserves_request(monkeypatch, streaming):
-    remote, recorder, request, consume = setup_attempts(streaming)
+@pytest.mark.parametrize("interval", [0, 5])
+@pytest.mark.parametrize("header", ["405207", "Tue, 01 Jan 2097 12:00:00 GMT"])
+def test_retry_uses_only_session_interval_and_preserves_request(monkeypatch, streaming, interval, header):
+    remote, recorder, request, consume = setup_attempts(streaming, upstream_error(header))
     waits = []
-    async def wait(configured, provider):
+    async def sleep(seconds):
         assert len(remote.requests) == 1
         assert [a["status"] for a in recorder.attempts] == ["failed"]
-        waits.append((configured, provider))
-    monkeypatch.setattr(service_module, "wait_for_upstream_retry", wait)
-    asyncio.run(consume())
-    assert waits == [(9, 5)]
+        waits.append(seconds)
+    monkeypatch.setattr(retry, "asyncio", SimpleNamespace(sleep=sleep))
+    asyncio.run(consume(replace(request, upstream_retry_interval_seconds=interval)))
+    assert waits == ([interval] if interval else [])
     assert len(remote.requests) == 2
     assert remote.requests[0].messages == remote.requests[1].messages == request.messages
     assert [a["status"] for a in recorder.attempts] == ["failed", "completed"]
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_pool_timeout_is_local_and_does_not_add_a_hidden_retry(streaming):
+    remote, recorder, request, consume = setup_attempts(streaming, httpx.PoolTimeout(""))
+    result = asyncio.run(consume(replace(request, upstream_retry_interval_seconds=0)))
+    assert len(remote.requests) == 2
+    assert [a["status"] for a in recorder.attempts] == ["failed", "completed"]
+    failure = recorder.attempts[0]
+    assert failure["error_code"] == "local_connection_pool_timeout"
+    assert "本地连接池" in failure["error_message"] and "PoolTimeout" in failure["error_message"]
+    if streaming:
+        notice = next(e for e in result if e.kind == ChatStreamEventKind.RETRY_RESET)
+        assert (notice.error_code, notice.error) == (failure["error_code"], failure["error_message"])
+
+
+def test_local_pool_and_upstream_timeouts_remain_distinct_in_http_responses():
+    local = to_provider_request_error(httpx.PoolTimeout(""))
+    remote = to_provider_request_error(httpx.ReadTimeout("ReadTimeout"))
+    assert (local.status_code, local.code) == (503, "local_connection_pool_timeout")
+    assert (remote.status_code, remote.code, remote.message) == (502, "upstream_connection_error", "ReadTimeout")
+
+
+def test_retry_notice_shows_session_deadline_when_provider_suggests_days(monkeypatch):
+    from app.services.project.conversation_stream_events import stream_event_to_payload
+
+    remote, _, request, _ = setup_attempts(True, upstream_error("405207"))
+    service = support._build_service(remote_client=remote, usage_service=support._FakeUsageService())
+    monkeypatch.setattr(service_module, "time", lambda: 1_800_000_000)
+    async def run():
+        entered, resume = asyncio.Event(), asyncio.Event()
+        observed = []
+        async def wait(configured):
+            assert configured == 5
+            entered.set()
+            await resume.wait()
+        async def collect():
+            async for event in service.stream(replace(request, emit_response_boundaries=True, upstream_retry_interval_seconds=5)):
+                observed.append(stream_event_to_payload(event))
+        monkeypatch.setattr(service_module, "wait_for_upstream_retry", wait)
+        task = asyncio.create_task(collect())
+        await asyncio.wait_for(entered.wait(), 2)
+        assert len(remote.requests) == 1
+        assert observed[-1]["kind"] == "retry_reset"
+        assert observed[-1]["retry_at"] == 1_800_000_005
+        resume.set()
+        await asyncio.wait_for(task, 2)
+        assert len(remote.requests) == 2
+        assert [e["kind"] for e in observed].count("model_response_started") == 2
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("streaming", [False, True])
@@ -108,9 +139,9 @@ def test_cancel_during_wait_never_sends_next_attempt(monkeypatch, streaming):
     remote, recorder, request, consume = setup_attempts(streaming)
     async def run():
         entered = asyncio.Event()
-        async def wait(configured, provider):
+        async def wait(configured):
             entered.set()
-            await retry.wait_for_upstream_retry(configured, provider)
+            await retry.wait_for_upstream_retry(configured)
         monkeypatch.setattr(service_module, "wait_for_upstream_retry", wait)
         task = asyncio.create_task(consume())
         await asyncio.wait_for(entered.wait(), timeout=2)

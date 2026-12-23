@@ -179,7 +179,6 @@ class ProjectConversationBranchRepository:
             try:
                 temporary_dir.mkdir(parents=True, exist_ok=False)
                 self._session_store.write_session(temporary_dir, child_session)
-                self._message_store.write_messages(temporary_dir, copied_messages)
                 write_derived_session_snapshot(
                     source_session_dir,
                     temporary_dir,

@@ -106,7 +106,10 @@ def test_configuration_failure_keeps_safe_http_metadata(repository, monkeypatch,
             @asynccontextmanager
             async def lease(_):
                 yield client
-            monkeypatch.setattr(telegram_transport, 'get_shared_http_client', lambda: client)
+            def regular_client(*, long_poll):
+                assert long_poll is False
+                return client
+            monkeypatch.setattr(telegram_transport, 'get_shared_http_client', regular_client)
             monkeypatch.setattr(telegram_transport, 'lease_http_client', lease)
             with pytest.raises(BadRequestError) as captured:
                 await validate_configuration({}, token='SECRET', enabled=True, api_base='https://example.test')

@@ -16,10 +16,6 @@ ProjectConversationMessageRole = Literal[
 ]
 ProjectConversationMessageStatus = Literal["running", "done", "error", "cancelled"]
 ProjectConversationRuntimeStatus = Literal["idle", "running", "error"]
-ProjectConversationToolApprovalMode = Literal[
-    "follow_tool_policy",
-    "auto_allow_ask",
-]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,13 +39,11 @@ class ProjectConversationSessionSettings:
     output_limit_action: OutputLimitAction = "retry"
     output_limit_save_partial: bool = False
     output_limit_message: str = DEFAULT_OUTPUT_LIMIT_MESSAGE
-    output_limit_max_recoveries: int | None = None
     temperature: float | None = None
     top_p: float | None = None
     tools_enabled: bool = True
     enabled_tool_names: tuple[str, ...] | None = None
     max_tool_calls: int = 99999
-    tool_approval_mode: ProjectConversationToolApprovalMode = "auto_allow_ask"
 
 
 def functional_session_recursion_guard_settings(

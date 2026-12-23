@@ -9,7 +9,6 @@ from app.infra.tools.tool_project_config_storage import ToolProjectConfigStorage
 from app.infra.tools.tool_project_config_constants import (
     TOOL_FOLDER_MANIFEST_FILE,
     TOOL_INPUT_SCHEMA_FILE,
-    TOOL_PERMISSIONS_FILE,
 )
 from app.services.tools.tool_folder_files import ToolFolderFileService
 from app.services.tools.tool_registry import ToolRegistryService
@@ -110,7 +109,7 @@ def test_tool_project_manifest_rejects_duplicate_identity(tmp_path):
         )
 
 
-def test_input_schema_save_preserves_valid_parameter_permission_type():
+def test_input_schema_save_removes_retired_metadata():
     storage = ToolProjectConfigStorage()
     content = storage.normalize_standard_file_content(
         TOOL_INPUT_SCHEMA_FILE,
@@ -128,75 +127,5 @@ def test_input_schema_save_preserves_valid_parameter_permission_type():
     )
 
     saved = loads(content)
-    assert saved["properties"]["file_path"]["permission_type"] == "filesystem_read"
-    assert "permission_type" not in saved["properties"]["encoding"]
-
-
-def test_input_schema_save_rejects_invalid_parameter_permission_type():
-    storage = ToolProjectConfigStorage()
-
-    with pytest.raises(BadRequestError, match="permission_type"):
-        storage.normalize_standard_file_content(
-            TOOL_INPUT_SCHEMA_FILE,
-            dumps({
-                "type": "object",
-                "properties": {
-                    "file_path": {
-                        "type": "string",
-                        "permission_type": "read_everything",
-                    },
-                },
-                "required": [],
-            }),
-        )
-
-
-@pytest.mark.parametrize("scope", ["unresolved", "public_network", "invalid", None, ["unresolved"]])
-def test_input_schema_validates_declared_permission_scope(scope):
-    storage = ToolProjectConfigStorage()
-    payload = {"type": "object", "properties": {"query": {
-        "type": "string", "permission_type": "network_access", "permission_scope": scope,
-    }}}
-    if scope in ("unresolved", "public_network"):
-        saved = loads(storage.normalize_standard_file_content(TOOL_INPUT_SCHEMA_FILE, dumps(payload)))
-        assert saved["properties"]["query"]["permission_scope"] == scope
-    else:
-        with pytest.raises(BadRequestError, match="permission_scope"):
-            storage.normalize_standard_file_content(TOOL_INPUT_SCHEMA_FILE, dumps(payload))
-
-
-def test_permissions_save_completes_missing_policy_cells():
-    storage = ToolProjectConfigStorage()
-    content = storage.normalize_standard_file_content(
-        TOOL_PERMISSIONS_FILE,
-        dumps({
-            "version": 1,
-            "fallback": "ask",
-            "policies": {
-                "filesystem_read": {"workspace_inside": "allow"},
-            },
-        }),
-    )
-
-    saved = loads(content)
-    assert saved["policies"]["filesystem_read"] == {
-        "workspace_inside": "allow",
-        "workspace_outside": "ask",
-        "unresolved": "ask",
-    }
-    assert saved["policies"]["network_access"]["public_network"] == "ask"
-    assert saved["policies"]["unknown"] == {"all": "ask"}
-
-
-def test_permissions_save_rejects_invalid_decision():
-    storage = ToolProjectConfigStorage()
-
-    with pytest.raises(BadRequestError, match="deny、ask 或 allow"):
-        storage.normalize_standard_file_content(
-            TOOL_PERMISSIONS_FILE,
-            dumps({
-                "version": 1,
-                "fallback": "sometimes",
-                "policies": {},
-            }),
-        )
+    assert saved["properties"] == {"file_path": {"type": "string"}, "encoding": {"type": "string"}}
+    assert saved["required"] == ["file_path"]

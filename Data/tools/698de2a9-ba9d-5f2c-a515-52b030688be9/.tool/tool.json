@@ -1,12 +1,11 @@
 {
-  "description": "在当前工作区内创建、覆盖或追加文本文件；只修改已有文件的一部分时使用 replace_text 或 safe_patch。",
+  "description": "按指定路径创建、覆盖或追加本机文本文件，支持工作区内外；只修改已有文件的一部分时使用 replace_text 或 safe_patch。",
   "registration_name": "文件写入",
   "execution": {
     "parallel": true
   },
   "files": {
     "examples": ".tool/examples.json",
-    "permissions": ".tool/permissions.json",
     "input_schema": ".tool/input.schema.json",
     "output_schema": ".tool/output.schema.json"
   },

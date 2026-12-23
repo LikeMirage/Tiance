@@ -393,6 +393,16 @@ def test_naming_repository_copies_prefix_and_atomically_applies_title(tmp_path):
     assert created.branch.relation_kind == "functional"
     assert created.branch.function_type == "automatic_naming"
     assert created.branch.created_by == "system"
+    from app.repositories.project.conversation_database import read_connection_for_path
+    with read_connection_for_path(tmp_path / ".Tiance" / "tiance.db") as con:
+        pairs = con.execute("""
+            SELECT parent.content_id, child.content_id
+            FROM conversation_message_entries parent
+            JOIN conversation_message_entries child ON child.ordinal=parent.ordinal
+            WHERE parent.session_id=? AND child.session_id=? ORDER BY parent.ordinal
+        """, (source.session_id, created.session.session_id)).fetchall()
+    assert len(pairs) == 2
+    assert all(source_id is not None and source_id == copy_id for source_id, copy_id in pairs)
     copied_attachment = (
         tmp_path
         / ".Tiance"

@@ -1,3 +1,4 @@
+export type ProjectOverviewLayout = "grid" | "cards";
 export type ProjectOverviewView = "projects" | "online" | "conversation" | "branches";
 export type ToolOverviewView = "tools" | ProjectOverviewView;
 export type CollectionOverviewView = "specialized" | "online" | "projects" | "conversation";
@@ -5,6 +6,7 @@ export type CollectionOverviewView = "specialized" | "online" | "projects" | "co
 export type WorkspaceLayoutPreferences = {
   aiPanelWidth: number;
   composerHeight: number;
+  projectOverviewLayout: ProjectOverviewLayout | null;
   projectOverviewMaximizedProjectIds: Readonly<Record<string, string>>;
   projectOverviewViews: Readonly<Record<string, ProjectOverviewView>>;
   sidePanelWidth: number;
@@ -17,6 +19,7 @@ type WorkspaceLayoutPreferencesInput = Partial<WorkspaceLayoutPreferences>;
 export type WorkspaceLayoutPreferenceUpdate = {
   aiPanelWidth?: number;
   composerHeight?: number;
+  projectOverviewLayout?: ProjectOverviewLayout;
   projectOverviewMaximized?: {
     categoryId: string;
     projectId: string | null;
@@ -39,6 +42,7 @@ export type WorkspaceLayoutPreferenceUpdate = {
 export const WORKSPACE_LAYOUT_DEFAULTS: WorkspaceLayoutPreferences = {
   aiPanelWidth: 364,
   composerHeight: 144,
+  projectOverviewLayout: null,
   projectOverviewMaximizedProjectIds: {},
   projectOverviewViews: {},
   sidePanelWidth: 250,
@@ -77,6 +81,8 @@ export function normalizeWorkspaceLayoutPreferences(
       WORKSPACE_LAYOUT_LIMITS.composerHeight.min,
       WORKSPACE_LAYOUT_LIMITS.composerHeight.max,
     ),
+    projectOverviewLayout: isProjectOverviewLayout(preferences?.projectOverviewLayout)
+      ? preferences.projectOverviewLayout : null,
     projectOverviewMaximizedProjectIds: normalizeProjectOverviewMaximizedProjectIds(
       preferences?.projectOverviewMaximizedProjectIds,
     ),
@@ -126,6 +132,9 @@ export function normalizeWorkspaceLayoutPreferenceUpdate(
       WORKSPACE_LAYOUT_LIMITS.sidePanelWidth.max,
     );
   }
+  if (isProjectOverviewLayout(update.projectOverviewLayout)) {
+    normalized.projectOverviewLayout = update.projectOverviewLayout;
+  }
   const maximizedCategoryId = update.projectOverviewMaximized?.categoryId.trim();
   const maximizedProjectId = update.projectOverviewMaximized?.projectId?.trim() || null;
   if (maximizedCategoryId) {
@@ -159,6 +168,10 @@ export function normalizeWorkspaceLayoutPreferenceUpdate(
     };
   }
   return normalized;
+}
+
+function isProjectOverviewLayout(value: unknown): value is ProjectOverviewLayout {
+  return value === "grid" || value === "cards";
 }
 
 export function isProjectOverviewView(value: unknown): value is ProjectOverviewView {

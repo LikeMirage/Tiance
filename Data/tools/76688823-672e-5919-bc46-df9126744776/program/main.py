@@ -59,10 +59,6 @@ def resolve_file(value: Any, root: Path) -> Path:
     if not path.is_absolute():
         path = root / path
     resolved = path.resolve(strict=False)
-    try:
-        resolved.relative_to(root)
-    except ValueError as exc:
-        raise ToolError("PATH_OUTSIDE_WORKSPACE", "文件路径不在工作区内。", {"file_path": str(resolved)}) from exc
     if not resolved.exists():
         raise ToolError("FILE_NOT_FOUND", "文件不存在。", {"file_path": str(resolved)})
     if resolved.is_dir():
@@ -109,7 +105,7 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         if not replace_all and count > 1:
             raise ToolError("AMBIGUOUS_MATCH", "old_text 匹配多处；请提供更精确文本或设置 replace_all=true。", {"match_count": count})
         new_content = text.replace(old_text, new_text) if replace_all else text.replace(old_text, new_text, 1)
-        rel = path.relative_to(root).as_posix()
+        rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else None
         backup_path = None
         try:
             after_bytes = new_content.encode(encoding)

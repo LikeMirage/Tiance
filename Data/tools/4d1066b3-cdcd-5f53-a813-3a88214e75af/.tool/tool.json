@@ -1,0 +1,39 @@
+{
+  "description": "用模型集中的 DeepSeek Key 将本地录音、视频或微信语音转写为文字。自动提取音轨、混合声道和切分长录音，上传至 DeepSeek 官方并按音频时长计费。输出全文 TXT 和带音频分段信息的 JSON。",
+  "execution": {
+    "parallel": false
+  },
+  "files": {
+    "examples": ".tool/examples.json",
+    "input_schema": ".tool/input.schema.json",
+    "output_schema": ".tool/output.schema.json"
+  },
+  "io": {
+    "input": "stdin_json",
+    "output": "stdout_json"
+  },
+  "loading": {
+    "dynamic": true
+  },
+  "name": "deepseek_official_asr",
+  "registration_name": "DeepSeek 官方语音识别",
+  "runtime": {
+    "entry": "program/main.py",
+    "host_capabilities": [
+      "provider_auth"
+    ],
+    "timeout_seconds": 3600,
+    "type": "python",
+    "provider_endpoints": {
+      "transcribe": {
+        "provider_id": "deepseek",
+        "url": "https://api.deepseek.com/v1/tools/asr",
+        "auth_scheme": "bearer_token",
+        "request_format": "multipart_file"
+      }
+    }
+  },
+  "state": {
+    "enabled": true
+  }
+}

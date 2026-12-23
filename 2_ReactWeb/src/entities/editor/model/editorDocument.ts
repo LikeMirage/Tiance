@@ -8,7 +8,9 @@ export type WorkspaceTabEntry =
   | { kind: "file"; path: string; locked?: boolean }
   | { kind: "web"; id: string; url: string; title: string; favicon?: string | null; active: boolean; locked?: boolean };
 
-export type DocumentLanguage = "javascript" | "typescript" | "python" | "html" | "css" | "json" | "markdown" | "plaintext";
+export type DocumentLanguage = "javascript" | "typescript" | "python" | "c" | "html" | "css" | "json" | "markdown" | "plaintext";
+
+export type EditorSnapshot = { tabId: EditorTabId; read: () => string };
 
 export type DocumentFileSource = {
   key: string;

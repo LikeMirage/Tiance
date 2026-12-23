@@ -13,7 +13,6 @@ sys.path[:0] = [str(ROOT / 'program'), str(REPO / '1_PythonServer')]
 import main
 import windows_shell
 from app.services.tools.tool_execution_arguments import validate_tool_arguments
-from app.services.tools.tool_permissions import evaluate_tool_permissions
 from app.services.tools.tool_metadata import load_tool, standard_tool_description, example_detail
 from app.infra.tools.tool_project_config_storage import ToolProjectConfigStorage
 
@@ -138,29 +137,7 @@ class FileOpenTests(unittest.TestCase):
             except OSError:
                 self.skipTest('Windows symbolic link permission unavailable')
             self.assertEqual(main.resolve_path('linked.json'), target)
-            evaluation = self.permissions({'action': 'get_default_app', 'path': 'linked.json'})
-            self.assertTrue(any(f.scope == 'workspace_outside' for f in evaluation.facts))
 
-    def permissions(self, arguments, root=ROOT):
-        schema = json.loads((root/'.tool/input.schema.json').read_text(encoding='utf-8'))
-        return evaluate_tool_permissions(tool_name='open_system_file', arguments=arguments, input_schema=schema,
-                                         tool_root=str(root), workspace_root=str(self.workspace), project_id='test')
-
-    def test_execution_and_external_read_permissions_are_visible_and_deny_wins(self):
-        result = self.permissions({'action': 'open_default', 'path': str(REPO/'README.md')})
-        self.assertTrue(any(f.permission_type == 'program_execute' and f.scope == 'system_program' for f in result.facts))
-        self.assertTrue(any(f.permission_type == 'filesystem_read' and f.scope == 'workspace_outside' for f in result.facts))
-        tool = self.workspace/'tool'
-        (tool/'.tool').mkdir(parents=True)
-        for name in ('input.schema.json', 'permissions.json'):
-            (tool/'.tool'/name).write_bytes((ROOT/'.tool'/name).read_bytes())
-        policy = json.loads((tool/'.tool/permissions.json').read_text(encoding='utf-8'))
-        policy['policies']['program_execute']['system_program'] = 'deny'
-        (tool/'.tool/permissions.json').write_text(json.dumps(policy))
-        self.assertEqual(self.permissions({'action': 'open_default', 'path': self.file.name}, tool).decision, 'deny')
-
-
-class NativeContractTests(unittest.TestCase):
     def test_application_identifier_is_stable_but_bound_to_extension(self):
         identify = windows_shell.application_id
         self.assertEqual(identify('.JSON', 'Test.EXE', None), identify('.json', 'test.exe', None))
@@ -195,7 +172,7 @@ class NativeContractTests(unittest.TestCase):
 
     def test_standard_files_examples_and_actual_platform_validator(self):
         storage = ToolProjectConfigStorage()
-        for name in ('tool.json', 'input.schema.json', 'output.schema.json', 'examples.json', 'permissions.json'):
+        for name in ('tool.json', 'input.schema.json', 'output.schema.json', 'examples.json'):
             storage.normalize_standard_file_content('.tool/'+name, (ROOT/'.tool'/name).read_text(encoding='utf-8'))
         tool = load_tool(str(ROOT))
         self.assertEqual(tool.name, 'open_system_file')

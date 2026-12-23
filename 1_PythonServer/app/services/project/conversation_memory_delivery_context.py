@@ -174,8 +174,9 @@ def _change_lines(changes: list[dict[str, Any]]) -> list[str]:
             f"- {memory_id}（{_operation_label(operation)}）",
             f"  变更前：{_memory_value(before, missing='无此记忆')}",
             f"  变更后：{_memory_value(after, missing='已删除')}",
-            f"  变更依据：{change.get('reason') or '未记录'}",
         ))
+        if reason := change.get("reason"):
+            lines.append(f"  变更依据：{reason}")
     return lines
 
 

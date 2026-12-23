@@ -72,7 +72,31 @@ def _inspect_pdf(
         reader_factory = PdfReader
 
     reader = reader_factory(str(source_file))
-    pages = list(reader.pages)
+    return _inspect_pages(reader.pages)
+
+
+def plan_ocr(source: Path, mode: str, max_pages: int) -> list[OcrDecision]:
+    if source.suffix.lower() != ".pdf":
+        return [decide_ocr(source, mode)]
+    try:
+        from pypdf import PdfReader
+    except ModuleNotFoundError as exc:
+        raise OcrDependencyMissingError("缺少 pypdf，无法检查 PDF 页数。") from exc
+    with source.open("rb") as stream:
+        reader = PdfReader(stream)
+        count = len(reader.pages)
+        decisions = []
+        for start in range(0, max(1, count), max_pages):
+            end = min(start + max_pages, count)
+            if mode == "auto":
+                decisions.append(_inspect_pages(reader.pages[start:end], start, count))
+            else:
+                manual = decide_ocr(source, mode)
+                decisions.append(OcrDecision(mode, True, manual.enabled, manual.reason, page_count=end - start))
+    return decisions
+
+
+def _inspect_pages(pages, offset: int = 0, document_pages: int | None = None) -> OcrDecision:
     scan_candidates: list[int] = []
     text_page_count = 0
     unknown_page_count = 0
@@ -111,7 +135,8 @@ def _inspect_pdf(
 
     ratio = scan_candidate_count / page_count
     longest_run = _longest_consecutive_run(scan_candidates)
-    has_interior_scan_page = any(0 < index < page_count - 1 for index in scan_candidates)
+    total = document_pages if document_pages is not None else page_count
+    has_interior_scan_page = any(0 < offset + index < total - 1 for index in scan_candidates)
     enabled = (
         unknown_page_count > 0
         or (page_count <= 2 and scan_candidate_count > 0)

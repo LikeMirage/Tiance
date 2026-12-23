@@ -8,11 +8,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「查看最近一次构建的结果」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「查看最近一次构建的结果」。"
     },
     "action": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "enum": [
         "list_workflows",
@@ -29,13 +27,11 @@
       "description": "本次 GitHub 操作；所需业务字段填写在 parameters 中。"
     },
     "dry_run": {
-      "permission_type": "none",
       "type": "boolean",
       "default": false,
       "description": "写操作为 true 时只校验并模拟，不提交远端修改；读取操作不受影响。"
     },
     "parameters": {
-      "permission_type": "external_data_modify",
       "type": "object",
       "description": "必须含 repository。运行操作使用 runId；任务日志使用 jobId；触发工作流使用 workflowId、ref，可选 inputs；列表可使用 branch、event、status、page、per_page。"
     }

@@ -97,10 +97,6 @@ def _session_settings_from_payload(payload: object) -> dict:
             default_value=99999,
             minimum=1,
         ),
-        tool_approval_mode=_optional_tool_approval_mode(
-            payload.get("tool_approval_mode"),
-            default_value="auto_allow_ask",
-        ),
     )
 
 
@@ -174,13 +170,3 @@ def _optional_tool_names(
         names.append(name)
         seen.add(name)
     return tuple(names)
-
-
-def _optional_tool_approval_mode(
-    value: object,
-    *,
-    default_value: str,
-) -> str:
-    if value in {"follow_tool_policy", "auto_allow_ask"}:
-        return value
-    return default_value

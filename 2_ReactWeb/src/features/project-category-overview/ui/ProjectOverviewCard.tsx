@@ -40,6 +40,7 @@ import { useProjectOverviewSessionTree } from "../model/useProjectOverviewSessio
 import { ProjectOverviewSessionTreeList } from "./ProjectOverviewSessionTree";
 
 type ProjectOverviewCardProps = {
+  cardLayout?: boolean;
   creating: boolean;
   isMaximized: boolean;
   item: ProjectOverviewItem;
@@ -69,6 +70,7 @@ type ProjectOverviewCardProps = {
 };
 
 export function ProjectOverviewCard({
+  cardLayout = false,
   creating,
   isMaximized,
   item,
@@ -94,6 +96,14 @@ export function ProjectOverviewCard({
 }: ProjectOverviewCardProps) {
   const { language, t } = useI18n();
   const projectId = item.project.project_id;
+  const created = useMemo(() => {
+    const fallback = t("projectOverview.card.createdUnknown");
+    const full = formatProjectCreatedAt(item.project.created_at, language, fallback);
+    return {
+      full,
+      label: cardLayout ? formatProjectCreatedAt(item.project.created_at, language, fallback, "date") : full,
+    };
+  }, [cardLayout, item.project.created_at, language, t]);
   const usageAreaRef = useRef<HTMLDivElement | null>(null);
   const usagePopoverRef = useRef<HTMLDivElement | null>(null);
   const [isRevealingProject, setIsRevealingProject] = useState(false);
@@ -187,7 +197,7 @@ export function ProjectOverviewCard({
                 });
             }}
           >
-            <FolderOpen size={15} weight="regular" aria-hidden="true" />
+            <FolderOpen size={15} weight={cardLayout ? "duotone" : "regular"} aria-hidden="true" />
           </button>
           <button
             className="project-category-overview__card-action"
@@ -260,12 +270,8 @@ export function ProjectOverviewCard({
       </EdgeScrollArea>
 
       <footer className="project-category-overview__card-footer">
-        <span className="project-category-overview__card-created">
-          {formatProjectCreatedAt(
-            item.project.created_at,
-            language,
-            t("projectOverview.card.createdUnknown"),
-          )}
+        <span className="project-category-overview__card-created" title={cardLayout ? created.full : undefined}>
+          {created.label}
         </span>
         <div className="project-category-overview__usage-area" ref={usageAreaRef}>
           <span className="project-category-overview__card-session-count">

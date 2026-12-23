@@ -1,0 +1,123 @@
+.tc-runbar, .tc-terminal__bar, .tc-terminal__tabs, .tc-terminal__meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.tc-runbar {
+  flex: none;
+  gap: 1px;
+  padding: 0 5px;
+  border-left: 1px solid var(--color-border-subtle);
+}
+.tc-runbar button, .tc-terminal button, .tc-terminal__bar a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 5px;
+  padding: 0 6px;
+  height: 26px;
+  background: transparent;
+  color: var(--color-text-muted);
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tc-runbar .tc-runbar__run { color: var(--color-accent); font-weight: 600; }
+.tc-runbar button:hover, .tc-terminal button:hover, .tc-terminal__bar a:hover {
+  background: var(--color-surface-item-hover);
+  color: var(--color-text-primary);
+}
+.tc-runbar button:disabled, .tc-terminal button:disabled { opacity: .55; cursor: default; }
+.tc-runbar__help { margin-top: 8px; font-size: 12px; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.tc-runbar__path {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-panel);
+  color: var(--color-text-primary);
+  border-radius: 6px;
+  padding: 8px;
+}
+.tc-terminal {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex: none;
+  max-height: 80%;
+  min-width: 0;
+  background: var(--editor-background);
+  color: var(--editor-foreground);
+  border-top: var(--structure-assistant-panel-left-width) solid var(--structure-line-color);
+}
+.tc-terminal__resize {
+  z-index: 3;
+  position: absolute;
+  top: calc(-1 * var(--structure-assistant-panel-left-width));
+  left: 0;
+  right: 0;
+  height: var(--structure-assistant-panel-left-width);
+  cursor: ns-resize;
+  touch-action: none;
+  transition: background-color 160ms ease;
+}
+.tc-terminal__resize::before { content: ""; position: absolute; inset: -4px 0; }
+.tc-terminal__resize:hover, .tc-terminal__resize:focus-visible {
+  background: var(--structure-line-hover-color);
+  outline: none;
+}
+.tc-terminal__resize:active { background: var(--structure-line-active-color); }
+.tc-terminal__bar {
+  flex: none;
+  height: 34px;
+  padding: 0 7px;
+  gap: 2px;
+  background: var(--color-surface-toolbar);
+  color: var(--color-text-primary);
+  font-size: 12px;
+}
+.tc-terminal__bar strong { flex: none; padding: 0 8px 0 4px; font-weight: 500; }
+.tc-terminal__bar svg { height: 16px; width: 16px; }
+.tc-terminal__tabs { flex: 1; overflow-x: auto; scrollbar-width: thin; gap: 4px; }
+.tc-terminal__tabs button { white-space: nowrap; }
+.tc-terminal__tabs button[aria-pressed=true] {
+  background: var(--color-surface-item-hover-strong);
+  color: var(--color-text-primary);
+}
+.tc-terminal__meta {
+  color: var(--color-text-secondary);
+  background: var(--editor-gutter-background);
+  padding: 4px 10px;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 19px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.tc-terminal__meta span:first-child { color: var(--color-success-text); }
+.tc-terminal__meta .tc-terminal__bad:first-child { color: var(--color-danger-text); }
+.tc-terminal__meta span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: Consolas, monospace;
+}
+.tc-terminal__meta small { font-size: 11px; cursor: help; }
+.tc-terminal__notice {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--color-danger-text);
+  max-height: 32%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--color-danger-bg);
+}
+.tc-terminal__notice button { color: inherit; text-decoration: underline; }
+.tc-terminal__empty { margin: auto; color: var(--color-text-secondary); }
+.tc-terminal__empty button { color: var(--color-accent-text); }
+.tc-terminal__viewport { flex: 1; min-height: 0; min-width: 0; overflow: hidden; padding: 6px 4px 4px 10px; }
+.tc-terminal__viewport > .xterm { height: 100%; }
+/* xterm's lazy stylesheet paints this layer black behind the scrollable element. */
+.tc-terminal__viewport .xterm .xterm-viewport { background-color: transparent; scrollbar-width: thin; }

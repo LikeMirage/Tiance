@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "tiance-tool-package",
+  "id": "terminal_manager",
+  "version": "1.2.0",
+  "compatibility": {
+    "minTianceVersion": "0.3.55",
+    "platforms": [
+      "windows-x64"
+    ]
+  }
+}

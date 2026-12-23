@@ -43,14 +43,14 @@ def build_conversation_compaction_plan(
     protected_token_reserve: int,
     token_estimation_settings: TokenEstimationSettings,
 ) -> ConversationCompactionPlan | None:
-    return _build_conversation_compaction_plan(
+    return assess_conversation_compaction(
         run_snapshot,
         records,
         target_token_count=target_token_count,
         protected_token_reserve=protected_token_reserve,
         token_estimation_settings=token_estimation_settings,
         require_context_threshold=True,
-    )
+    )[1]
 
 
 def build_manual_conversation_compaction_plan(
@@ -61,17 +61,17 @@ def build_manual_conversation_compaction_plan(
     protected_token_reserve: int,
     token_estimation_settings: TokenEstimationSettings,
 ) -> ConversationCompactionPlan | None:
-    return _build_conversation_compaction_plan(
+    return assess_conversation_compaction(
         run_snapshot,
         records,
         target_token_count=target_token_count,
         protected_token_reserve=protected_token_reserve,
         token_estimation_settings=token_estimation_settings,
         require_context_threshold=False,
-    )
+    )[1]
 
 
-def _build_conversation_compaction_plan(
+def assess_conversation_compaction(
     run_snapshot: ConversationRunSnapshot,
     records: list[dict[str, Any]],
     *,
@@ -79,7 +79,7 @@ def _build_conversation_compaction_plan(
     protected_token_reserve: int,
     token_estimation_settings: TokenEstimationSettings,
     require_context_threshold: bool,
-) -> ConversationCompactionPlan | None:
+) -> tuple[HistoryTokenCondition, ConversationCompactionPlan | None]:
     request_messages = legal_conversation_snapshot_messages(run_snapshot)
     active_record = latest_completed_compaction(records)
     ordered_active_source_ids = protocol_safe_message_ids(
@@ -97,7 +97,7 @@ def _build_conversation_compaction_plan(
     )
     condition = evaluation.condition
     if not evaluation.groups or (require_context_threshold and not condition.reached):
-        return None
+        return condition, None
 
     protected_ids: set[str] = set()
     protected_tokens = 0
@@ -120,7 +120,7 @@ def _build_conversation_compaction_plan(
         if selected_tokens >= target:
             break
     if not selected_ids:
-        return None
+        return condition, None
 
     newly_covered_ids = tuple(
         message_id
@@ -128,7 +128,7 @@ def _build_conversation_compaction_plan(
         if message_id not in active_source_ids
     )
     if not newly_covered_ids:
-        return None
+        return condition, None
 
     snapshot_boundary_message_id = next(
         (
@@ -139,12 +139,12 @@ def _build_conversation_compaction_plan(
         None,
     )
     if snapshot_boundary_message_id is None:
-        return None
+        return condition, None
 
     source_message_ids = tuple(
         dict.fromkeys((*ordered_active_source_ids, *selected_ids))
     )
-    return ConversationCompactionPlan(
+    return condition, ConversationCompactionPlan(
         token_condition=condition,
         active_record=active_record,
         source_messages=tuple(selected_messages),

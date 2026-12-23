@@ -4,17 +4,14 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「运行导入功能的回归测试」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「运行导入功能的回归测试」。"
     },
     "command": {
-      "permission_type": "program_execute",
       "description": "交给指定 Shell 执行的短命令文本。不要依赖 systeminfo 等命令的本地化显示文字；Windows 结构化系统查询优先使用 Get-CimInstance。不与 argv 同时提供。",
       "title": "Shell 命令",
       "type": "string"
     },
     "argv": {
-      "permission_type": "program_execute",
       "description": "直接启动短命令的参数数组，不经过 Shell。适合复杂参数、带空格路径或大量引号。不与 command 或非默认 shell 同时提供。 运行项目模块时，argv[0] 优先填项目虚拟环境解释器的绝对路径；没有项目环境时可选已确认符合版本要求的系统 Python。裸 python 可能命中天策内置解释器。",
       "items": {
         "type": "string"
@@ -24,19 +21,16 @@
       "type": "array"
     },
     "stdin": {
-      "permission_type": "program_execute",
       "description": "按 UTF-8 写入命令标准输入的文本。",
       "title": "标准输入",
       "type": "string"
     },
     "workdir": {
-      "permission_type": "filesystem_read",
       "description": "命令工作目录。相对路径按工作区根目录解析，绝对路径直接使用；默认使用工作区根目录。",
       "title": "工作目录",
       "type": "string"
     },
     "shell": {
-      "permission_type": "program_execute",
       "default": "default",
       "description": "command 模式使用的 Shell。Windows 默认 PowerShell，其他平台默认 sh；argv 模式不使用 Shell。",
       "enum": [
@@ -50,7 +44,6 @@
       "type": "string"
     },
     "timeout_seconds": {
-      "permission_type": "none",
       "default": 30,
       "description": "本次命令的内部执行时限，默认30秒，范围1–300秒。到期停止直接启动的命令并返回当时已收集的输出，不等待下级进程结束；不修改 tool.json 中的平台总执行时限，平台时限仍可能先到期。",
       "maximum": 300,
@@ -59,7 +52,6 @@
       "type": "integer"
     },
     "max_output_chars": {
-      "permission_type": "none",
       "default": 20000,
       "description": "stdout 和 stderr 各自最多返回的可见字符数。执行期间同时限制原始输出的内存保留量。",
       "maximum": 200000,
@@ -68,7 +60,6 @@
       "type": "integer"
     },
     "expected_exit_codes": {
-      "permission_type": "none",
       "default": [
         0
       ],
@@ -82,7 +73,6 @@
       "uniqueItems": true
     },
     "extra_env": {
-      "permission_type": "program_execute",
       "additionalProperties": {
         "type": "string"
       },

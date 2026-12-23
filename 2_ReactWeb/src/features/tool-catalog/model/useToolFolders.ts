@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { ToolFolder } from "../../../entities/tool/model/toolset";
 import { dispatchProjectCatalogChanged } from "../../../entities/project/model/projectCatalogEvents";
@@ -16,9 +16,11 @@ import { renameToolFolder as renameToolFolderRequest } from "../../../services/t
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 type ToolFolderCacheEntry = {
-  items: ToolFolder[];
-  readonly: boolean;
+  items?: ToolFolder[];
+  error?: string | null;
 };
+
+const EMPTY_FOLDERS: ToolFolder[] = [];
 
 export type UseToolFoldersResult = {
   clearPendingRenameFolder: () => void;
@@ -51,138 +53,120 @@ export function useToolFolders(
   },
 ): UseToolFoldersResult {
   const sourceIdRef = useRef(`tool-folders:${Math.random().toString(36).slice(2)}`);
-  const readonly = options.readonly;
-  const [items, setItems] = useState<ToolFolder[]>([]);
-  const [state, setState] = useState<LoadState>(toolsetId ? "loading" : "idle");
-  const [error, setError] = useState<string | null>(null);
+  const displayedToolsetId = toolsetId;
+  const displayedReadonly = options.readonly;
+  const [cache, setCache] = useState(() => new Map<string, ToolFolderCacheEntry>());
   const [requestKey, setRequestKey] = useState(0);
   const [isCreatingToolFolder, setIsCreatingToolFolder] = useState(false);
   const [pendingRenameFolderId, setPendingRenameFolderId] = useState<string | null>(null);
-  const [expandedFolderId, setExpandedFolderId] = useState<string | null>(null);
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [displayedToolsetId, setDisplayedToolsetId] = useState<string | null>(null);
-  const [displayedReadonly, setDisplayedReadonly] = useState(true);
-  const loadingToolsetIdRef = useRef<string | null>(null);
-  const displayedToolsetIdRef = useRef<string | null>(null);
-  const folderCacheRef = useRef(new Map<string, ToolFolderCacheEntry>());
+  const [requestedExpandedFolderId, setExpandedFolderId] = useState<string | null>(null);
+  const [requestedSelectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const displayedToolsetIdRef = useRef(toolsetId);
+  const pendingLoadRef = useRef<{ toolsetId: string; controller: AbortController } | null>(null);
+
+  const currentEntry = toolsetId ? cache.get(toolsetId) : undefined;
+  const items = currentEntry?.items ?? EMPTY_FOLDERS;
+  const error = currentEntry?.error ?? null;
+  const state: LoadState = !toolsetId ? "idle" : currentEntry?.items ? "ready" : error ? "error" : "loading";
+
+  useLayoutEffect(() => {
+    displayedToolsetIdRef.current = toolsetId;
+  }, [toolsetId]);
+
+  const updateCacheEntry = useCallback((
+    id: string,
+    update: (entry: ToolFolderCacheEntry | undefined) => ToolFolderCacheEntry | undefined,
+  ) => {
+    setCache((current) => {
+      const before = current.get(id);
+      const after = update(before);
+      if (after === before) return current;
+      const next = new Map(current);
+      if (after) next.set(id, after);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const updateItems = useCallback((id: string, update: (items: ToolFolder[]) => ToolFolder[]) => {
+    updateCacheEntry(id, (entry) => entry?.items ? { ...entry, items: update(entry.items) } : entry);
+  }, [updateCacheEntry]);
+  const setError = useCallback((nextError: string | null) => {
+    if (!toolsetId) return;
+    updateCacheEntry(toolsetId, (entry) =>
+      (entry?.error ?? null) === nextError ? entry : { ...entry, error: nextError },
+    );
+  }, [toolsetId, updateCacheEntry]);
+  const reload = useCallback(() => {
+    pendingLoadRef.current?.controller.abort();
+    setRequestKey((current) => current + 1);
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    const hasDisplayedContent = displayedToolsetIdRef.current !== null;
-    const previousDisplayedToolsetId = displayedToolsetIdRef.current;
+    if (!toolsetId) return;
+    const controller = new AbortController();
+    const request = { toolsetId, controller };
+    pendingLoadRef.current = request;
+    setError(null);
 
-    if (!toolsetId) {
-      setItems([]);
-      setState("idle");
-      setError(null);
-      displayedToolsetIdRef.current = null;
-      setDisplayedToolsetId(null);
-      setDisplayedReadonly(true);
-      setExpandedFolderId(null);
-      setSelectedFolderId(null);
-      return;
-    }
-
-    const cached = folderCacheRef.current.get(toolsetId);
-    if (cached) {
-      setItems(cached.items);
-      setExpandedFolderId((current) =>
-        current && cached.items.some((folder) => folder.project_id === current)
-          ? current
-          : null,
-      );
-      setSelectedFolderId((current) =>
-        current && cached.items.some((folder) => folder.project_id === current)
-          ? current
-          : cached.items[0]?.project_id ?? null,
-      );
-      displayedToolsetIdRef.current = toolsetId;
-      setDisplayedToolsetId(toolsetId);
-      setDisplayedReadonly(cached.readonly);
-      setState("ready");
-      setError(null);
-    }
-
-    const load = async () => {
-      loadingToolsetIdRef.current = toolsetId;
-      if (!cached) {
-        setState("loading");
-        setError(null);
-      }
-      try {
-        const response = await getToolFolders(toolsetId);
-        if (cancelled) return;
-        folderCacheRef.current.set(toolsetId, {
-          items: response.items,
-          readonly,
-        });
-        setItems(response.items);
-        setExpandedFolderId((current) =>
-          current && response.items.some((folder) => folder.project_id === current)
-            ? current
-            : null,
-        );
-        setSelectedFolderId((current) =>
-          current && response.items.some((folder) => folder.project_id === current)
-            ? current
-            : response.items[0]?.project_id ?? null,
-        );
-        displayedToolsetIdRef.current = toolsetId;
-        setDisplayedToolsetId(toolsetId);
-        setDisplayedReadonly(readonly);
-        setState("ready");
-      } catch (loadError) {
-        if (cancelled) return;
-        setError(loadError instanceof Error ? loadError.message : "工具载入失败。");
-        if (!hasDisplayedContent) {
-          setItems([]);
-          displayedToolsetIdRef.current = null;
-          setDisplayedToolsetId(null);
-          setDisplayedReadonly(true);
-        } else {
-          setDisplayedToolsetId(previousDisplayedToolsetId);
+    void getToolFolders(toolsetId, { signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted) {
+          updateCacheEntry(toolsetId, () => ({ items: response.items }));
         }
-        setState(hasDisplayedContent ? "ready" : "error");
-      } finally {
-        if (!cancelled) loadingToolsetIdRef.current = null;
-      }
-    };
+      })
+      .catch((loadError: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(loadError instanceof Error ? loadError.message : "工具载入失败。");
+        }
+      })
+      .finally(() => {
+        if (pendingLoadRef.current === request) pendingLoadRef.current = null;
+      });
 
-    void load();
     return () => {
-      cancelled = true;
-      loadingToolsetIdRef.current = null;
+      controller.abort();
+      if (pendingLoadRef.current === request) pendingLoadRef.current = null;
     };
-  }, [readonly, requestKey, toolsetId]);
+  }, [requestKey, setError, toolsetId, updateCacheEntry]);
+
+  useEffect(() => {
+    if (toolsetId && !currentEntry?.items) return;
+    setExpandedFolderId((current) =>
+      items.some((folder) => folder.project_id === current) ? current : null,
+    );
+    setSelectedFolderId((current) =>
+      items.some((folder) => folder.project_id === current) ? current : items[0]?.project_id ?? null,
+    );
+  }, [currentEntry?.items, items, toolsetId]);
 
   useEffect(() =>
     subscribeToolCatalogChanges((change) => {
-      if (change.sourceId === sourceIdRef.current) return;
       if (change.kind !== "folders" && change.kind !== "metadata") return;
-      if (change.kind === "metadata" && change.toolsetId && change.folderId && change.runtimeSettings) {
-        const cached = folderCacheRef.current.get(change.toolsetId);
-        if (cached) {
-          const items = cached.items.map((folder) => folder.project_id === change.folderId
-            ? { ...folder, runtime_settings: change.runtimeSettings } : folder);
-          folderCacheRef.current.set(change.toolsetId, { ...cached, items });
-          if (change.toolsetId === displayedToolsetIdRef.current) setItems(items);
-        }
-        // Revalidate any list read that might have started before the save.
-        if (loadingToolsetIdRef.current === change.toolsetId) setRequestKey((current) => current + 1);
+      const activeId = displayedToolsetIdRef.current;
+      if (change.sourceId === sourceIdRef.current) {
+        if (change.toolsetId === activeId) reload();
         return;
       }
-      if (change.toolsetId && change.toolsetId !== displayedToolsetIdRef.current) {
-        folderCacheRef.current.delete(change.toolsetId);
+      if (change.kind === "metadata" && change.toolsetId && change.folderId && change.runtimeSettings) {
+        const { toolsetId, folderId, runtimeSettings } = change;
+        updateItems(toolsetId, (folders) => folders.map((folder) =>
+          folder.project_id === folderId ? { ...folder, runtime_settings: runtimeSettings } : folder,
+        ));
+        if (pendingLoadRef.current?.toolsetId === toolsetId) reload();
         return;
       }
       if (change.toolsetId) {
-        folderCacheRef.current.delete(change.toolsetId);
+        if (change.toolsetId === activeId) reload();
+        else updateCacheEntry(change.toolsetId, () => undefined);
       } else {
-        folderCacheRef.current.clear();
+        setCache((current) => {
+          const active = activeId ? current.get(activeId) : undefined;
+          return activeId && active ? new Map([[activeId, active]]) : new Map();
+        });
+        reload();
       }
-      setRequestKey((current) => current + 1);
     }),
-  []);
+  [reload, updateCacheEntry, updateItems]);
 
   const clearPendingRenameFolder = useCallback(() => setPendingRenameFolderId(null), []);
   const createToolFolder = useCallback(async () => {
@@ -195,16 +179,14 @@ export function useToolFolders(
     setError(null);
     try {
       const created = await createToolFolderRequest(displayedToolsetId);
-      setItems((current) => {
-        const nextItems = [...current, created];
-        folderCacheRef.current.set(displayedToolsetId, {
-          items: nextItems,
-          readonly: displayedReadonly,
-        });
-        return nextItems;
-      });
-      setPendingRenameFolderId(created.project_id);
-      setSelectedFolderId(created.project_id);
+      updateItems(displayedToolsetId, (current) => [
+        ...current.filter((item) => item.project_id !== created.project_id),
+        created,
+      ]);
+      if (displayedToolsetIdRef.current === displayedToolsetId) {
+        setPendingRenameFolderId(created.project_id);
+        setSelectedFolderId(created.project_id);
+      }
       publishToolCatalogChange({
         folderId: created.project_id,
         kind: "folders",
@@ -219,7 +201,7 @@ export function useToolFolders(
     } finally {
       setIsCreatingToolFolder(false);
     }
-  }, [displayedReadonly, displayedToolsetId]);
+  }, [displayedReadonly, displayedToolsetId, setError, updateItems]);
 
   const deleteToolFolder = useCallback(async (folderId: string) => {
     if (!displayedToolsetId) {
@@ -235,20 +217,11 @@ export function useToolFolders(
     setError(null);
     try {
       await deleteToolFolderRequest(displayedToolsetId, folderId);
-      setItems((current) => {
-        const nextItems = current.filter((item) => item.project_id !== folderId);
-        folderCacheRef.current.set(displayedToolsetId, {
-          items: nextItems,
-          readonly: displayedReadonly,
-        });
-        return nextItems;
-      });
-      setExpandedFolderId((current) => current === folderId ? null : current);
-      setSelectedFolderId((current) =>
-        current === folderId
-          ? folderCacheRef.current.get(displayedToolsetId)?.items[0]?.project_id ?? null
-          : current,
+      updateItems(displayedToolsetId, (current) =>
+        current.filter((item) => item.project_id !== folderId),
       );
+      setExpandedFolderId((current) => current === folderId ? null : current);
+      setSelectedFolderId((current) => current === folderId ? null : current);
       publishToolCatalogChange({
         folderId,
         kind: "folders",
@@ -260,7 +233,7 @@ export function useToolFolders(
       setError(deleteError instanceof Error ? deleteError.message : "工具删除失败。");
       throw deleteError;
     }
-  }, [displayedReadonly, displayedToolsetId]);
+  }, [displayedReadonly, displayedToolsetId, setError, updateItems]);
 
   const collapseFolder = useCallback(() => setExpandedFolderId(null), []);
   const expandFolder = useCallback((folderId: string) => {
@@ -270,7 +243,6 @@ export function useToolFolders(
   const selectFolder = useCallback((folderId: string) => {
     setSelectedFolderId((current) => current === folderId ? current : folderId);
   }, []);
-  const reload = useCallback(() => setRequestKey((current) => current + 1), []);
   const moveToolFolderToToolset = useCallback(async (
     folderId: string,
     targetToolsetId: string,
@@ -292,27 +264,15 @@ export function useToolFolders(
         folderId,
         targetToolsetId,
       );
-      setItems((current) => {
-        const nextItems = current.filter((item) => item.project_id !== folderId);
-        folderCacheRef.current.set(displayedToolsetId, {
-          items: nextItems,
-          readonly: displayedReadonly,
-        });
-        const targetCache = folderCacheRef.current.get(targetToolsetId);
-        if (targetCache) {
-          folderCacheRef.current.set(targetToolsetId, {
-            ...targetCache,
-            items: [...targetCache.items, moved],
-          });
-        }
-        return nextItems;
-      });
-      setExpandedFolderId((current) => current === folderId ? null : current);
-      setSelectedFolderId((current) =>
-        current === folderId
-          ? folderCacheRef.current.get(displayedToolsetId)?.items[0]?.project_id ?? null
-          : current,
+      updateItems(displayedToolsetId, (current) =>
+        current.filter((item) => item.project_id !== folderId),
       );
+      updateItems(targetToolsetId, (current) => [
+        ...current.filter((item) => item.project_id !== folderId),
+        moved,
+      ]);
+      setExpandedFolderId((current) => current === folderId ? null : current);
+      setSelectedFolderId((current) => current === folderId ? null : current);
       publishToolCatalogChange({
         folderId,
         kind: "folders",
@@ -331,7 +291,7 @@ export function useToolFolders(
       setError(moveError instanceof Error ? moveError.message : "工具移动失败。");
       throw moveError;
     }
-  }, [displayedReadonly, displayedToolsetId]);
+  }, [displayedReadonly, displayedToolsetId, setError, updateItems]);
 
   const renameToolFolder = useCallback(async (folderId: string, name: string) => {
     if (!displayedToolsetId) {
@@ -353,14 +313,9 @@ export function useToolFolders(
     setError(null);
     try {
       const updated = await renameToolFolderRequest(displayedToolsetId, folderId, normalizedName);
-      setItems((current) => {
-        const nextItems = current.map((item) => (item.project_id === folderId ? updated : item));
-        folderCacheRef.current.set(displayedToolsetId, {
-          items: nextItems,
-          readonly: displayedReadonly,
-        });
-        return nextItems;
-      });
+      updateItems(displayedToolsetId, (current) =>
+        current.map((item) => item.project_id === folderId ? updated : item),
+      );
       publishToolCatalogChange({
         folderId,
         kind: "folders",
@@ -372,7 +327,7 @@ export function useToolFolders(
       setError(renameError instanceof Error ? renameError.message : "工具重命名失败。");
       throw renameError;
     }
-  }, [displayedReadonly, displayedToolsetId]);
+  }, [displayedReadonly, displayedToolsetId, setError, updateItems]);
 
   const revealToolFolder = useCallback(async (folderId: string) => {
     if (!displayedToolsetId) {
@@ -387,15 +342,15 @@ export function useToolFolders(
       setError(revealError instanceof Error ? revealError.message : "工具打开失败。");
       throw revealError;
     }
-  }, [displayedToolsetId]);
+  }, [displayedToolsetId, setError]);
 
   const expandedFolder = useMemo(
-    () => items.find((item) => item.project_id === expandedFolderId) ?? null,
-    [expandedFolderId, items],
+    () => items.find((item) => item.project_id === requestedExpandedFolderId) ?? null,
+    [items, requestedExpandedFolderId],
   );
   const selectedFolder = useMemo(
-    () => items.find((item) => item.project_id === selectedFolderId) ?? null,
-    [items, selectedFolderId],
+    () => items.find((item) => item.project_id === requestedSelectedFolderId) ?? items[0] ?? null,
+    [items, requestedSelectedFolderId],
   );
 
   return useMemo(() => ({
@@ -406,10 +361,10 @@ export function useToolFolders(
     displayedToolsetId,
     error,
     expandedFolder,
-    expandedFolderId,
+    expandedFolderId: expandedFolder?.project_id ?? null,
     expandFolder,
     selectedFolder,
-    selectedFolderId,
+    selectedFolderId: selectedFolder?.project_id ?? null,
     selectFolder,
     isCreatingToolFolder,
     items,
@@ -429,10 +384,8 @@ export function useToolFolders(
     displayedToolsetId,
     error,
     expandedFolder,
-    expandedFolderId,
     expandFolder,
     selectedFolder,
-    selectedFolderId,
     selectFolder,
     isCreatingToolFolder,
     items,

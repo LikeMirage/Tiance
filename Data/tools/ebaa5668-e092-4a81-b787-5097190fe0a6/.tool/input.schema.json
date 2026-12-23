@@ -6,8 +6,7 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「标出图中两处异常的位置」。",
-      "permission_type": "none"
+      "description": "每次调用都必须填写。用一句简短的话告诉用户这一步要做什么。说明会显示在工具卡片上，锁屏期间也会显示在屏幕顶部。例如「标出图中两处异常的位置」。"
     },
     "action": {
       "type": "string",
@@ -19,19 +18,16 @@
         "close",
         "show"
       ],
-      "permission_type": "ui_control",
       "description": "draw 追加标注；update 局部修改；delete 删除指定标注；list 查看；close 隐藏；show 重新显示。"
     },
     "gui_session_id": {
       "type": "string",
       "pattern": "^gui_[a-f0-9]{32}$",
-      "permission_type": "none",
       "description": "gui_inspect start 实际返回的 GUI 会话 ID，不使用示例占位值。"
     },
     "frame_id": {
       "type": "integer",
       "minimum": 0,
-      "permission_type": "none",
       "description": "gui_inspect 保存的 Frame ID，可引用已关闭会话保留的截图。"
     },
     "view_id": {
@@ -39,7 +35,6 @@
       "minLength": 1,
       "maxLength": 160,
       "default": "root",
-      "permission_type": "none",
       "description": "来源 Frame 中真实存在的 View ID。"
     },
     "annotations": {
@@ -259,7 +254,6 @@
           }
         ]
       },
-      "permission_type": "none",
       "description": "draw 追加的网格框、箭头或文字标注列表。"
     },
     "updates": {
@@ -277,15 +271,13 @@
           },
           "frame_id": {
             "type": "integer",
-            "minimum": 0,
-            "permission_type": "none"
+            "minimum": 0
           },
           "view_id": {
             "type": "string",
             "minLength": 1,
             "maxLength": 160,
-            "default": "root",
-            "permission_type": "none"
+            "default": "root"
           },
           "color": {
             "type": "string",
@@ -418,7 +410,6 @@
           "annotation_id"
         ]
       },
-      "permission_type": "none",
       "description": "update 的局部修改列表，未传字段保留原值。"
     },
     "annotation_ids": {
@@ -430,7 +421,6 @@
         "type": "string",
         "pattern": "^ann_[a-f0-9]{32}$"
       },
-      "permission_type": "none",
       "description": "delete 要删除的实际标注 ID 列表。"
     }
   },
@@ -447,20 +437,17 @@
         },
         "gui_session_id": {
           "type": "string",
-          "pattern": "^gui_[a-f0-9]{32}$",
-          "permission_type": "none"
+          "pattern": "^gui_[a-f0-9]{32}$"
         },
         "frame_id": {
           "type": "integer",
-          "minimum": 0,
-          "permission_type": "none"
+          "minimum": 0
         },
         "view_id": {
           "type": "string",
           "minLength": 1,
           "maxLength": 160,
-          "default": "root",
-          "permission_type": "none"
+          "default": "root"
         },
         "annotations": {
           "type": "array",
@@ -678,8 +665,7 @@
                 ]
               }
             ]
-          },
-          "permission_type": "none"
+          }
         },
         "call_summary": {}
       },
@@ -699,8 +685,7 @@
         },
         "gui_session_id": {
           "type": "string",
-          "pattern": "^gui_[a-f0-9]{32}$",
-          "permission_type": "none"
+          "pattern": "^gui_[a-f0-9]{32}$"
         },
         "updates": {
           "type": "array",
@@ -717,15 +702,13 @@
               },
               "frame_id": {
                 "type": "integer",
-                "minimum": 0,
-                "permission_type": "none"
+                "minimum": 0
               },
               "view_id": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 160,
-                "default": "root",
-                "permission_type": "none"
+                "default": "root"
               },
               "color": {
                 "type": "string",
@@ -857,8 +840,7 @@
             "required": [
               "annotation_id"
             ]
-          },
-          "permission_type": "none"
+          }
         },
         "call_summary": {}
       },
@@ -877,8 +859,7 @@
         },
         "gui_session_id": {
           "type": "string",
-          "pattern": "^gui_[a-f0-9]{32}$",
-          "permission_type": "none"
+          "pattern": "^gui_[a-f0-9]{32}$"
         },
         "annotation_ids": {
           "type": "array",
@@ -888,8 +869,7 @@
           "items": {
             "type": "string",
             "pattern": "^ann_[a-f0-9]{32}$"
-          },
-          "permission_type": "none"
+          }
         },
         "call_summary": {}
       },
@@ -908,8 +888,7 @@
         },
         "gui_session_id": {
           "type": "string",
-          "pattern": "^gui_[a-f0-9]{32}$",
-          "permission_type": "none"
+          "pattern": "^gui_[a-f0-9]{32}$"
         },
         "call_summary": {}
       },
@@ -926,8 +905,7 @@
         },
         "gui_session_id": {
           "type": "string",
-          "pattern": "^gui_[a-f0-9]{32}$",
-          "permission_type": "none"
+          "pattern": "^gui_[a-f0-9]{32}$"
         },
         "call_summary": {}
       },
@@ -944,8 +922,7 @@
         },
         "gui_session_id": {
           "type": "string",
-          "pattern": "^gui_[a-f0-9]{32}$",
-          "permission_type": "none"
+          "pattern": "^gui_[a-f0-9]{32}$"
         },
         "call_summary": {}
       },

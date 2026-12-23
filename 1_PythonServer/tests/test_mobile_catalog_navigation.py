@@ -21,7 +21,7 @@ def test_model_picker_uses_existing_enabled_chat_catalog(monkeypatch):
     query.assert_called_once_with(enabled_only=True, kind='chat')
 
 
-def test_model_selection_keeps_prompt_permissions_reasoning_and_draft(services, monkeypatch):
+def test_model_selection_keeps_prompt_tools_reasoning_and_draft(services, monkeypatch):
     projects, conversations, roles, creation = services
     project = creation.create_project(name='手机切模型')
     session = conversations.list_sessions(project.project_id)[0]

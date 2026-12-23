@@ -5,7 +5,7 @@ const INDEX_PATH = "assets/scaffold.json";
 const MANIFEST_PATH = ".tool/tool.json";
 const REQUIRED_FILES = [
   MANIFEST_PATH, ".tool/input.schema.json", ".tool/output.schema.json",
-  ".tool/examples.json", ".tool/permissions.json", "program/main.py",
+  ".tool/examples.json", "program/main.py",
 ];
 
 export type ScaffoldFile = Readonly<{ path: string; content: string }>;

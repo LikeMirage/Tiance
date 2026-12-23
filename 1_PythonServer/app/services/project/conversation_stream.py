@@ -7,14 +7,15 @@ from functools import lru_cache
 from time import monotonic
 from uuid import uuid4
 
-from app.domain.llm.output_limit import OutputLimitRecoveryBudget, OUTPUT_LIMIT_MESSAGE_PREFIX
+from app.domain.llm.output_limit import OUTPUT_LIMIT_MESSAGE_PREFIX
 from typing import Any
 
 import httpx
 
-from app.core.errors import AppError, local_exception_message, upstream_http_error_message
+from app.core.errors import AppError, local_exception_message, to_provider_request_error, upstream_http_error_message
 from app.core.shutdown_tasks import shutdown_tasks, finish_commit
 from app.domain.llm.chat import (
+    AttemptUsageState,
     ChatCompletionRequest,
     ChatMessage,
     ChatMessageRole,
@@ -150,6 +151,7 @@ class ProjectConversationStreamService:
             token_estimation_settings_service
             or get_token_estimation_settings_service()
         )
+        self._memory_service = memory_service
         self._persistence = ConversationStreamPersistence(
             conversation_service=conversation_service,
             usage_service=usage_service,
@@ -235,7 +237,7 @@ class ProjectConversationStreamService:
         shutdown_tasks.require_accepting()
         submitted_user = next((m for m in reversed(request.messages) if m.role == ChatMessageRole.USER), None)
         stable_run_id = f"run_{submitted_user.message_id}" if submitted_user and submitted_user.message_id else uuid4().hex
-        request = replace(request, run_id=request.run_id or stable_run_id, output_limit_budget=OutputLimitRecoveryBudget(), record_attempt_usage=True, emit_response_boundaries=True)
+        request = replace(request, run_id=request.run_id or stable_run_id, attempt_usage=AttemptUsageState(), emit_response_boundaries=True)
         pending_user: dict | None = None
         conversation_notifications.open(request.project_id, request.session_id)
         try:
@@ -256,7 +258,6 @@ class ProjectConversationStreamService:
                         "saved_message": _output_limit_message_payload(saved),
                         "next_user_message": pending_user, "usage": None,
                     }
-                    request.output_limit_budget.used += 1
                     request = _output_limit_continuation_request(request, pending_user)
                     continue
                 next_message: dict | None = None
@@ -315,6 +316,7 @@ class ProjectConversationStreamService:
         final_response_boundary: ChatStreamEvent | None = None
         background_tasks: list[asyncio.Task] = []
         blocking_before_next_model_request: list[asyncio.Task] = []
+        dispatch_model_request = self._model_dispatcher(request)
         run_started_at = monotonic()
         memory_session_snapshot = None
         memory_compression_blocking = False
@@ -333,8 +335,8 @@ class ProjectConversationStreamService:
             nonlocal context_tokens, context_tokens_estimated, last_model_request
             nonlocal model_round_serial, upstream_attempt_index
             last_model_request = model_request
-            if model_request.output_limit_budget is not None:
-                model_request.output_limit_budget.last_round_usage_recorded = False
+            if model_request.attempt_usage is not None:
+                model_request.attempt_usage.last_round_usage_recorded = False
             model_round_serial += 1
             # Attempt indexes are local to one upstream model round.  A retry in
             # an earlier tool round must not leak into the final run outcome.
@@ -608,6 +610,7 @@ class ProjectConversationStreamService:
                 on_model_round_completed=schedule_completed_model_round,
                 on_tool_call_cancelled=capture_cancelled_tool_call,
                 prepare_model_request=prepare_next_tool_loop_model_request,
+                dispatch_model_request=dispatch_model_request,
             )
             notification_events = conversation_notifications.with_notifications(request.project_id, request.session_id, model_events)
             async with aclosing(notification_events):
@@ -621,6 +624,9 @@ class ProjectConversationStreamService:
                         continue
 
                     if event.kind == ChatStreamEventKind.MODEL_RESPONSE_STARTED:
+                        if event.attempt_index is not None:
+                            upstream_attempt_index = event.attempt_index
+                            request = replace(request, upstream_attempt_index=upstream_attempt_index)
                         await conversation_notifications.start_response(request.project_id, request.session_id)
                         yield stream_event_to_payload(event)
                         continue
@@ -771,8 +777,8 @@ class ProjectConversationStreamService:
                             "kind": "error",
                             "error": error,
                             "error_code": event.error_code or "upstream_response_failed",
-                            "attempt_index": upstream_attempt_index,
-                            "attempt_count": max(
+                            "attempt_index": event.attempt_index or upstream_attempt_index,
+                            "attempt_count": event.attempt_count or max(
                                 upstream_attempt_index,
                                 request.upstream_attempt_count,
                             ),
@@ -1007,7 +1013,8 @@ class ProjectConversationStreamService:
             if isinstance(exc, httpx.HTTPStatusError):
                 error, error_code = upstream_http_error_message(exc), "upstream_http_error"
             elif isinstance(exc, httpx.RequestError):
-                error, error_code = local_exception_message(exc), "upstream_connection_error"
+                failure = to_provider_request_error(exc)
+                error, error_code = failure.message, failure.code
             elif isinstance(exc, AppError):
                 error, error_code = exc.message, exc.code
             else:
@@ -1093,12 +1100,14 @@ class ProjectConversationStreamService:
             None,
         ]
         | None = None,
+        dispatch_model_request: Callable[[ChatCompletionRequest], Awaitable[ChatCompletionRequest]] | None = None,
         prepare_model_request: Callable[
             [ChatCompletionRequest],
             Awaitable[ChatCompletionRequest],
         ]
         | None = None,
     ) -> AsyncGenerator[ChatStreamEvent | ConversationPersistenceCheckpoint, None]:
+        dispatch = dispatch_model_request or self._model_dispatcher(original_request)
         if self._tool_loop.should_run(stream_request):
             tool_events = self._tool_loop.stream_events(
                 original_request,
@@ -1106,8 +1115,7 @@ class ProjectConversationStreamService:
                 prepare_model_request=(
                     prepare_model_request or self._refresh_tool_loop_memory_context
                 ),
-                before_model_request=self._write_request_snapshot,
-                resolve_model_request=self._resolve_model_request,
+                resolve_model_request=dispatch,
                 on_model_request=on_model_request,
                 on_model_round_completed=on_model_round_completed,
                 on_tool_call_cancelled=on_tool_call_cancelled,
@@ -1117,13 +1125,33 @@ class ProjectConversationStreamService:
                     yield event
             return
 
-        await self._write_request_snapshot(stream_request)
-        resolved_request = await self._resolve_model_request(stream_request)
+        resolved_request = await dispatch(stream_request)
         if on_model_request is not None:
             on_model_request(resolved_request)
         async with aclosing(self._chat_service.stream(resolved_request)) as events:
             async for event in events:
                 yield event
+
+    def _model_dispatcher(self, source: ChatCompletionRequest):
+        get_gate = getattr(self._memory_service, "blocking_compaction", None)
+        gate = get_gate(source.project_id, source.session_id) if get_gate and source.project_id and source.session_id else None
+        revision = gate.revision if gate else 0
+
+        async def dispatch(request: ChatCompletionRequest) -> ChatCompletionRequest:
+            nonlocal revision
+            while True:
+                if gate:
+                    await gate.wait()
+                    if revision != gate.revision:
+                        revision = gate.revision
+                        request = await self._refresh_tool_loop_memory_context(request)
+                await self._write_request_snapshot(request)
+                resolved = await self._resolve_model_request(request)
+                # Compression may start or finish while assembling the request or resolving images.
+                if not gate or (gate.task is None and revision == gate.revision):
+                    return resolved
+
+        return dispatch
 
     async def _write_request_snapshot(self, request: ChatCompletionRequest) -> None:
         await asyncio.to_thread(self._context_builder.write_injection_preview, request)

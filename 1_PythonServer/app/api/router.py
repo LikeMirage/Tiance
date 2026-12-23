@@ -17,7 +17,6 @@ from app.api.routes.locales import router as locales_router
 from app.api.routes.mobile import router as mobile_router
 from app.api.routes.memory_management import router as memory_management_router
 from app.api.routes.llm.client_tools import router as llm_client_tools_router
-from app.api.routes.llm.tool_permissions import router as llm_tool_permissions_router
 from app.api.routes.llm.chat import router as llm_chat_router
 from app.api.routes.llm.chat_socket import router as llm_chat_socket_router
 from app.api.routes.llm.functional_model_settings import (
@@ -40,6 +39,7 @@ from app.api.routes.llm.usage import router as llm_usage_router
 from app.api.routes.project import router as project_router
 from app.api.routes.roles import router as roles_router
 from app.api.routes.themes import router as themes_router
+from app.api.routes.terminal import router as terminal_router
 from app.api.routes.tools import router as tools_router
 from app.api.routes.workspace import router as workspace_router
 from app.core.config import get_settings
@@ -54,6 +54,7 @@ api_router.include_router(github_sync_router)
 api_router.include_router(github_platform_router)
 api_router.include_router(git_repository_router)
 api_router.include_router(desktop_router)
+api_router.include_router(terminal_router)
 api_router.include_router(editor_files_router)
 api_router.include_router(editor_database_router)
 api_router.include_router(project_router)
@@ -67,7 +68,6 @@ api_router.include_router(memory_management_router)
 api_router.include_router(llm_chat_router)
 api_router.include_router(llm_chat_socket_router)
 api_router.include_router(llm_client_tools_router)
-api_router.include_router(llm_tool_permissions_router)
 api_router.include_router(llm_provider_router)
 api_router.include_router(llm_provider_market_router)
 api_router.include_router(llm_provider_config_router)

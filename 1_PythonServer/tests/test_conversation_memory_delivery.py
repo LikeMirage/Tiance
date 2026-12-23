@@ -265,6 +265,30 @@ def test_new_session_freezes_labeled_global_and_project_memory_snapshots():
     assert injected.messages[-1].content == "开始"
 
 
+def test_memory_changes_without_reason_omit_the_basis_line():
+    events = [_add_event("gm_1", "旧记忆", reason="初始事实")]
+    context = dict(
+        global_events=events, project_events=[], global_enabled=True, project_enabled=True,
+    )
+    state = prepare_memory_delivery_state(
+        None, last_model_response=None, user_message_id="user-1",
+        created_at="2026-07-14T00:00:00+00:00", **context,
+    )
+    events.append(_update_event("gm_1", "新记忆", reason=""))
+    state = prepare_memory_delivery_state(
+        state, last_model_response=_successful_response(), user_message_id="user-2",
+        created_at="2026-07-14T00:01:00+00:00", **context,
+    )
+    request = inject_memory_delivery_context(
+        _request(_tagged_user("user-2", "继续")), state,
+        global_enabled=True, project_enabled=True,
+    )
+    notice = request.messages[-1].content
+    assert "变更前：旧记忆" in notice
+    assert "变更后：新记忆" in notice
+    assert "变更依据" not in notice
+
+
 def test_memory_changes_bind_to_next_user_message_and_remain_in_history():
     global_events = [_add_event("gm_1", "旧全局记忆", reason="初始事实")]
     state = prepare_memory_delivery_state(

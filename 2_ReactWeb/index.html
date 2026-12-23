@@ -73,6 +73,71 @@
       }
     </style>
     <script>
+      // Run before the module tag. A broken WebView cache can prevent main.tsx itself from running.
+      (() => {
+        const launch = new URL(location.href);
+        const assets = document.querySelector('meta[name="tiance-startup-assets"]')?.content;
+        if (!assets || !["127.0.0.1", "localhost"].includes(launch.hostname) ||
+            !new URLSearchParams(launch.hash.slice(1)).has("tianceBootStatus")) return;
+
+        const retried = launch.searchParams.has("tianceBootRetry");
+        if (retried) {
+          launch.searchParams.delete("tianceBootRetry");
+          history.replaceState(null, "", launch);
+        }
+        const files = new Set(assets.split(" ").map(path => new URL(path, launch).href));
+        const listeners = new AbortController();
+        const signal = listeners.signal;
+        let recovering = false;
+        const timer = setTimeout(recover, 15000);
+        window.addEventListener("tiance:entry-ready", () => clearTimeout(timer), { signal });
+        window.addEventListener("tiance:boot-finished", () => {
+          clearTimeout(timer);
+          listeners.abort();
+        }, { signal });
+        window.addEventListener("error", ({ target }) => {
+          if ((target instanceof HTMLScriptElement && files.has(target.src)) ||
+              (target instanceof HTMLLinkElement && files.has(target.href))) recover();
+        }, { capture: true, signal });
+        window.addEventListener("vite:preloadError", ({ payload }) => {
+          if (/preload CSS|dynamically imported module|module script/i.test(payload?.message)) recover();
+        }, { signal });
+
+        function status(failed) {
+          const label = document.querySelector(".tiance-boot-placeholder__status");
+          if (!label) return;
+          label.textContent = failed ? "本地界面加载失败 " : "正在重新加载本地界面";
+          if (!failed) return;
+          const button = document.createElement("button");
+          button.textContent = "重新加载界面";
+          button.style.pointerEvents = "auto";
+          button.onclick = () => {
+            history.replaceState(null, "", launch);
+            location.reload();
+          };
+          label.append(button);
+        }
+
+        async function recover() {
+          if (recovering || signal.aborted) return;
+          recovering = true;
+          clearTimeout(timer);
+          if (document.body) status(retried);
+          else document.addEventListener("DOMContentLoaded", () => status(retried), { once: true });
+          if (retried) return;
+          document.documentElement.dataset.bootRetrying = "true";
+          // Replace only this build's boot resources. Never touch cookies or user data.
+          const timeout = AbortSignal.timeout(5000);
+          await Promise.allSettled([...files].map(async url => {
+            const response = await fetch(url, { cache: "reload", mode: "same-origin", signal: timeout });
+            if (response.ok) await response.arrayBuffer();
+          }));
+          launch.searchParams.set("tianceBootRetry", "1");
+          location.replace(launch);
+        }
+      })();
+    </script>
+    <script>
       (() => {
         const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
         const apiBaseUrl = hashParams.get("tianceApiBaseUrl");

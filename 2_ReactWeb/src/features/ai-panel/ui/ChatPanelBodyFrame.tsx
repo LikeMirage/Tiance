@@ -1,6 +1,7 @@
-import { useCallback, useEffect, type RefObject, type UIEventHandler } from "react";
+import { useCallback, useEffect, useMemo, type RefObject, type UIEventHandler } from "react";
 
 import type { useConversationNavigation } from "../model/useConversationNavigation";
+import { indexedPrompt } from "../model/chatTurnPin";
 import { ChatPanelErrorNotice } from "./ChatPanelErrorNotice";
 import { ChatProcessFoldProvider } from "../model/chatProcessFoldState";
 import { useReadConversationReply } from "../model/useReadConversationReply";
@@ -29,7 +30,7 @@ type ChatPanelBodyFrameProps = {
   bodyRef: RefObject<HTMLDivElement | null>;
   externalNavigationRequest?: (ChatMessageNavigationRequest & { sessionKey: string }) | null;
   viewRestoreRequest?: (ChatMessageNavigationRequest & { sessionKey: string }) | null;
-  chat: Parameters<typeof ChatMessageList>[0];
+  chat: Omit<Parameters<typeof ChatMessageList>[0], "onUserScroll" | "following" | "partialPrompt">;
   isMessageNavigationTrackingEnabled: boolean;
   onBodyScroll: UIEventHandler<HTMLDivElement>;
   onUserScroll: (moved: boolean) => void;
@@ -74,6 +75,7 @@ export function ChatPanelBodyFrame({
     chat.messages.some(message => message.id === unreadReplyId && message.role === "assistant");
   useReadConversationReply(settings.projectId, settings.activeSession?.session_id, displayedReply ? unreadReplyId : null);
   const navigationItems = navigation.items;
+  const partialPrompt = useMemo(() => indexedPrompt(chat.messages, navigationItems), [chat.messages, navigationItems]);
   const activeExternalNavigationRequest = externalNavigationRequest?.sessionKey === activeSessionKey
     ? externalNavigationRequest
     : null;
@@ -134,6 +136,9 @@ export function ChatPanelBodyFrame({
           ) : (
             <ChatMessageList
               {...chat}
+              partialPrompt={partialPrompt}
+              following={isFollowingBottom}
+              onUserScroll={onUserScroll}
               navigationRequest={effectiveNavigationRequest}
               onNavigationHandled={handleNavigationHandled}
             />

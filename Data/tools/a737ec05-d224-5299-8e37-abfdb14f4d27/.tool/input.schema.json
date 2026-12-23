@@ -26,72 +26,60 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「预览浅色主题的编辑器底色」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「预览浅色主题的编辑器底色」。"
     },
     "accent_base": {
       "description": "主题主强调色，按钮、图标、重点文字常用。create 必填；clone 或 edit 可选。对应 tokens.color.accent.base。",
-      "permission_type": "none",
       "title": "主题强调色",
       "type": "string"
     },
     "accent_hover": {
       "description": "强调元素悬浮颜色。create 必填；clone 或 edit 可选。对应 tokens.color.accent.hover。",
-      "permission_type": "none",
       "title": "强调悬浮色",
       "type": "string"
     },
     "accent_rgb": {
       "description": "主题主强调色 RGB 三段数字，例如 222, 160, 89。create 必填；clone 或 edit 可选。对应 tokens.color.accent.rgb。",
-      "permission_type": "none",
       "title": "强调色 RGB",
       "type": "string"
     },
     "accent_selection_bg": {
       "description": "标准选中背景。create 必填；clone 或 edit 可选。对应 tokens.color.accent.selectionBg。",
-      "permission_type": "none",
       "title": "选中背景",
       "type": "string"
     },
     "accent_selection_bg_hover": {
       "description": "选中项悬浮背景。create 必填；clone 或 edit 可选。对应 tokens.color.accent.selectionBgHover。",
-      "permission_type": "none",
       "title": "选中悬浮背景",
       "type": "string"
     },
     "accent_selection_bg_subtle": {
       "description": "轻选中背景。create 必填；clone 或 edit 可选。对应 tokens.color.accent.selectionBgSubtle。",
-      "permission_type": "none",
       "title": "轻选中背景",
       "type": "string"
     },
     "accent_selection_border": {
       "description": "选中卡片、选中会话、重点项边框。create 必填；clone 或 edit 可选。对应 tokens.color.accent.selectionBorder。",
-      "permission_type": "none",
       "title": "选中边框",
       "type": "string"
     },
     "accent_selection_text": {
       "description": "主题选中态文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.accent.selectionText。",
-      "permission_type": "none",
       "title": "选中态文字",
       "type": "string"
     },
     "accent_soft_text": {
       "description": "弱化强调文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.accent.softText。",
-      "permission_type": "none",
       "title": "弱强调文字",
       "type": "string"
     },
     "accent_text": {
       "description": "普通强调文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.accent.text。",
-      "permission_type": "none",
       "title": "强调文字",
       "type": "string"
     },
     "accent_text_selection_bg": {
       "description": "系统文字选区背景。create 必填；clone 或 edit 可选。对应 tokens.color.accent.textSelectionBg。",
-      "permission_type": "none",
       "title": "文字选区背景",
       "type": "string"
     },
@@ -151,7 +139,6 @@
           "value": "initialize_current"
         }
       ],
-      "permission_type": "tiance_data_write",
       "title": "操作",
       "type": "string"
     },
@@ -159,13 +146,11 @@
       "description": "create、clone 或 edit 使用。背景图高斯模糊像素，0 到 80。",
       "maximum": 80,
       "minimum": 0,
-      "permission_type": "none",
       "title": "背景图模糊",
       "type": "integer"
     },
     "background_image_path": {
       "description": "create、clone 或 edit 使用。要设为背景的本地图片文件路径，支持绝对路径或相对项目根目录路径。工具会复制到 Data/themes/<theme_id>/assets，并使用 源文件名-内容指纹.扩展名 命名；背景图配置保存在对应主题包 theme.json 的 tokens.background 中，JSON 内写入 assets/<文件名>。支持 avif、gif、jpeg、jpg、png、webp。设置背景图且 background_opacity 大于 0 时会启用背景透出模式，主要面板、侧栏、画布和编辑器背景将透明显示背景图。",
-      "permission_type": "filesystem_read",
       "title": "背景图源文件路径",
       "type": "string"
     },
@@ -173,19 +158,16 @@
       "description": "create、clone 或 edit 使用。背景图透明度，0 到 1。存在背景图时，大于 0 会启用背景透出模式，主要面板、侧栏、画布和编辑器背景将透明显示背景图；设为 0 时不显示背景图，并恢复主题定义的各区域背景色。1 表示完全显示背景图。",
       "maximum": 1,
       "minimum": 0,
-      "permission_type": "none",
       "title": "背景图透明度",
       "type": "number"
     },
     "background_overlay": {
       "description": "create、clone 或 edit 使用。背景图上方遮罩颜色，例如 transparent、rgba(0, 0, 0, 0.18) 或 rgba(255, 255, 255, 0.12)。",
-      "permission_type": "none",
       "title": "背景图遮罩",
       "type": "string"
     },
     "background_position": {
       "description": "create、clone 或 edit 使用。背景图位置，例如 center、top center、left center。",
-      "permission_type": "none",
       "title": "背景图位置",
       "type": "string"
     },
@@ -215,146 +197,122 @@
           "value": "repeat-y"
         }
       ],
-      "permission_type": "none",
       "title": "背景图重复",
       "type": "string"
     },
     "background_size": {
       "description": "create、clone 或 edit 使用。背景图尺寸策略，例如 cover、contain、auto、100% 100%。",
-      "permission_type": "none",
       "title": "背景图尺寸",
       "type": "string"
     },
     "border_focus": {
       "description": "输入框、按钮、控件聚焦边框。create 必填；clone 或 edit 可选。对应 tokens.color.border.focus。",
-      "permission_type": "none",
       "title": "焦点边框",
       "type": "string"
     },
     "border_separator": {
       "description": "组件内部的普通分割线。create 必填；clone 或 edit 可选。对应 tokens.color.border.separator。",
-      "permission_type": "none",
       "title": "分割线",
       "type": "string"
     },
     "border_soft": {
       "description": "普通卡片、输入框、面板的柔和边框。create 必填；clone 或 edit 可选。对应 tokens.color.border.soft。",
-      "permission_type": "none",
       "title": "柔和边框",
       "type": "string"
     },
     "border_strong": {
       "description": "强调边框、重要区域边框。create 必填；clone 或 edit 可选。对应 tokens.color.border.strong。",
-      "permission_type": "none",
       "title": "强边框",
       "type": "string"
     },
     "border_subtle": {
       "description": "更弱的分割边框。create 必填；clone 或 edit 可选。对应 tokens.color.border.subtle。",
-      "permission_type": "none",
       "title": "弱边框",
       "type": "string"
     },
     "clear_background_image": {
       "description": "clone 或 edit 使用。设为 true 时清空克隆结果或当前主题的背景图；可同时设置其他背景参数。create 不需要传。",
-      "permission_type": "none",
       "title": "清空背景图",
       "type": "boolean"
     },
     "collapse_caret": {
       "description": "折叠展开箭头颜色。create 必填；clone 或 edit 可选。对应 tokens.color.collapse.caret。",
-      "permission_type": "none",
       "title": "折叠箭头",
       "type": "string"
     },
     "collapse_fade_end": {
       "description": "折叠渐隐结束颜色。create 必填；clone 或 edit 可选。对应 tokens.color.collapse.fadeEnd。",
-      "permission_type": "none",
       "title": "折叠渐隐终点",
       "type": "string"
     },
     "collapse_fade_mid": {
       "description": "折叠渐隐中段颜色。create 必填；clone 或 edit 可选。对应 tokens.color.collapse.fadeMid。",
-      "permission_type": "none",
       "title": "折叠渐隐中段",
       "type": "string"
     },
     "collapse_fade_start": {
       "description": "折叠渐隐起始颜色。create 必填；clone 或 edit 可选。对应 tokens.color.collapse.fadeStart。",
-      "permission_type": "none",
       "title": "折叠渐隐起点",
       "type": "string"
     },
     "editor_active_line": {
       "description": "代码编辑器当前行背景。create 必填；clone 或 edit 可选。对应 tokens.editor.activeLine。",
-      "permission_type": "none",
       "title": "编辑器当前行",
       "type": "string"
     },
     "editor_background": {
       "description": "代码编辑器背景。create 必填；clone 或 edit 可选。对应 tokens.editor.background。",
-      "permission_type": "none",
       "title": "编辑器背景",
       "type": "string"
     },
     "editor_foreground": {
       "description": "代码编辑器正文颜色。create 必填；clone 或 edit 可选。对应 tokens.editor.foreground。",
-      "permission_type": "none",
       "title": "编辑器文字",
       "type": "string"
     },
     "editor_gutter_background": {
       "description": "代码编辑器行号栏背景。create 必填；clone 或 edit 可选。对应 tokens.editor.gutterBackground。",
-      "permission_type": "none",
       "title": "编辑器行号栏背景",
       "type": "string"
     },
     "editor_gutter_foreground": {
       "description": "代码编辑器行号文字颜色。create 必填；clone 或 edit 可选。对应 tokens.editor.gutterForeground。",
-      "permission_type": "none",
       "title": "编辑器行号文字",
       "type": "string"
     },
     "editor_selection_match": {
       "description": "代码编辑器搜索匹配或选区匹配背景。create 必填；clone 或 edit 可选。对应 tokens.editor.selectionMatch。",
-      "permission_type": "none",
       "title": "编辑器匹配背景",
       "type": "string"
     },
     "editor_tooltip_background": {
       "description": "代码编辑器提示浮层背景。create 必填；clone 或 edit 可选。对应 tokens.editor.tooltipBackground。",
-      "permission_type": "none",
       "title": "编辑器提示背景",
       "type": "string"
     },
     "integration_code_mirror": {
       "description": "CodeMirror 主题模式，例如 dark 或 light。create 必填；clone 或 edit 可选。对应 integrations.codeMirror。",
-      "permission_type": "none",
       "title": "CodeMirror 主题",
       "type": "string"
     },
     "integration_mermaid": {
       "description": "Mermaid 图表主题名，例如 dark、default、neutral。create 必填；clone 或 edit 可选。对应 integrations.mermaid。",
-      "permission_type": "none",
       "title": "Mermaid 主题",
       "type": "string"
     },
     "integration_milkdown": {
       "description": "Milkdown Markdown 编辑器主题名，例如 dark 或 light。create 必填；clone 或 edit 可选。对应 integrations.milkdown。",
-      "permission_type": "none",
       "title": "Milkdown 主题",
       "type": "string"
     },
     "integration_shiki": {
       "description": "Shiki 代码高亮主题名，例如 github-dark-default。create 必填；clone 或 edit 可选。对应 integrations.shiki。",
-      "permission_type": "none",
       "title": "Shiki 主题",
       "type": "string"
     },
     "palette": {
       "additionalProperties": false,
       "description": "derive_palette 必填。四个基础色必须使用 #RRGGBB 格式；相同主题模式和相同输入始终生成相同 Token。background 对应主背景，panel 对应主要面板，text 对应正文，accent 对应强调色。",
-      "permission_type": "tiance_data_write",
       "properties": {
         "accent": {
           "description": "按钮、选中态和重点信息的强调基础色。",
@@ -404,158 +362,132 @@
         ],
         "type": "string"
       },
-      "permission_type": "tiance_data_write",
       "title": "恢复主题 ID 列表",
       "type": "array"
     },
     "scrollbar_thumb": {
       "description": "滚动条滑块颜色。create 必填；clone 或 edit 可选。对应 tokens.color.scrollbar.thumb。",
-      "permission_type": "none",
       "title": "滚动条滑块",
       "type": "string"
     },
     "scrollbar_thumb_hover": {
       "description": "滚动条滑块悬浮颜色。create 必填；clone 或 edit 可选。对应 tokens.color.scrollbar.thumbHover。",
-      "permission_type": "none",
       "title": "滚动条悬浮",
       "type": "string"
     },
     "scrollbar_track": {
       "description": "滚动条轨道颜色。create 必填；clone 或 edit 可选。对应 tokens.color.scrollbar.track。",
-      "permission_type": "none",
       "title": "滚动条轨道",
       "type": "string"
     },
     "shadow_floating": {
       "description": "浮层阴影。create 必填；clone 或 edit 可选。对应 tokens.shadow.floating。",
-      "permission_type": "none",
       "title": "浮层阴影",
       "type": "string"
     },
     "shadow_panel": {
       "description": "面板阴影。create 必填；clone 或 edit 可选。对应 tokens.shadow.panel。",
-      "permission_type": "none",
       "title": "面板阴影",
       "type": "string"
     },
     "source_theme_id": {
       "description": "clone 必填。要复制的现有主题 ID；源主题配置和包内资源会完整复制，源主题本身不会被修改。",
       "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-      "permission_type": "tiance_data_write",
       "title": "源主题 ID",
       "type": "string"
     },
     "state_danger": {
       "description": "危险状态主色。create 必填；clone 或 edit 可选。对应 tokens.color.state.danger。",
-      "permission_type": "none",
       "title": "危险主色",
       "type": "string"
     },
     "state_danger_bg": {
       "description": "危险提示背景。create 必填；clone 或 edit 可选。对应 tokens.color.state.dangerBg。",
-      "permission_type": "none",
       "title": "危险背景",
       "type": "string"
     },
     "state_danger_border": {
       "description": "危险提示边框。create 必填；clone 或 edit 可选。对应 tokens.color.state.dangerBorder。",
-      "permission_type": "none",
       "title": "危险边框",
       "type": "string"
     },
     "state_danger_soft_text": {
       "description": "弱化危险提示文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.state.dangerSoftText。",
-      "permission_type": "none",
       "title": "弱危险文字",
       "type": "string"
     },
     "state_danger_text": {
       "description": "危险操作文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.state.dangerText。",
-      "permission_type": "none",
       "title": "危险文字",
       "type": "string"
     },
     "state_success": {
       "description": "成功状态主色。create 必填；clone 或 edit 可选。对应 tokens.color.state.success。",
-      "permission_type": "none",
       "title": "成功主色",
       "type": "string"
     },
     "state_success_text": {
       "description": "成功文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.state.successText。",
-      "permission_type": "none",
       "title": "成功文字",
       "type": "string"
     },
     "state_warning": {
       "description": "警告状态主色。create 必填；clone 或 edit 可选。对应 tokens.color.state.warning。",
-      "permission_type": "none",
       "title": "警告主色",
       "type": "string"
     },
     "state_warning_text": {
       "description": "警告文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.state.warningText。",
-      "permission_type": "none",
       "title": "警告文字",
       "type": "string"
     },
     "structure_active_color": {
       "description": "可拖拽结构线按下时的颜色。create 必填；clone 或 edit 可选。对应 tokens.structure.activeColor。",
-      "permission_type": "none",
       "title": "结构线按下颜色",
       "type": "string"
     },
     "structure_assistant_panel_left": {
       "description": "是否显示右侧对话面板左侧结构线。create 必填；clone 或 edit 可选。对应 tokens.structure.lines.assistantPanelLeft。",
-      "permission_type": "none",
       "title": "对话面板左侧结构线",
       "type": "boolean"
     },
     "structure_color": {
       "description": "界面主要结构线的默认颜色。create 必填；clone 或 edit 可选。对应 tokens.structure.color。",
-      "permission_type": "none",
       "title": "结构线颜色",
       "type": "string"
     },
     "structure_content_split": {
       "description": "是否显示编辑预览、工具区等内容分栏结构线。create 必填；clone 或 edit 可选。对应 tokens.structure.lines.contentSplit。",
-      "permission_type": "none",
       "title": "内容分栏结构线",
       "type": "boolean"
     },
     "structure_enabled": {
       "description": "是否显示该主题的全部结构线。create 必填；clone 或 edit 可选。对应 tokens.structure.enabled。",
-      "permission_type": "none",
       "title": "启用结构线",
       "type": "boolean"
     },
     "structure_hover_color": {
       "description": "可拖拽结构线悬浮时的颜色。create 必填；clone 或 edit 可选。对应 tokens.structure.hoverColor。",
-      "permission_type": "none",
       "title": "结构线悬浮颜色",
       "type": "string"
     },
     "structure_navigation_right": {
       "description": "是否显示左侧导航右侧结构线。create 必填；clone 或 edit 可选。对应 tokens.structure.lines.navigationRight。",
-      "permission_type": "none",
       "title": "左侧导航右侧结构线",
       "type": "boolean"
     },
     "structure_side_panel_right": {
       "description": "是否显示左侧面板右侧结构线。create 必填；clone 或 edit 可选。对应 tokens.structure.lines.sidePanelRight。",
-      "permission_type": "none",
       "title": "左侧面板右侧结构线",
       "type": "boolean"
     },
     "structure_statusbar_top": {
       "description": "是否显示底边栏顶部结构线。create 必填；clone 或 edit 可选。对应 tokens.structure.lines.statusbarTop。",
-      "permission_type": "none",
       "title": "底边栏顶部结构线",
       "type": "boolean"
     },
     "structure_titlebar_bottom": {
       "description": "是否显示顶边栏底部结构线。create 必填；clone 或 edit 可选。对应 tokens.structure.lines.titlebarBottom。",
-      "permission_type": "none",
       "title": "顶边栏底部结构线",
       "type": "boolean"
     },
@@ -563,152 +495,127 @@
       "description": "结构线宽度，单位为像素。create 必填；clone 或 edit 可选。对应 tokens.structure.width。",
       "maximum": 2,
       "minimum": 1,
-      "permission_type": "none",
       "title": "结构线宽度",
       "type": "integer"
     },
     "surface_base": {
       "description": "应用主背景色。create 必填；clone 或 edit 可选。对应 tokens.color.surface.base。",
-      "permission_type": "none",
       "title": "主背景色",
       "type": "string"
     },
     "surface_canvas": {
       "description": "主工作区画布背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.canvas。",
-      "permission_type": "none",
       "title": "画布背景",
       "type": "string"
     },
     "surface_elevated": {
       "description": "浮层、弹出面板、悬浮卡片背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.elevated。",
-      "permission_type": "none",
       "title": "浮层背景",
       "type": "string"
     },
     "surface_input": {
       "description": "输入框、搜索框默认背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.input。",
-      "permission_type": "none",
       "title": "输入框背景",
       "type": "string"
     },
     "surface_input_hover": {
       "description": "输入框悬浮或聚焦前背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.inputHover。",
-      "permission_type": "none",
       "title": "输入框悬浮背景",
       "type": "string"
     },
     "surface_item_hover": {
       "description": "列表项、菜单项普通悬浮背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.itemHover。",
-      "permission_type": "none",
       "title": "列表项悬浮背景",
       "type": "string"
     },
     "surface_item_hover_strong": {
       "description": "列表项、菜单项强悬浮或激活背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.itemHoverStrong。",
-      "permission_type": "none",
       "title": "强悬浮背景",
       "type": "string"
     },
     "surface_menu": {
       "description": "右键菜单、下拉菜单背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.menu。",
-      "permission_type": "none",
       "title": "菜单背景",
       "type": "string"
     },
     "surface_muted": {
       "description": "弱化区块、非重点区域背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.muted。",
-      "permission_type": "none",
       "title": "弱化背景",
       "type": "string"
     },
     "surface_overlay": {
       "description": "覆盖层、轻遮罩背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.overlay。",
-      "permission_type": "none",
       "title": "覆盖层背景",
       "type": "string"
     },
     "surface_panel": {
       "description": "普通面板、项目卡片、设置面板主体背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.panel。",
-      "permission_type": "none",
       "title": "面板背景",
       "type": "string"
     },
     "surface_panel_alt": {
       "description": "次级面板、卡片内部内容区背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.panelAlt。",
-      "permission_type": "none",
       "title": "次级面板背景",
       "type": "string"
     },
     "surface_sidebar": {
       "description": "左侧侧边栏、列表栏背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.sidebar。",
-      "permission_type": "none",
       "title": "侧边栏背景",
       "type": "string"
     },
     "surface_statusbar": {
       "description": "底部状态栏背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.statusbar。",
-      "permission_type": "none",
       "title": "状态栏背景",
       "type": "string"
     },
     "surface_titlebar": {
       "description": "窗口顶边栏背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.titlebar。",
-      "permission_type": "none",
       "title": "顶边栏背景",
       "type": "string"
     },
     "surface_toolbar": {
       "description": "工具栏、标签栏等横向操作区背景。create 必填；clone 或 edit 可选。对应 tokens.color.surface.toolbar。",
-      "permission_type": "none",
       "title": "工具栏背景",
       "type": "string"
     },
     "text_heading": {
       "description": "标题文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.text.heading。",
-      "permission_type": "none",
       "title": "标题文字",
       "type": "string"
     },
     "text_heading_accent": {
       "description": "带主题强调的标题文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.text.headingAccent。",
-      "permission_type": "none",
       "title": "强调标题文字",
       "type": "string"
     },
     "text_inverse": {
       "description": "反色文字，用于深浅反差按钮或选中块。create 必填；clone 或 edit 可选。对应 tokens.color.text.inverse。",
-      "permission_type": "none",
       "title": "反色文字",
       "type": "string"
     },
     "text_muted": {
       "description": "弱化说明、时间、次要计数文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.text.muted。",
-      "permission_type": "none",
       "title": "弱化文字",
       "type": "string"
     },
     "text_primary": {
       "description": "主文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.text.primary。",
-      "permission_type": "none",
       "title": "主文字",
       "type": "string"
     },
     "text_secondary": {
       "description": "次级文字颜色。create 必填；clone 或 edit 可选。对应 tokens.color.text.secondary。",
-      "permission_type": "none",
       "title": "次级文字",
       "type": "string"
     },
     "text_selection_text": {
       "description": "文字被系统选中后的前景色。create 必填；clone 或 edit 可选。对应 tokens.color.text.selectionText。",
-      "permission_type": "none",
       "title": "选区文字",
       "type": "string"
     },
     "theme_id": {
       "description": "目标主题 ID。必须是小写字母、数字和短横线，且等于 Data/themes/<theme_id>/ 主题包目录名。create、clone、derive_palette、edit、switch、delete 需要提供；clone 必须使用尚不存在的新 ID；list、get_current 不需要。",
       "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-      "permission_type": "tiance_data_write",
       "title": "主题 ID",
       "type": "string"
     },
@@ -728,13 +635,11 @@
           "value": "light"
         }
       ],
-      "permission_type": "none",
       "title": "主题兼容模式",
       "type": "string"
     },
     "theme_name": {
       "description": "create 和 clone 时作为包内注册名称及首次登记的显示名称；edit 时只修改本地当前显示名称，不改包内注册名称。名称允许重复，但建议能区分。",
-      "permission_type": "tiance_data_write",
       "title": "主题名称",
       "type": "string"
     }

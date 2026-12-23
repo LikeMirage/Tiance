@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次操作的简短标题，不写入凭据或敏感输入。"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "list",
+        "create",
+        "run_file",
+        "focus",
+        "send",
+        "send_key",
+        "read",
+        "status",
+        "interrupt",
+        "stop",
+        "close",
+        "show",
+        "hide"
+      ],
+      "description": "list 只列出本会话的终端。create 在项目根目录启动 PowerShell。run_file 保存并运行项目文件。focus 主动切换焦点。send 输入文字，send_key 发送单个按键。read 增量读取。status 查运行状态。interrupt 发送 Ctrl+C。stop 终止进程树并保留记录。close 停止并清除记录。show、hide 展开或收起面板。"
+    },
+    "terminal_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "操作已有终端必须提供 list、create 或 run_file 返回的 terminal_id。"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "run_file 所需的项目相对路径，仅 .py 或 .c。C 在临时目录编译，step=0 非零退出表示编译失败，诊断在 output，成功才执行 step=1。结束后清理产物。"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "保留原样，含追加回车最多 65536 个 UTF-8 字节。启动中至多等 3 秒，编译中拒绝输入。不要传密码或令牌。"
+    },
+    "enter": {
+      "type": "boolean",
+      "default": false,
+      "description": "发送文字后是否追加回车。默认不追加。"
+    },
+    "key": {
+      "type": "string",
+      "enum": [
+        "Enter",
+        "Tab",
+        "Escape",
+        "Backspace",
+        "Ctrl+C",
+        "Ctrl+D",
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight"
+      ]
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "read 必填。读取全部从 0 开始，读取某次操作后的新输出从其 output_offset 开始，续读用 next_offset。"
+    },
+    "limit_bytes": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 65536,
+      "default": 8192,
+      "description": "output 或 read 单页最多返回的原始字节数，默认 8192 字节，按 UTF-8 字符边界返回。"
+    },
+    "return_mode": {
+      "type": "string",
+      "enum": [
+        "ack",
+        "output"
+      ],
+      "description": "send、run_file 默认 output，直接返回一页新增输出。create、send_key、interrupt 默认 ack。ack 立即确认创建或输入送达，total_bytes 是当时快照，可能尚无新回显，后续从 output_offset 开始读。"
+    },
+    "wait_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15000,
+      "description": "output 默认等 2000 毫秒，read 默认 0。wait_reason 取 snapshot（即时）、wait_elapsed（时间到）、page_full（够一页）或 finished（进程结束）。等待结束不会停止程序。"
+    },
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^\\u0000]*$"
+      },
+      "description": "仅 run_file。按顺序传给脚本或 C 程序的参数列表，保留空格和空字符串。不会作为编译参数或 shell 命令执行。不要传密钥。"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "plain",
+        "utf8-vt"
+      ],
+      "default": "plain",
+      "description": "read 和 output 默认 plain，去掉控制序列，保留回显和换行。终端重绘时可能出现重复片段。纯控制序列页可返回空串，若 has_more=true，仍用 next_offset 续读。utf8-vt 保留原始控制序列。两种格式都按原始字节位置分页。"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "focus",
+              "send",
+              "send_key",
+              "read",
+              "status",
+              "interrupt",
+              "stop",
+              "close"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "terminal_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "run_file"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "send"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "send_key"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "key"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "read"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "return_mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "run_file",
+              "send",
+              "send_key",
+              "interrupt"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "args"
+        ]
+      },
+      "then": {
+        "properties": {
+          "action": {
+            "const": "run_file"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "wait_ms"
+            ]
+          },
+          {
+            "required": [
+              "limit_bytes"
+            ]
+          },
+          {
+            "required": [
+              "format"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "read",
+                  "send",
+                  "run_file"
+                ]
+              },
+              "return_mode": {
+                "const": "output"
+              }
+            }
+          },
+          {
+            "required": [
+              "return_mode"
+            ],
+            "properties": {
+              "return_mode": {
+                "const": "output"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import { useDocumentRevealRequest } from "../../../entities/editor/model/documen
 import { DocumentRevealError, resolveTextReveals } from "../../../entities/editor/model/documentReveal";
 import { findReferenceTextSelection } from "../model/referenceTextSelection";
 
-import type { DocumentLanguage } from "../../../entities/editor/model/editorDocument";
+import type { DocumentLanguage, EditorSnapshot } from "../../../entities/editor/model/editorDocument";
 import { createEditorExtensions } from "./editor-config";
 import { needsPlainTextMode } from "../../file-preview/model/previewPolicy";
 import { useDocumentMarks } from "../model/DocumentMarksContext";
@@ -28,6 +28,8 @@ export type CodeEditorTextSelectionContextMenu = {
 };
 
 type CodeEditorProps = {
+  snapshotRef?: Ref<EditorSnapshot>;
+  tabId?: string;
   languageId: DocumentLanguage;
   onChange: (value: string) => void;
   onDirty?: () => void;
@@ -43,6 +45,7 @@ type CodeEditorProps = {
 const CHANGE_COMMIT_DELAY_MS = 220;
 
 export function CodeEditor({
+  snapshotRef, tabId,
   value,
   languageId,
   onChange,
@@ -116,6 +119,13 @@ export function CodeEditor({
     onSaveRef.current?.(nextValue);
   };
   useImperativeHandle(saveCommandRef, () => saveCurrentDocument);
+  useImperativeHandle(snapshotRef, () => ({
+    tabId: tabId ?? "",
+    read: () => {
+      if (!viewRef.current) throw new Error("编辑器尚未就绪。");
+      return flushPendingChange();
+    },
+  }));
 
   useEffect(() => {
     const container = containerRef.current;

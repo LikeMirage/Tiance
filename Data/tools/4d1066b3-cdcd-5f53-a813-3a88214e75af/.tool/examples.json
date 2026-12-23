@@ -1,0 +1,6 @@
+[
+  {
+    "title": "转写会议录音",
+    "content": "{\n  \"input_path\": \"会议录音.m4a\",\n  \"output_dir\": \"音频转写\"\n}"
+  }
+]

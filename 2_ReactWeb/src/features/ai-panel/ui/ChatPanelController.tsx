@@ -536,11 +536,14 @@ export function ChatPanelController({
     resetRevision: historyPage?.reset ?? null,
     running: isActiveSessionRunningPresentation, messages,
   });
-  const selectUserMessage = useCallback((item: UserMessageNavigationItem) => {
+  const locateUserMessage = useCallback((messageId: string) => {
     if (!activeSessionId) return;
     pauseAutoScrollForNavigation();
-    queueMessageNavigation(activeSessionId, item.userMessageId, "smooth");
+    queueMessageNavigation(activeSessionId, messageId, "smooth");
   }, [activeSessionId, pauseAutoScrollForNavigation, queueMessageNavigation]);
+  const selectUserMessage = useCallback((item: UserMessageNavigationItem) => {
+    locateUserMessage(item.userMessageId);
+  }, [locateUserMessage]);
   const handleExternalNavigationHandled = useCallback((requestId: number) => {
     setVariantNavigationRequest((current) => (
       current?.requestId === requestId ? null : current
@@ -882,6 +885,7 @@ export function ChatPanelController({
         onUserScroll={handleScrollbarScroll}
         chat={{
           autoCollapseAssistantProcess: activeSessionSettings.auto_collapse_assistant_process,
+          onLocateUser: locateUserMessage,
           clockTick,
           expandedUserMessageIds,
           interactions: messageInteractions,

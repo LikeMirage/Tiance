@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "action": {
+      "type": "string"
+    },
+    "terminals": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "terminal_id": {
+      "type": "string"
+    },
+    "phase": {
+      "type": "string",
+      "description": "stopping 表示停止中，stopped 表示已按请求停止，exited 表示进程自行退出，failed 表示终端运行出错。"
+    },
+    "exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "进程自行退出时的返回码。主动停止后为 null。PowerShell 的退出码不代表其中单条命令的执行结果。"
+    },
+    "output": {
+      "type": "string",
+      "description": "新增的终端文字，包括同期输出和回显。plain 滤除 VT 控制序列，utf8-vt 保留它们。"
+    },
+    "next_offset": {
+      "type": "integer"
+    },
+    "total_bytes": {
+      "type": "integer",
+      "description": "取快照时已写入的原始字节数。ack 返回时可能尚无回显，续读使用 output_offset 或 next_offset。"
+    },
+    "has_more": {
+      "type": "boolean"
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "终端进程已结束且输出已读完。PowerShell 内一条命令完成不代表 PowerShell 已退出。"
+    },
+    "return_mode": {
+      "type": "string",
+      "enum": [
+        "ack",
+        "output"
+      ]
+    },
+    "created": {
+      "type": "boolean",
+      "description": "终端已创建，进程仍可能处于准备中。"
+    },
+    "sent": {
+      "type": "boolean",
+      "description": "输入已写入，不能据此判断命令是否执行成功。"
+    },
+    "output_offset": {
+      "type": "integer",
+      "description": "此次操作前的可读字节位置，新终端为 0。"
+    },
+    "offset": {
+      "type": "integer"
+    },
+    "limit_bytes": {
+      "type": "integer"
+    },
+    "wait_ms": {
+      "type": "integer"
+    },
+    "wait_reason": {
+      "type": "string",
+      "enum": [
+        "snapshot",
+        "wait_elapsed",
+        "page_full",
+        "finished"
+      ],
+      "description": "snapshot 即时快照，wait_elapsed 等待时间已到，page_full 达到页大小，finished 终端进程已结束。等待时间到不代表命令完成。"
+    },
+    "step": {
+      "type": "integer",
+      "description": "从 0 开始，C 的 0 为编译、1 为运行。只在编译退出码为零且未停止时运行。"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "plain",
+        "utf8-vt"
+      ]
+    }
+  }
+}

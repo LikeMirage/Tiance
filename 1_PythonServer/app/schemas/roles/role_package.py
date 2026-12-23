@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domain.llm.generation_params import LlmReasoningMode
@@ -37,7 +35,6 @@ class RoleResponseConfiguration(RoleConfigurationContract):
     output_limit_action: OutputLimitAction = "retry"
     output_limit_save_partial: bool = False
     output_limit_message: str = DEFAULT_OUTPUT_LIMIT_MESSAGE
-    output_limit_max_recoveries: int | None = Field(default=None, ge=0)
     streaming_enabled: bool
     auto_collapse_assistant_process: bool
     malformed_tool_call_recovery_enabled: bool
@@ -46,14 +43,14 @@ class RoleResponseConfiguration(RoleConfigurationContract):
 
     @model_validator(mode="before")
     @classmethod
-    def discard_removed_cancellation_settings(cls, value: object) -> object:
+    def discard_removed_response_settings(cls, value: object) -> object:
         if not isinstance(value, dict):
             return value
         # Older role packages may still contain these retired options.
         return {
             key: item
             for key, item in value.items()
-            if key not in {"return_cancelled_messages", "return_user_before_cancelled"}
+            if key not in {"return_cancelled_messages", "return_user_before_cancelled", "output_limit_max_recoveries"}
         }
 
 
@@ -75,13 +72,13 @@ class RoleToolsConfiguration(RoleConfigurationContract):
     tools_enabled: bool
     enabled_tool_names: list[str] | None
     max_tool_calls: int = Field(ge=1)
-    tool_approval_mode: Literal["follow_tool_policy", "auto_allow_ask"]
 
     @model_validator(mode="before")
     @classmethod
-    def discard_retired_file_policy(cls, value: object) -> object:
-        if isinstance(value, dict) and "sandbox" in value:
-            return {key: item for key, item in value.items() if key != "sandbox"}
+    def discard_retired_tool_settings(cls, value: object) -> object:
+        if isinstance(value, dict):
+            retired = {"sandbox", "file_sandbox", "tool_approval_mode"}
+            return {key: item for key, item in value.items() if key not in retired}
         return value
 
 

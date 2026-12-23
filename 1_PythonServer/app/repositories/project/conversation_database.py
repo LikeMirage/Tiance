@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
-from gzip import decompress as gzip_decompress
-from hashlib import sha256
 from json import dumps, loads
 from pathlib import Path
 import sqlite3
@@ -11,7 +9,6 @@ from weakref import WeakValueDictionary
 from time import monotonic
 import logging
 from typing import Any, Iterator
-from zlib import error as zlib_error
 
 from app.infra.conversation_changes import conversation_changes
 from app.infra.projects.workspace_lifecycle import workspace_access
@@ -19,11 +16,14 @@ from app.migrations.attempts import initialization_attempt
 
 from app.repositories.project.conversation_audit_snapshots import (
     collect_unreferenced_audit_blocks,
+    restore_embedded_audit_payload,
     restore_audit_snapshot,
     store_audit_snapshot,
     store_prepared_audit_snapshot,
 )
 from app.repositories.project.conversation_audit_streaming import prepare_audit_snapshot
+from app.repositories.project.conversation_compression import decode_preview, encode_preview
+from app.repositories.project.conversation_message_storage import inherited_entry, replace_entries, update_entry
 from app.repositories.project.conversation_schema import (
     SCHEMA_VERSION,
     ensure_current_schema as _ensure_schema,
@@ -48,6 +48,7 @@ def _database_write_lock(path: Path):
             _database_locks[path] = lock
         return lock
 
+
 _initialized_database_paths: set[Path] = set()
 # Derived request snapshots are readable documents, not conversation changes.
 _DERIVED_SESSION_DOCUMENTS = frozenset({"injection_preview"})
@@ -55,6 +56,14 @@ _DERIVED_SESSION_DOCUMENTS = frozenset({"injection_preview"})
 
 def database_path_from_workspace(workspace_dir: Path) -> Path:
     return workspace_dir / DATABASE_FILE
+
+
+@contextmanager
+def session_file_maintenance(workspace: Path):
+    """Serialize a short file swap with session deletion, without opening a transaction."""
+    with workspace_access(workspace):
+        with _database_write_lock(database_path_from_workspace(workspace).resolve()):
+            yield
 
 
 def database_path_from_conversations(conversations_dir: Path) -> Path:
@@ -602,7 +611,7 @@ def count_message_payloads(session_dir: Path) -> int:
         if connection is None:
             return 0
         row = connection.execute(
-            "SELECT COUNT(*) FROM conversation_messages WHERE session_id = ?",
+            "SELECT COUNT(*) FROM conversation_message_entries WHERE session_id = ?",
             (session_id_from_session_dir(session_dir),),
         ).fetchone()
     return int(row[0]) if row is not None else 0
@@ -614,7 +623,7 @@ def find_message_ordinal(session_dir: Path, message_id: str) -> int | None:
             return None
         row = connection.execute(
             """
-            SELECT ordinal FROM conversation_messages
+            SELECT ordinal FROM conversation_message_entries
             WHERE session_id = ? AND message_id = ?
             """,
             (session_id_from_session_dir(session_dir), message_id),
@@ -644,7 +653,7 @@ def latest_user_message_id(session_dir: Path) -> str | None:
             return None
         row = connection.execute(
             """
-            SELECT message_id FROM conversation_messages
+            SELECT message_id FROM conversation_message_entries
             WHERE session_id = ? AND json_extract(payload_json, '$.role') = 'user'
             ORDER BY ordinal DESC LIMIT 1
             """,
@@ -697,7 +706,7 @@ def message_turn_page_range(
         if after_ordinal is not None:
             start = after_ordinal + 1
             rows = connection.execute(
-                """SELECT ordinal FROM conversation_messages
+                """SELECT ordinal FROM conversation_message_entries
                    WHERE session_id = ? AND ordinal >= ?
                      AND json_extract(payload_json, '$.role') = 'user'
                    ORDER BY ordinal LIMIT ?""",
@@ -711,7 +720,7 @@ def message_turn_page_range(
         end = total_count
         if before_ordinal is not None:
             row = connection.execute(
-                """SELECT MAX(ordinal) FROM conversation_messages
+                """SELECT MAX(ordinal) FROM conversation_message_entries
                    WHERE session_id = ? AND ordinal <= ?
                      AND json_extract(payload_json, '$.role') = 'user'""",
                 (session_id, before_ordinal),
@@ -719,7 +728,7 @@ def message_turn_page_range(
             # Even an arbitrary cursor inside a turn refers to that whole turn.
             end = int(row[0]) if row[0] is not None else 0
         rows = connection.execute(
-            """SELECT ordinal FROM conversation_messages
+            """SELECT ordinal FROM conversation_message_entries
                WHERE session_id = ? AND ordinal < ?
                  AND json_extract(payload_json, '$.role') = 'user'
                ORDER BY ordinal DESC LIMIT ?""",
@@ -741,7 +750,7 @@ def read_message_turn_payloads(
         target = connection.execute(
             """
             SELECT ordinal, json_extract(payload_json, '$.role')
-            FROM conversation_messages
+            FROM conversation_message_entries
             WHERE session_id = ? AND message_id = ?
             """,
             (session_id, message_id),
@@ -755,7 +764,7 @@ def read_message_turn_payloads(
         boundary = connection.execute(
             """
             SELECT MIN(ordinal)
-            FROM conversation_messages
+            FROM conversation_message_entries
             WHERE session_id = ? AND ordinal > ?
               AND json_extract(payload_json, '$.role') = 'user'
             """,
@@ -845,12 +854,12 @@ def append_message_payload(session_dir: Path, message_id: str, payload: dict[str
     with connection_for_path(database_path_from_session(session_dir)) as connection:
         _touch_message_revision(connection, session_id)
         ordinal = connection.execute(
-            "SELECT COALESCE(MAX(ordinal), -1) + 1 FROM conversation_messages WHERE session_id = ?",
+            "SELECT COALESCE(MAX(ordinal), -1) + 1 FROM conversation_message_entries WHERE session_id = ?",
             (session_id,),
         ).fetchone()[0]
         connection.execute(
             """
-            INSERT INTO conversation_messages(session_id, ordinal, message_id, payload_json)
+            INSERT INTO conversation_message_entries(session_id, ordinal, message_id, payload_json)
             VALUES (?, ?, ?, ?)
             """,
             (session_id, ordinal, message_id, _encode(payload)),
@@ -860,12 +869,7 @@ def append_message_payload(session_dir: Path, message_id: str, payload: dict[str
 def update_message_payload(session_dir: Path, message_id: str, payload: dict[str, Any]) -> None:
     session_id = session_id_from_session_dir(session_dir)
     with connection_for_path(database_path_from_session(session_dir)) as connection:
-        cursor = connection.execute(
-            "UPDATE conversation_messages SET payload_json = ? WHERE session_id = ? AND message_id = ?",
-            (_encode(payload), session_id, message_id),
-        )
-        if cursor.rowcount != 1:
-            raise ValueError("Cannot update a missing conversation message.")
+        update_entry(connection, session_id, message_id, payload)
         _touch_message_revision(connection, session_id, reset=True)
 
 
@@ -883,29 +887,35 @@ def read_received_parts_digest(session_dir: Path, message_id: str) -> str | None
     return payload.get("content_parts_digest") if isinstance(payload, dict) else None
 
 
+def inherit_message_prefix(
+    source: Path, target: Path, entries: Iterator[tuple[str, dict[str, Any]]],
+) -> None:
+    path = database_path_from_session(target)
+    source_id = session_id_from_session_dir(source)
+    target_id = session_id_from_session_dir(target)
+    if source_id == target_id or database_path_from_session(source).resolve() != path.resolve():
+        raise ValueError("Inheritance requires two sessions in the same project.")
+    with connection_for_path(path) as connection:
+        _touch_message_revision(connection, target_id, reset=True)
+        for ordinal, (source_message, payload) in enumerate(entries):
+            meta, content_id = inherited_entry(connection, source_id, source_message, payload)
+            connection.execute(
+                """INSERT INTO conversation_message_entries(session_id, ordinal, message_id, payload_json, content_id)
+                   VALUES(?, ?, ?, ?, ?)""",
+                (target_id, ordinal, payload["message_id"], meta, content_id),
+            )
+
+
 def replace_message_payloads(session_dir: Path, payloads: list[dict[str, Any]]) -> None:
     session_id = session_id_from_session_dir(session_dir)
     with connection_for_path(database_path_from_session(session_dir)) as connection:
         _touch_message_revision(connection, session_id, reset=True)
-        connection.execute(
-            "DELETE FROM conversation_messages WHERE session_id = ?",
-            (session_id,),
-        )
-        connection.executemany(
-            """
-            INSERT INTO conversation_messages(session_id, ordinal, message_id, payload_json)
-            VALUES (?, ?, ?, ?)
-            """,
-            [
-                (session_id, ordinal, str(payload.get("message_id") or ""), _encode(payload))
-                for ordinal, payload in enumerate(payloads)
-            ],
-        )
+        replace_entries(connection, session_id, payloads)
         connection.execute(
             """
             DELETE FROM conversation_session_documents
             WHERE session_id = ? AND kind = 'unread_reply' AND NOT EXISTS (
-                SELECT 1 FROM conversation_messages
+                SELECT 1 FROM conversation_message_entries
                 WHERE session_id = ? AND message_id = json_extract(conversation_session_documents.payload_json, '$.message_id')
             )
             """,
@@ -1041,42 +1051,69 @@ def replace_events(session_dir: Path, kind: str, payloads: list[dict[str, Any]])
 
 
 def read_document(session_dir: Path, kind: str) -> dict[str, Any] | None:
+    session_id = session_id_from_session_dir(session_dir)
     with read_connection_for_path(database_path_from_session(session_dir)) as connection:
         if connection is None:
             return None
-        row = connection.execute(
-            """
-            SELECT payload_json FROM conversation_session_documents
-            WHERE session_id = ? AND kind = ?
-            """,
-            (session_id_from_session_dir(session_dir), kind),
-        ).fetchone()
-    value = _decode(row[0]) if row is not None else None
+        if kind == "injection_preview":
+            row = connection.execute(
+                "SELECT codec, size_bytes, sha256, payload_blob FROM conversation_injection_previews WHERE session_id=?",
+                (session_id,),
+            ).fetchone()
+        else:
+            row = connection.execute(
+                "SELECT payload_json FROM conversation_session_documents WHERE session_id=? AND kind=?",
+                (session_id, kind),
+            ).fetchone()
+    if row is None:
+        return None
+    if kind == "injection_preview":
+        value = loads(decode_preview(*row))
+        if not isinstance(value, dict):
+            raise RuntimeError("Injection preview must contain a JSON object.")
+        return value
+    value = _decode(row[0])
     return value if isinstance(value, dict) else None
 
 
 def write_document(session_dir: Path, kind: str, payload: dict[str, Any]) -> None:
+    # Prepare before acquiring the project write lock. Draft updates can be frequent.
+    session_id = session_id_from_session_dir(session_dir)
+    raw = _encode(payload)
+    preview = encode_preview(raw.encode("utf-8")) if kind == "injection_preview" else None
     with connection_for_path(database_path_from_session(session_dir)) as connection:
         before = connection.total_changes
-        connection.execute(
-            """
-            INSERT INTO conversation_session_documents(session_id, kind, payload_json)
-            VALUES (?, ?, ?)
-            ON CONFLICT(session_id, kind) DO UPDATE SET payload_json = excluded.payload_json
-            WHERE conversation_session_documents.payload_json <> excluded.payload_json
-            """,
-            (session_id_from_session_dir(session_dir), kind, _encode(payload)),
-        )
+        if preview is not None:
+            connection.execute(
+                """INSERT INTO conversation_injection_previews(session_id, codec, size_bytes, sha256, payload_blob)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(session_id) DO UPDATE SET codec=excluded.codec, size_bytes=excluded.size_bytes,
+                       sha256=excluded.sha256, payload_blob=excluded.payload_blob
+                   WHERE (codec, size_bytes, sha256, payload_blob) <>
+                         (excluded.codec, excluded.size_bytes, excluded.sha256, excluded.payload_blob)""",
+                (session_id, *preview),
+            )
+        else:
+            connection.execute(
+                """INSERT INTO conversation_session_documents(session_id, kind, payload_json)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(session_id, kind) DO UPDATE SET payload_json = excluded.payload_json
+                   WHERE conversation_session_documents.payload_json <> excluded.payload_json""",
+                (session_id, kind, raw),
+            )
         _mark_document_changes(connection, kind, before)
 
 
 def delete_document(session_dir: Path, kind: str) -> None:
+    session_id = session_id_from_session_dir(session_dir)
     with connection_for_path(database_path_from_session(session_dir)) as connection:
         before = connection.total_changes
-        connection.execute(
-            "DELETE FROM conversation_session_documents WHERE session_id = ? AND kind = ?",
-            (session_id_from_session_dir(session_dir), kind),
-        )
+        if kind == "injection_preview":
+            connection.execute("DELETE FROM conversation_injection_previews WHERE session_id=?", (session_id,))
+        else:
+            connection.execute(
+                "DELETE FROM conversation_session_documents WHERE session_id=? AND kind=?", (session_id, kind),
+            )
         _mark_document_changes(connection, kind, before)
 
 
@@ -1363,10 +1400,10 @@ def user_message_id_for_message(
             return None
         row = connection.execute(
             """
-            SELECT message_id FROM conversation_messages
+            SELECT message_id FROM conversation_message_entries
             WHERE session_id = ?
               AND ordinal <= (
-                  SELECT ordinal FROM conversation_messages
+                  SELECT ordinal FROM conversation_message_entries
                   WHERE session_id = ? AND message_id = ?
               )
               AND json_extract(payload_json, '$.role') = 'user'
@@ -1441,8 +1478,8 @@ def list_conversation_run_attempt_failures(
         user_message_id = str(row[2] or "").strip()
         if not run_id or not user_message_id:
             continue
-        attempt_index = max(1, int(payload.get("attempt_index") or 1))
-        attempt_count = max(attempt_index, int(payload.get("attempt_count") or attempt_index))
+        attempt_index = max(1, int(payload.get("failure_attempt_index") or payload.get("attempt_index") or 1))
+        attempt_count = max(attempt_index, int(payload.get("failure_attempt_count") or payload.get("attempt_count") or attempt_index))
         failures.append(
             {
                 "event_id": int(row[0]),
@@ -1724,25 +1761,11 @@ def _restore_embedded_artifact(
     compression = str(row[8])
     stored_payload = bytes(row[10])
     stored_size_bytes = int(row[9])
-    if len(stored_payload) != stored_size_bytes:
-        raise RuntimeError(f"Artifact {artifact_id} stored size validation failed.")
-    if compression != "gzip+audit-manifest-v2":
-        raise RuntimeError(f"Artifact {artifact_id} uses unsupported compression: {compression}.")
-    try:
-        content = gzip_decompress(stored_payload)
-    except (OSError, EOFError, zlib_error) as error:
-        raise RuntimeError(f"Artifact {artifact_id} cannot be decompressed.") from error
-    encoding = str(row[3] or "utf-8")
-    try:
-        payload = loads(content.decode(encoding))
-    except (UnicodeDecodeError, ValueError) as error:
-        raise RuntimeError(f"Artifact {artifact_id} does not contain valid JSON.") from error
-    payload = restore_audit_snapshot(connection, session_id, kind, payload)
-    content = dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(encoding)
-    if len(content) != int(row[4]):
-        raise RuntimeError(f"Artifact {artifact_id} original size validation failed.")
-    if sha256(content).hexdigest() != str(row[5]):
-        raise RuntimeError(f"Artifact {artifact_id} SHA-256 validation failed.")
+    payload = restore_embedded_audit_payload(
+        connection, session_id, kind, artifact_id=artifact_id, compression=compression,
+        stored_payload=stored_payload, stored_size_bytes=stored_size_bytes,
+        encoding=row[3], size_bytes=int(row[4]), digest=row[5],
+    )
     return {
         "artifact_id": artifact_id,
         "created_at": row[1],

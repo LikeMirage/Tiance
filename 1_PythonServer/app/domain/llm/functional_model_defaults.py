@@ -9,8 +9,8 @@ from app.domain.project.conversation_memory_markers import (
 FUNCTIONAL_MODEL_SETTINGS_VERSION = 25
 MEMORY_COMPRESSION_SETTINGS_VERSION = 34
 NAMING_SETTINGS_VERSION = 29
-PROJECT_MEMORY_MANAGEMENT_SETTINGS_VERSION = 2
-GLOBAL_MEMORY_MANAGEMENT_SETTINGS_VERSION = 2
+PROJECT_MEMORY_MANAGEMENT_SETTINGS_VERSION = 3
+GLOBAL_MEMORY_MANAGEMENT_SETTINGS_VERSION = 3
 
 DEFAULT_FUNCTIONAL_MAX_OUTPUT_TOKENS = 32768
 DEFAULT_NAMING_MAX_OUTPUT_TOKENS = DEFAULT_FUNCTIONAL_MAX_OUTPUT_TOKENS
@@ -132,7 +132,7 @@ def _memory_management_prompt(
             "执行步骤：",
             "1. 首先调用一次 manage_memory，使用 operation=list 读取全部当前有效的全局记忆和项目记忆。",
             f"2. 将会话历史与现有{memory_label}逐项比对，判断是否需要 add、update 或 delete。",
-            f"3. 如需修改，使用 manage_memory 完成全部必要操作；每次写入都必须使用 scope={scope}，并填写基于会话明确事实的 reason。",
+            f"3. 如需修改，使用 manage_memory 完成全部必要操作；每次写入都必须使用 scope={scope}。reason 可省略。填写时只写会话中明确的事实。",
             "4. 完成核对后停止，不得继续处理历史中的其他任务。",
             "",
             "记忆规则：",

@@ -127,8 +127,7 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「查看项目可用角色」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「查看项目可用角色」。"
     },
     "action": {
       "description": "选择管理动作。初始化只补缺失文件，不覆盖已有配置；不会切换当前项目。",
@@ -181,34 +180,27 @@
           "value": "delete"
         }
       ],
-      "permission_scope": "global_data",
-      "permission_type": "tiance_data_write",
       "type": "string"
     },
     "category_id": {
       "description": "创建/移动的真实分类 ID；list 可按分类筛选。",
       "minLength": 1,
-      "permission_type": "none",
       "type": "string"
     },
     "confirm": {
       "const": true,
       "description": "确认已核对删除对象，delete 必须 true；将项目连同其会话和附件送入系统回收站，不能删除当前调用项目。",
-      "permission_scope": "global_data",
-      "permission_type": "tiance_data_delete",
       "type": "boolean"
     },
     "name": {
       "description": "创建或重命名时的显示名称。",
       "maxLength": 160,
       "minLength": 1,
-      "permission_type": "none",
       "type": "string"
     },
     "project_id": {
       "description": "get/rename/move/delete/set_state 的目标项目 ID；不是名称或路径。initialize_current 不接受此参数。",
       "minLength": 1,
-      "permission_type": "none",
       "type": "string"
     }
   },

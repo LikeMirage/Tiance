@@ -4,23 +4,19 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「保存工单核对结果」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「保存工单核对结果」。"
     },
     "file_path": {
-      "permission_type": "filesystem_write",
-      "description": "当前工作区内的目标文件路径。相对路径按工作区根目录解析。",
+      "description": "目标文件路径。相对路径按工作区根目录解析，也可直接填写工作区外的绝对路径。",
       "title": "文件路径",
       "type": "string"
     },
     "content": {
-      "permission_type": "none",
       "description": "要写入的文本内容。",
       "title": "内容",
       "type": "string"
     },
     "operation": {
-      "permission_type": "none",
       "default": "create",
       "description": "写入模式。",
       "enum": [
@@ -32,7 +28,6 @@
       "type": "string"
     },
     "encoding": {
-      "permission_type": "none",
       "default": "utf-8",
       "description": "写入编码。",
       "enum": [
@@ -45,28 +40,24 @@
       "type": "string"
     },
     "create_parent_dirs": {
-      "permission_type": "none",
       "default": true,
       "description": "父目录不存在时是否自动创建。",
       "title": "创建父目录",
       "type": "boolean"
     },
     "dry_run": {
-      "permission_type": "none",
       "default": false,
       "description": "为 true 时只校验写入条件并返回结果摘要，不写入文件，也不返回正文或 diff。",
       "title": "只校验",
       "type": "boolean"
     },
     "backup": {
-      "permission_type": "none",
       "default": false,
       "description": "覆盖或追加已有文件前是否创建 .bak 备份。",
       "title": "备份",
       "type": "boolean"
     },
     "expected_sha256": {
-      "permission_type": "none",
       "description": "已有文件的预期 sha256。提供时会在写入前校验。",
       "title": "预期哈希",
       "type": "string"

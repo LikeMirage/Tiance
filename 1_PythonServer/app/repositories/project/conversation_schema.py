@@ -1,10 +1,14 @@
 """Fresh project schema and the single initialization/upgrade entry point."""
+import logging
+from pathlib import Path
+from shutil import disk_usage
 import sqlite3
 
-from app.migrations.project_db import ensure_version
+from app.migrations.project_db import ensure_version, read_version
 from app.migrations.runner import schema_transaction
+from app.repositories.project.conversation_message_storage import BODY_TABLE, ENTRY_TABLE, SHARED_SCHEMA
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 12
 SCHEMA_STATEMENTS = (
     """CREATE TABLE conversation_schema (
             version INTEGER NOT NULL
@@ -17,21 +21,22 @@ SCHEMA_STATEMENTS = (
             session_id TEXT PRIMARY KEY,
             payload_json TEXT NOT NULL
         )""",
-    """CREATE TABLE conversation_messages (
-            session_id TEXT NOT NULL,
-            ordinal INTEGER NOT NULL,
-            message_id TEXT NOT NULL,
-            payload_json TEXT NOT NULL,
-            PRIMARY KEY(session_id, ordinal),
-            UNIQUE(session_id, message_id),
-            FOREIGN KEY(session_id) REFERENCES conversation_sessions(session_id) ON DELETE CASCADE
-        )""",
+    BODY_TABLE,
+    ENTRY_TABLE,
+    *SHARED_SCHEMA,
     """CREATE TABLE conversation_session_documents (
             session_id TEXT NOT NULL,
             kind TEXT NOT NULL,
             payload_json TEXT NOT NULL,
             PRIMARY KEY(session_id, kind),
             FOREIGN KEY(session_id) REFERENCES conversation_sessions(session_id) ON DELETE CASCADE
+        )""",
+    """CREATE TABLE conversation_injection_previews (
+            session_id TEXT PRIMARY KEY REFERENCES conversation_sessions(session_id) ON DELETE CASCADE,
+            codec TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK(size_bytes > 0),
+            sha256 TEXT NOT NULL,
+            payload_blob BLOB NOT NULL
         )""",
     """CREATE TABLE conversation_session_events (
             session_id TEXT NOT NULL,
@@ -138,7 +143,7 @@ SCHEMA_STATEMENTS = (
             FOREIGN KEY(digest) REFERENCES conversation_audit_blocks(digest)
         )""",
     """CREATE INDEX idx_conversation_messages_id
-            ON conversation_messages(message_id)""",
+            ON conversation_message_entries(message_id)""",
     """CREATE INDEX idx_compression_record_id
         ON conversation_session_events(session_id, json_extract(payload_json, '$.compression_id'))
         WHERE kind = 'compressions'""",
@@ -175,11 +180,37 @@ def validate_current_schema(connection: sqlite3.Connection) -> None:
 
 
 def ensure_current_schema(connection: sqlite3.Connection) -> None:
+    compact = False
     with schema_transaction(connection):
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         if tables:
+            version = read_version(connection)
+            upgrading_storage = version is not None and version < 12
+            if upgrading_storage:
+                free_before = connection.execute("PRAGMA freelist_count").fetchone()[0]
             ensure_version(connection, SCHEMA_VERSION)
+            if upgrading_storage:
+                compact = connection.execute("PRAGMA freelist_count").fetchone()[0] > free_before
         else:
             for statement in SCHEMA_STATEMENTS:
                 connection.execute(statement)
             connection.execute("INSERT INTO conversation_schema(version) VALUES (?)", (SCHEMA_VERSION,))
+    if compact and not connection.in_transaction:
+        _reclaim_upgrade_space(connection)
+
+
+def _reclaim_upgrade_space(connection: sqlite3.Connection) -> None:
+    """Best effort after commit only. A busy or full volume can reuse the pages later."""
+    logger = logging.getLogger(__name__)
+    try:
+        filename = next(row[2] for row in connection.execute("PRAGMA database_list") if row[1] == "main")
+        if not filename:
+            return
+        pages = connection.execute("PRAGMA page_count").fetchone()[0]
+        page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+        if disk_usage(Path(filename).parent).free < 2 * pages * page_size:
+            logger.warning("Insufficient temporary space to compact upgraded database %s", filename)
+            return
+        connection.execute("VACUUM")
+    except (OSError, sqlite3.OperationalError):
+        logger.warning("Database upgraded, but free pages could not be reclaimed.", exc_info=True)

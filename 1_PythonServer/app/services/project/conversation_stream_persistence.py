@@ -530,8 +530,8 @@ class ConversationStreamPersistence:
     ) -> None:
         if (
             usage is None or assistant_message is None
-            or (request.record_attempt_usage and request.output_limit_budget is not None
-                and request.output_limit_budget.last_round_usage_recorded)
+            or (request.attempt_usage is not None
+                and request.attempt_usage.last_round_usage_recorded)
         ):
             return
         if not request.project_id or not request.session_id:

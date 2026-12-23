@@ -130,7 +130,7 @@ def test_ordinary_child_and_fork_inherit_naming_choice(tmp_path, enabled):
         settings={'automatic_naming_enabled': enabled}, should_update_settings=True)
     child = repository.create_session(PROJECT_ID, title=None, provider_id=None, model_id=None,
         reasoning_mode=None, settings={'temperature': 0.4}, parent_session_id=source.session_id,
-        created_by='ai', set_active=False)
+        created_by='ai', folder_name='命名测试', set_active=False)
     boundary = _append(repository, source.session_id, 'user', '创建分支')
     _append(repository, source.session_id, 'assistant', '已完成')
     fork = repository.fork_session(PROJECT_ID, source.session_id,

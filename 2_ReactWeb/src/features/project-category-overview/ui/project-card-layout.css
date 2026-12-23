@@ -1,0 +1,173 @@
+.project-category-overview__layout-toggle {
+  position: absolute;
+  z-index: 4;
+  right: 13px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.project-category-overview__layout-toggle[aria-pressed="true"],
+.project-category-overview__layout-toggle:hover {
+  color: var(--color-accent-text);
+}
+
+.project-category-overview__layout-toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* The last row can always scroll clear of the floating layout switch. */
+.project-category-overview__grid[data-layout] {
+  padding-bottom: 52px;
+  scroll-padding-bottom: 52px;
+}
+
+.project-category-overview__grid[data-layout="cards"] {
+  --project-category-overview-card-height: 186px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 224px), 1fr));
+  gap: 10px;
+  padding-inline: 12px;
+  padding-top: 10px;
+  background: color-mix(in srgb, var(--color-surface-canvas) 55%, var(--color-surface-panel-alt));
+}
+
+.project-category-overview__grid[data-layout="cards"] > .project-category-overview__card {
+  --project-category-overview-card-padding-x: 10px;
+  grid-template-rows: 42px minmax(0, 1fr) 30px;
+  border: 1px solid var(--color-border-soft);
+  border-radius: 11px;
+  background: var(--color-surface-elevated);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 3px 9px rgb(0 0 0 / 3%);
+  /* The grid has no border and defaults to currentColor. Paint the card border immediately. */
+  transition: box-shadow 140ms ease;
+}
+
+.project-category-overview__grid[data-layout="cards"] > .project-category-overview__card::before,
+.project-category-overview__grid[data-layout="cards"] > .project-category-overview__card::after {
+  content: none;
+}
+
+.project-category-overview__grid[data-layout="cards"] > .project-category-overview__card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 6%), 0 5px 14px rgb(0 0 0 / 5%);
+}
+
+.project-category-overview__grid[data-layout="cards"] > .project-category-overview__card--active {
+  border-color: var(--color-selection-accent-border);
+  background: linear-gradient(var(--color-selection-accent-bg-subtle), transparent 75px),
+    var(--color-surface-elevated);
+  box-shadow: 0 0 0 1px var(--color-selection-accent-border), 0 3px 10px rgb(0 0 0 / 6%);
+}
+
+[data-layout="cards"] .project-category-overview__card-header {
+  background: transparent;
+  gap: 2px;
+  padding-inline: 10px 7px;
+}
+
+/* The folder icon doubles as the existing Reveal action. */
+[data-layout="cards"] .project-category-overview__card-header:has(.project-category-overview__card-actions) {
+  grid-template-columns: 26px minmax(0, 1fr) repeat(3, 22px);
+}
+
+[data-layout="cards"] .project-category-overview__card-actions {
+  display: contents;
+}
+
+[data-layout="cards"] .project-category-overview__card-actions > :first-child {
+  order: -1;
+  width: 25px;
+  height: 25px;
+  border-radius: 7px;
+  color: var(--color-accent-soft-text);
+  background: var(--color-selection-accent-bg-subtle);
+}
+
+[data-layout="cards"] .project-category-overview__card-actions > :first-child svg {
+  width: 16px;
+  height: 16px;
+}
+
+[data-layout="cards"] .project-category-overview__card-actions > :first-child:hover:not(:disabled),
+[data-layout="cards"] .project-category-overview__card--active .project-category-overview__card-actions > :first-child {
+  color: var(--color-selection-accent-text);
+  background: var(--color-selection-accent-bg);
+}
+
+[data-layout="cards"] .project-category-overview__card-title-group {
+  margin-inline: 5px 2px;
+}
+
+[data-layout="cards"] .project-category-overview__project-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+[data-layout="cards"] .project-category-overview__session-rows {
+  --session-end-padding: 4px;
+  --session-action-gap: 1px;
+  padding-inline: 5px;
+}
+
+[data-layout="cards"] .project-category-overview__session {
+  padding-left: calc(4px + var(--project-overview-session-indent, 0px) + var(--project-overview-session-nested-offset, 0px));
+  border-radius: 6px;
+}
+
+[data-layout="cards"] .project-category-overview__session-main {
+  gap: 6px;
+}
+
+[data-layout="cards"] .project-category-overview__session-title,
+[data-layout="cards"] .project-category-overview__session-sequence {
+  font-weight: 500;
+}
+
+[data-layout="cards"] .project-category-overview__session--active {
+  color: var(--color-selection-accent-text);
+  box-shadow: inset 2px 0 var(--color-accent);
+}
+
+[data-layout="cards"] .project-category-overview__session--active .project-category-overview__session-title {
+  font-weight: 600;
+}
+
+[data-layout="cards"] .project-category-overview__status-dot--idle {
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+
+[data-layout="cards"] .project-category-overview__session--active .project-category-overview__status-dot--idle {
+  color: var(--color-accent);
+}
+
+[data-layout="cards"] .project-category-overview__card-footer {
+  height: 30px;
+  min-height: 30px;
+  margin-inline: 10px;
+  padding: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  gap: 5px;
+  background: transparent;
+}
+
+[data-layout="cards"] .project-category-overview__usage-area {
+  gap: 3px;
+}
+
+[data-layout="cards"] .project-category-overview__usage-trigger {
+  padding-inline: 5px;
+  background: var(--color-surface-muted);
+  font-weight: 500;
+}

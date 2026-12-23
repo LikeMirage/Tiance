@@ -12,7 +12,6 @@ from app.infra.tools.tool_project_config_constants import (
     TOOL_FOLDER_MANIFEST_FILE,
     TOOL_INPUT_SCHEMA_FILE,
     TOOL_OUTPUT_SCHEMA_FILE,
-    TOOL_PERMISSIONS_FILE,
 )
 from app.services.tools.tool_registry import ToolRegistryService, get_tool_registry_service
 from app.services.tools.tool_projects import ToolProjectService, get_tool_project_service
@@ -286,7 +285,6 @@ def _is_tool_standard_file_path(target_path: str) -> bool:
         TOOL_INPUT_SCHEMA_FILE,
         TOOL_OUTPUT_SCHEMA_FILE,
         TOOL_EXAMPLES_FILE,
-        TOOL_PERMISSIONS_FILE,
     }
 
 

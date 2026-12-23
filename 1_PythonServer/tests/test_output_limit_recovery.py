@@ -46,7 +46,7 @@ def completed(text="final", tokens=2):
             ChatStreamEvent(kind=Kind.DONE, finish_reason="stop"))
 
 
-def setup_run(attempts, *, action="retry", save=False, maximum=1, tools=False):
+def setup_run(attempts, *, action="retry", save=False, retries=1, tools=False):
     remote = _SequencedRemoteClient(stream_attempts=attempts)
     usage = _FakeUsageService()
     recorder = _FakeExchangeRecorder()
@@ -54,7 +54,7 @@ def setup_run(attempts, *, action="retry", save=False, maximum=1, tools=False):
     conversations = _StatefulFakeConversationService()
     conversations.session = replace(conversations.session, settings=ProjectConversationSessionSettings(
         output_limit_action=action, output_limit_save_partial=save,
-        output_limit_message="请继续原任务", output_limit_max_recoveries=maximum,
+        output_limit_message="请继续原任务", upstream_retry_count=retries, upstream_retry_interval_seconds=0,
         max_output_tokens=100,
     ))
     class RejectExecution(_FakeToolExecutionService):
@@ -90,7 +90,7 @@ def test_retry_replays_exact_request_counts_usage_and_excludes_saved_fragment(sa
     assert events[-1]["kind"] == "done"
     assert sum(record["usage"].completion_tokens for record in usage.records) == 102
     assert len({record["request_id"] for record in usage.records}) == 2
-    assert [a["status"] for a in recorder.attempts] == ["failed", "completed"]
+    assert [a["status"] for a in recorder.attempts] == ["truncated", "completed"]
 
 
 @pytest.mark.parametrize("save", [False, True])
@@ -121,6 +121,28 @@ def test_send_message_uses_visible_user_turn_and_replays_final_chain(save):
 
 
 @pytest.mark.parametrize("save", [False, True])
+def test_inherited_continuation_replays_in_each_descendant_without_resubmitting(save):
+    from app.repositories.project.conversation_branch_copy import copy_message_prefix
+
+    stream, request, store, remote, _, _, _ = setup_run([truncated(), completed()], action="send_message", save=save)
+    asyncio.run(collect(stream, request))
+    for sid in ("branch", "grandchild"):
+        prefix, ids = copy_message_prefix(store.persisted_messages, target_session_id=sid)
+        users = [m for m in prefix if m.role == "user"]
+        assert users[1].continuation_of == users[0].message_id
+        assert users[0].origin_message_id == "root-user"
+        store.persisted_messages = list(prefix)
+        store.session = replace(store.session, session_id=sid)
+        request = replace(request, session_id=sid, messages=tuple(
+            replace(m, message_id=ids.get(m.message_id, m.message_id)) for m in request.messages
+        ))
+        replay = asyncio.run(collect(stream, request))
+        assert len(remote.requests) == 2
+        assert replay[-2]["status"] == "done"
+        assert replay[-2]["user_message_id"] == users[1].message_id
+
+
+@pytest.mark.parametrize("save", [False, True])
 def test_stop_preserves_thinking_only_if_requested_and_does_not_execute_half_tool(save):
     stream, request, store, remote, usage, _, executor = setup_run(
         [truncated(text="", tool=True)], action="stop", save=save, tools=True)
@@ -137,14 +159,29 @@ def test_stop_preserves_thinking_only_if_requested_and_does_not_execute_half_too
     assert events[-1]["error_code"] == "upstream_output_limit"
 
 
-def test_recovery_budget_is_shared_across_automatic_user_turns():
-    stream, request, store, remote, _, _, _ = setup_run(
-        [truncated(), truncated(), truncated()], action="send_message", save=True, maximum=2)
+@pytest.mark.parametrize("action", ["retry", "send_message"])
+def test_each_truncation_applies_action_even_with_zero_failure_retries(action):
+    stream, request, store, remote, usage, _, _ = setup_run(
+        [truncated()] * 12 + [completed()], action=action, retries=0)
     events = asyncio.run(collect(stream, request))
-    assert len(remote.requests) == 3
-    assert len([m for m in store.persisted_messages if m.role == "user"]) == 3
-    assert [e["will_recover"] for e in events if e["kind"] == "output_limit"] == [True, True, False]
-    assert events[-1]["kind"] == "error"
+    assert len(remote.requests) == len(usage.records) == 13
+    assert sum(m.role == "user" for m in store.persisted_messages) == (13 if action == "send_message" else 1)
+    assert [e["will_recover"] for e in events if e["kind"] == "output_limit"] == [True] * 12
+    assert not any(e["kind"] == "retry_reset" for e in events)
+    assert events[-1]["kind"] == "done"
+
+
+@pytest.mark.parametrize("retries", [0, 1])
+def test_only_upstream_failures_spend_retry_allowance(retries):
+    failure = (ChatStreamEvent(kind=Kind.ERROR, error="service unavailable", error_code="upstream_http_error"),)
+    attempts = [truncated(), failure, truncated(), failure, completed()]
+    stream, request, _, remote, _, _, _ = setup_run(attempts, retries=retries)
+    events = asyncio.run(collect(stream, request))
+    assert len(remote.requests) == (4 if retries else 2)
+    assert [(e["attempt_index"], e["attempt_count"]) for e in events if e["kind"] == "retry_reset"] == (
+        [(2, 2)] if retries else [])
+    assert events[-1]["error_code"] == "upstream_http_error"
+    assert (events[-1]["attempt_index"], events[-1]["attempt_count"]) == (retries + 1, retries + 1)
 
 
 @pytest.mark.parametrize("tokens,reason,expected", [(95,None,True), (94,None,False), (100,"content_filter",False)])
@@ -269,15 +306,15 @@ def test_non_streaming_truncation_uses_same_policy_and_records_all_attempts():
         usage=ChatUsage(prompt_tokens=10,completion_tokens=100,total_tokens=110))
     final = replace(partial, message=replace(partial.message, content="final"), finish_reason="stop",
         usage=ChatUsage(prompt_tokens=10,completion_tokens=2,total_tokens=12))
-    remote = _SequencedRemoteClient(complete_attempts=[OutputLimitError(partial), final])
+    remote = _SequencedRemoteClient(complete_attempts=[OutputLimitError(partial)] * 12 + [final])
     usage = _FakeUsageService()
     chat = _build_service(remote_client=remote,usage_service=usage)
-    request = replace(_request_with_client_message_id("root"), output_limit_action="send_message", output_limit_save_partial=True)
+    request = replace(_request_with_client_message_id("root"), upstream_retry_count=0, output_limit_action="send_message", output_limit_save_partial=True)
     result = asyncio.run(chat.complete(request))
     assert result.message.content == "final"
     assert remote.requests[1].messages[-2].content == "half"
     assert remote.requests[1].messages[-1].content.startswith(OUTPUT_LIMIT_MESSAGE_PREFIX)
-    assert sum(r["usage"].completion_tokens for r in usage.records) == 102
+    assert sum(r["usage"].completion_tokens for r in usage.records) == 1202
 
 
 def test_retry_after_completed_tool_round_uses_tool_result_without_inventing_user():
@@ -303,7 +340,7 @@ def test_role_policy_roundtrip_and_context_filtering(tmp_path):
     projects, conversations, roles, _ = _build_services(tmp_path)
     project = projects.create_project(name="输出策略")
     policy = dict(output_limit_action="send_message", output_limit_save_partial=True,
-                  output_limit_message="自定义续接", output_limit_max_recoveries=3)
+                  output_limit_message="自定义续接")
     source = conversations.create_session(project.project_id, settings=policy)
     role, _ = roles.save_session_as_role(project.project_id, source.session_id, name="续接角色", category_id=None)
     target = conversations.create_session(project.project_id)

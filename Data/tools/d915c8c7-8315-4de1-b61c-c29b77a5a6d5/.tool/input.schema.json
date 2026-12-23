@@ -5,8 +5,7 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「检索产品定价的官方说明」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「检索产品定价的官方说明」。"
     },
     "action": {
       "type": "string",
@@ -18,17 +17,14 @@
       ],
       "default": "search",
       "title": "操作",
-      "description": "search 搜索；fetch 读取网页；configure 配置或清除工具 Key；config_info 查看配置。",
-      "permission_type": "none"
+      "description": "search 搜索；fetch 读取网页；configure 配置或清除工具 Key；config_info 查看配置。"
     },
     "query": {
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
       "title": "搜索词",
-      "description": "search 必填。支持 site:、-site:、引号、lang:、after:、before: 等搜索语法。",
-      "permission_type": "network_access",
-      "permission_scope": "unresolved"
+      "description": "search 必填。支持 site:、-site:、引号、lang:、after:、before: 等搜索语法。"
     },
     "count": {
       "type": "integer",
@@ -36,15 +32,13 @@
       "maximum": 50,
       "default": 10,
       "title": "结果条数",
-      "description": "希望返回的结果条数；实际结果可能更少。",
-      "permission_type": "none"
+      "description": "希望返回的结果条数；实际结果可能更少。"
     },
     "need_content": {
       "type": "boolean",
       "default": false,
       "title": "附带正文",
-      "description": "搜索时是否同时返回可用正文；需要进一步读取某网页时使用 fetch。",
-      "permission_type": "none"
+      "description": "搜索时是否同时返回可用正文；需要进一步读取某网页时使用 fetch。"
     },
     "ori_question": {
       "type": [
@@ -54,28 +48,24 @@
       "minLength": 1,
       "maxLength": 128,
       "title": "原始问题",
-      "description": "可选，帮助搜索服务理解意图；最多 128 字符，null 表示不提供。",
-      "permission_type": "none"
+      "description": "可选，帮助搜索服务理解意图；最多 128 字符，null 表示不提供。"
     },
     "localization": {
       "type": "string",
       "title": "定位 IP",
-      "description": "可选，显式提供用于优先本地化结果的 IP；工具不会自动采集用户 IP。",
-      "permission_type": "none"
+      "description": "可选，显式提供用于优先本地化结果的 IP；工具不会自动采集用户 IP。"
     },
     "url": {
       "type": "string",
       "minLength": 1,
       "maxLength": 8192,
       "title": "网页地址",
-      "description": "fetch 必填，没有账号密码的 HTTP/HTTPS 网址。",
-      "permission_type": "network_access"
+      "description": "fetch 必填，没有账号密码的 HTTP/HTTPS 网址。"
     },
     "api_key": {
       "type": "string",
       "title": "DeepSeek API Key",
-      "description": "仅 configure 使用。写入 config.json 后优先于模型集；空字符串清除工具 Key，恢复能力桥取凭据。",
-      "permission_type": "credential_use"
+      "description": "仅 configure 使用。写入 config.json 后优先于模型集；空字符串清除工具 Key，恢复能力桥取凭据。"
     }
   }
 }

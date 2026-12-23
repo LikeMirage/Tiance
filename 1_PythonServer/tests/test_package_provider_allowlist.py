@@ -53,7 +53,7 @@ def package_repo(tmp_path):
     _write(repo, "Data/providers/catalog.json", '{"private":"local index"}')
     # The fixture has its own minimal embedded Python and gateway --check.
     _write(repo, "3_PyWebView/gateway/main.py", "import sys\nassert sys.argv[1:] == ['--check']\n")
-    for name in ("access", "state", "relay", "proxy"):
+    for name in ("access", "state", "settings_file", "relay", "proxy"):
         _write(repo, f"3_PyWebView/gateway/{name}.py", "")
     runtime = "runtime/python/py313"
     (repo / runtime).mkdir(parents=True)

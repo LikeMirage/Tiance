@@ -4,11 +4,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「获取仓库最新提交」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「获取仓库最新提交」。"
     },
     "action": {
-      "permission_type": "external_data_modify",
       "enum": [
         "overview",
         "list_repositories",
@@ -24,7 +22,6 @@
       "description": "集合绑定、差异预览或执行动作；push/pull 使用对应预览返回的计划号。"
     },
     "collection": {
-      "permission_type": "tiance_data_write",
       "enum": [
         "project",
         "knowledge",
@@ -38,32 +35,27 @@
       "description": "目标集合类型；省略时从当前工作区确定，跨集合时必须明确指定。"
     },
     "repository": {
-      "permission_type": "external_data_modify",
       "description": "bind 使用的 owner/repository 或完整 GitHub 仓库地址。",
       "maxLength": 220,
       "type": "string"
     },
     "branch": {
-      "permission_type": "external_data_modify",
       "default": "main",
       "maxLength": 250,
       "type": "string",
       "description": "绑定或同步使用的仓库分支。"
     },
     "remotePath": {
-      "permission_type": "external_data_modify",
       "description": "集合在仓库内的相对目录，留空表示仓库根目录。",
       "maxLength": 500,
       "type": "string"
     },
     "planId": {
-      "permission_type": "external_data_modify",
       "description": "plan_push 或 plan_pull 返回的计划号。",
       "maxLength": 80,
       "type": "string"
     },
     "commitMessage": {
-      "permission_type": "external_data_modify",
       "description": "push 使用的提交说明。",
       "maxLength": 200,
       "type": "string"

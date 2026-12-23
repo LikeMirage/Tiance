@@ -392,20 +392,26 @@ def test_retry_delivery_never_resubmits_to_model(host, monkeypatch):
     asyncio.run(run())
 
 
-def test_transport_error_never_exposes_token(monkeypatch):
+@pytest.mark.parametrize("poll", [False, True])
+def test_transport_error_never_exposes_token(monkeypatch, poll):
     import httpx
     from contextlib import asynccontextmanager
     from app.services.mobile import telegram_transport as transport_module
     async def run():
         token='123456:private-secret'
         class Client:
+            timeout = httpx.Timeout(10, pool=None)
             async def post(self,url,**kwargs):
+                assert kwargs["timeout"].pool is None
+                assert kwargs["timeout"].read == (40 if poll else 30)
                 raise httpx.ConnectError(url)
         @asynccontextmanager
         async def lease(_): yield Client()
         monkeypatch.setattr(transport_module,'lease_http_client',lease)
-        monkeypatch.setattr(transport_module,'get_shared_http_client',lambda:None)
+        def client_for_request(*, long_poll):
+            assert long_poll is poll
+        monkeypatch.setattr(transport_module,'get_shared_http_client',client_for_request)
         with pytest.raises(TelegramError) as caught:
-            await transport_module.TelegramTransport(token).call('getMe')
+            await transport_module.TelegramTransport(token).call('getUpdates' if poll else 'getMe', poll=poll)
         assert token not in str(caught.value)
     asyncio.run(run())

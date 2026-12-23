@@ -426,21 +426,12 @@ class MobileService:
 
     async def result(self, job, status, content):
         target = {k:job[k] for k in ("project_id","session_id")}
-        if status == "permission":
-            rows = [[await self.navigation.button(job["peer"], "允许本次", "permission", target=target,
-                      request_id=content["request_id"], decision="allow"),
-                     await self.navigation.button(job["peer"], "拒绝", "permission", target=target,
-                      request_id=content["request_id"], decision="deny")]]
-            await self.reply(job["peer"], "工具请求权限：\n" + str(content.get("tool_name",content.get("name",""))) +
-                             "\n" + "\n".join(f"{f['permission_type']}：{f['scope']}" for f in content.get("facts",[])), target, rows,
-                             delivery_key=job["user_message_id"]+":permission:"+content["request_id"])
-        else:
-            if job["status"] == "preparing" and job.get("references"):
-                key = self.staging_key(job["peer"], target)
-                await asyncio.to_thread(self.repository.append_staged, key, job["references"])
-            await self.reply(job["peer"], str(content), target, delivery_key=job["user_message_id"]+":result")
-            event = {'completed': 'task_completed', 'error': 'task_failed', 'cancelled': 'task_cancelled'}.get(status, 'task_finished')
-            await self.activity(event, level='error' if status == 'error' else 'info', **target)
+        if job["status"] == "preparing" and job.get("references"):
+            key = self.staging_key(job["peer"], target)
+            await asyncio.to_thread(self.repository.append_staged, key, job["references"])
+        await self.reply(job["peer"], str(content), target, delivery_key=job["user_message_id"]+":result")
+        event = {'completed': 'task_completed', 'error': 'task_failed', 'cancelled': 'task_cancelled'}.get(status, 'task_finished')
+        await self.activity(event, level='error' if status == 'error' else 'info', **target)
 
     async def reply(self, peer, text, target=None, rows=None, public=False, user_message_id=None, delivery_key=None,
                     menu=False, header=None):

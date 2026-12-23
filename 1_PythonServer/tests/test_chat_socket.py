@@ -93,6 +93,25 @@ class _DirectStreamService:
         }
 
 
+@pytest.mark.parametrize("trusted", [False, True])
+def test_chat_origin_is_transport_metadata(monkeypatch, trusted):
+    origins = []
+
+    class Stream(_DirectStreamService):
+        async def stream_payloads(self, request, **kwargs):
+            origins.append(request.desktop_origin)
+            yield {"kind": "done", "finish_reason": "stop"}
+
+    monkeypatch.setattr(chat_socket, "get_project_conversation_stream_service", Stream)
+    application = FastAPI()
+    application.include_router(chat_socket.router)
+    headers = {"x-tiance-desktop-origin": "1"} if trusted else {}
+    with TestClient(application).websocket_connect("/llm/chat/completions/socket", headers=headers) as socket:
+        socket.send_json(_start_command("test", "text"))
+        assert [socket.receive_json()["type"] for _ in range(3)] == ["opened", "event", "complete"]
+    assert origins == [trusted]
+
+
 def test_chat_socket_multiplexes_independent_channels(monkeypatch) -> None:
     monkeypatch.setattr(
         chat_socket,

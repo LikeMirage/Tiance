@@ -22,9 +22,9 @@
 | response.json | 自动命名、流式、过程折叠、工具格式恢复、重试次数/间隔、输出上限处理 |
 | context.json | inject_message_timestamps |
 | memory.json | 全局/项目记忆注入与提取开关、压缩开关、触发阈值、保留原文量 |
-| tools.json | tools_enabled、enabled_tool_names、max_tool_calls、tool_approval_mode |
+| tools.json | tools_enabled、enabled_tool_names、max_tool_calls |
 
-保留文件中既有合法字段。以 `get` 返回的配置与当前平台 Schema 为准，不自行编造字段。模型 ID 不同于显示名称；使用 AI 会话管理工具的 `query_models` 查询。工具名使用真实调用名称；动态加载仍受会话工具选择和权限约束。
+保留文件中既有合法字段。以 `get` 返回的配置与当前平台 Schema 为准，不自行编造字段。模型 ID 不同于显示名称；使用 AI 会话管理工具的 `query_models` 查询。工具名使用真实调用名称；动态加载仍受会话工具选择约束。
 
 编辑用普通文件读取和编辑工具，保存合法 JSON。前端设置页的保存走同一文件合同。用户修改配置应优先于默认值，不偷偷开启其他功能或更换模型。多文件一起改时使用已有批量文件保存接口以保持失败回滚；若文件在外部被修改，重新读取后合并。
 

@@ -127,14 +127,6 @@ class WeChatNavigation(ScopedNavigation):
             await self.host.put('menus', peer, state)
             items = '\n'.join(f"{i}. {'【操作】' if button.get('presentation', {}).get('role') == 'operation' else ''}{button['text']}" for i, button in enumerate(flat, 1))
             text = '\n\n'.join(part for part in [text, items] if part)
-        elif rows:
-            # Permission requests are independent of navigation. Explicit action
-            # codes remain peer-scoped and cannot overwrite the numeric menu.
-            for row in rows:
-                for button in row:
-                    data = await self.host.get('callbacks', button['callback_data'], {})
-                    if data.get('action') == 'permission':
-                        text += f"\n{button['text']}：/action {button['callback_data']}"
         footer = '0 返回上一级 · menu 选择集'
         if state['mode'] == 'conversation':
             footer = '5 查看前5轮对话 · 00 暂停 · /actions 会话操作 · ' + footer

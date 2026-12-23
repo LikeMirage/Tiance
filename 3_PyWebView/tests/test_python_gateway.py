@@ -44,6 +44,10 @@ class Echo(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"partial")
             return
+        elif self.path in {"/api/terminals", "/api/terminal-header-check"}:
+            body = json.dumps(self.headers.get_all("X-Tiance-Desktop-Terminal", [])).encode()
+        elif self.path == "/api/llm/chat/completions/stream":
+            body = json.dumps(self.headers.get_all("X-Tiance-Desktop-Origin", [])).encode()
         else:
             body = json.dumps([self.path, self.headers.get("X-Tiance-Gateway-Token"),
                                self.headers.get("Cookie"), data.decode()]).encode()
@@ -115,6 +119,23 @@ def backend():
         finally:
             srv.shutdown()
             thread.join()
+
+
+def test_terminal_requires_desktop_and_gateway_owns_trusted_header(tmp_path, backend, monkeypatch):
+    monkeypatch.setenv("TIANCE_GATEWAY_ALLOWED_ORIGINS", "https://allowed.invalid")
+    forged = {"X-Tiance-Desktop-Terminal": "1"}
+    with gateway(ROOT, tmp_path, backend) as (call, desktop, _):
+        for method, path in (("POST", "/api/terminals"), ("GET", "/api/terminals/a/output"),
+                             ("DELETE", "/api/terminals/a")):
+            assert call(method, path, **forged)[0] == 403
+        assert call("GET", "/api/terminal-header-check", **forged)[2] == []
+        assert call("GET", "/api/terminals", cookie=desktop, **forged)[2] == ["1"]
+        assert call("GET", "/api/terminals", cookie=desktop, Origin="https://allowed.invalid")[0] == 403
+        chat = "/api/llm/chat/completions/stream"
+        spoof = {"X-Tiance-Desktop-Origin": "1"}
+        assert call("POST", chat, **spoof)[2] == []
+        assert call("POST", chat, cookie=desktop, **spoof)[2] == ["1"]
+        assert call("POST", chat, cookie=desktop, Origin="https://allowed.invalid", **spoof)[2] == []
 
 
 def test_gateway_lifecycle_and_browser_access(tmp_path, backend):

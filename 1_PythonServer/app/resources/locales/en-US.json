@@ -375,6 +375,17 @@
         "loadTimeout": "Conversation loading timed out. Please retry.",
         "empty": "Send a message to start the conversation."
       },
+      "compaction": {
+        "open": "Compact",
+        "title": "Compact context",
+        "async": "Asynchronous",
+        "blocking": "Blocking",
+        "remaining": "About {count} tokens until auto-compaction",
+        "reached": "Auto-compaction threshold reached",
+        "running": "Compacting…",
+        "disabled": "Memory compaction is off",
+        "noHistory": "No history available to compact."
+      },
       "usage": {
         "aria": "Session token usage",
         "title": "Usage",
@@ -402,8 +413,6 @@
         "outputLimitRetry": "Retry original request",
         "outputLimitSend": "Send a new message",
         "outputLimitSavePartial": "Keep partial response and reasoning",
-        "outputLimitMaxRecoveries": "Maximum recoveries",
-        "outputLimitInheritedCount": "Leave empty to use the upstream retry count; 0 disables recovery",
         "outputLimitRetrySavedHint": "Saved retry fragments are for viewing and are excluded from model context.",
         "outputLimitMessage": "Automatic message",
         "outputLimitResetMessage": "Restore preset",
@@ -449,8 +458,8 @@
         "search": "Search {scope}",
         "add": "Add {scope}",
         "keywordsPlaceholder": "Keywords, separated by commas or spaces",
-        "reasonPlaceholder": "Basis for this change (explicit facts only; do not infer motives)",
-        "deleteReasonPlaceholder": "Basis for deletion (required)",
+        "reasonPlaceholder": "Reason for change (optional)",
+        "deleteReasonPlaceholder": "Reason for deletion (optional)",
         "reasonUnavailable": "No basis recorded for this historical event",
         "noProject": "No project is selected, so long-term memory cannot be loaded.",
         "loading": "Reading long-term memory.",
@@ -614,6 +623,17 @@
         "scheme": "Proxy protocol",
         "host": "Proxy host",
         "port": "Proxy port"
+      },
+      "pool": {
+        "title": "Connection pools",
+        "description": "Model requests and other regular traffic use a separate pool from background long polling. Connections open on demand. Queue and connect timeouts apply separately. Set the queue timeout to 0 to wait until a connection is available or you cancel.",
+        "max_connections": "Regular connection limit",
+        "max_keepalive_connections": "Regular idle connections",
+        "long_poll_max_connections": "Long polling limit",
+        "long_poll_max_keepalive_connections": "Idle long poll connections",
+        "keepalive_expiry_seconds": "Keep idle connections for",
+        "pool_timeout_seconds": "Queue timeout",
+        "invalid": "Use positive whole numbers for limits and whole numbers from 0 to the corresponding limit for idle connections. Times cannot be negative."
       },
       "timeout": {
         "title": "Request timeouts",

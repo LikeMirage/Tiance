@@ -4,11 +4,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「查看项目下的子会话」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「查看项目下的子会话」。"
     },
     "action": {
-      "permission_type": "tiance_data_delete",
       "description": "要执行的会话管理动作。",
       "enum": [
         "query_models",
@@ -108,7 +106,6 @@
       "type": "string"
     },
     "scope": {
-      "permission_type": "tiance_data_read",
       "default": "related",
       "description": "仅 list_sessions。related=关系中心的祖先链与后代，不含自身、同级；all=项目全部；roots=顶层；children=直属下级；descendants=全部后代、不含自身。关系中心由 session_id 指定，省略取调用会话。",
       "enum": [
@@ -122,38 +119,32 @@
       "type": "string"
     },
     "relation_depth": {
-      "permission_type": "tiance_data_read",
       "description": "仅 list_sessions 的 related/descendants：最多向下几级，related 同时限制向上级数；1=直接一级，省略不限。分类筛选发生在遍历后，不会因中间节点分类不同而漏掉更深目标。",
       "minimum": 1,
       "title": "关系深度",
       "type": "integer"
     },
     "session_id": {
-      "permission_type": "tiance_data_read",
       "description": "get_session_info/get_session/configure_session/stop_session/show_session 的目标 ID；list_sessions 的关系中心（省略为调用会话，all/roots 不传）；preview_delete/delete_session 的单个目标，与 session_ids 二选一。 move_sessions 的单个目标，与 session_ids 二选一。",
       "title": "会话 ID",
       "type": "string"
     },
     "query": {
-      "permission_type": "tiance_data_read",
       "description": "query_models 的搜索词。按模型选择器现有规则匹配供应商、模型、模型族、来源和能力标签。",
       "title": "模型搜索词",
       "type": "string"
     },
     "provider_id": {
-      "permission_type": "tiance_data_write",
       "description": "query_models 的供应商筛选。只传此项时返回该供应商下可用于对话的模型。",
       "title": "供应商 ID",
       "type": "string"
     },
     "model_id": {
-      "permission_type": "tiance_data_write",
       "description": "query_models 的模型筛选。与 provider_id 一起精确指定模型时，返回该模型的运行能力和实际可选推理模式。",
       "title": "模型 ID",
       "type": "string"
     },
     "configuration": {
-      "permission_type": "tiance_data_write",
       "additionalProperties": false,
       "description": "先继承目标/调用会话，或 role_project_id 选择完整角色配置，再应用明确覆盖；model_source=caller 可仅继承调用会话模型及思考模式。不会修改角色模板或源会话。",
       "properties": {
@@ -257,14 +248,6 @@
               "minimum": 1,
               "type": "integer"
             },
-            "tool_approval_mode": {
-              "description": "工具权限要求询问时的会话处理方式。follow_tool_policy 等待用户决定；auto_allow_ask 自动允许询问项，但不覆盖工具权限中的禁止。",
-              "enum": [
-                "follow_tool_policy",
-                "auto_allow_ask"
-              ],
-              "type": "string"
-            },
             "global_memory_enabled": {
               "description": "是否启用全局记忆注入。",
               "type": "boolean"
@@ -318,14 +301,6 @@
             "output_limit_message": {
               "type": "string",
               "description": "send_message 模式追加的续接文字，自动标记天策通知来源。"
-            },
-            "output_limit_max_recoveries": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "minimum": 0,
-              "description": "一次用户任务的最大输出上限恢复次数，跨工具轮次和续接累计。null 沿用 upstream_retry_count，0 不恢复。"
             }
           },
           "type": "object"
@@ -333,13 +308,11 @@
         "role_project_id": {
           "type": "string",
           "description": "可选角色项目 ID（从角色管理工具 list/get 获取）。提供时用角色完整配置作为基础，包括模型；省略继承原会话配置。",
-          "permission_type": "none",
           "minLength": 1
         },
         "model_source": {
           "type": "string",
           "description": "base 使用基础配置的模型；caller 使用调用会话的供应商、模型和思考模式，不能与 provider_id/model_id 同传；显式 reasoning_mode 仍优先。",
-          "permission_type": "none",
           "enum": [
             "base",
             "caller"
@@ -359,7 +332,6 @@
       "type": "object"
     },
     "message_depth": {
-      "permission_type": "tiance_data_read",
       "default": 1,
       "description": "get_session 返回最近多少个已完成对话轮次。按轮次向前读取直到满足请求深度，默认 1；不是原始消息条数。",
       "minimum": 1,
@@ -367,7 +339,6 @@
       "type": "integer"
     },
     "message_format": {
-      "permission_type": "tiance_data_read",
       "default": "content_only",
       "description": "get_session 的消息返回形式。content_only 只返回所选轮次的用户正文和最终回复正文（assistant 或 error）；full 返回所选轮次完整结构，包括工具调用、工具结果、思考、状态和用量。",
       "enum": [
@@ -388,7 +359,6 @@
       "type": "string"
     },
     "confirm": {
-      "permission_type": "tiance_data_write",
       "default": false,
       "description": "delete_folder 和 delete_session 必须明确传 true。工具权限仍按用户设置处理。",
       "title": "确认删除",
@@ -401,14 +371,12 @@
         "minLength": 1
       },
       "minItems": 1,
-      "permission_type": "tiance_data_delete",
       "title": "批量会话 ID",
       "description": "preview_delete/delete_session 可跨分支。move_sessions 的所有目标必须属于同一父会话。当前项目中多个明确 ID，与 session_id 二选一。不按名称或显示编号猜测。"
     },
     "include_descendants": {
       "type": "boolean",
       "default": false,
-      "permission_type": "tiance_data_delete",
       "title": "包含全部后代",
       "description": "仅 preview_delete/delete_session。默认 false，只删除指定 ID，保留下级并接到最近存活祖先，无祖先则置于顶层；true 将目标的所有递归后代一并纳入，不限层数、不限分类。"
     },
@@ -424,7 +392,6 @@
         "project_memory_management",
         "global_memory_management"
       ],
-      "permission_type": "tiance_data_read",
       "title": "会话分类",
       "description": "仅 list_sessions，省略不过滤。root=当前顶层；child=子会话；fork=对话分支；functional=四种功能分组总称；其余四项为自动命名、记忆压缩、项目记忆管理、全局记忆管理。按当前可见分组筛选，保留返回的真实来源关系。"
     },
@@ -435,35 +402,30 @@
         "running",
         "error"
       ],
-      "permission_type": "tiance_data_read",
       "title": "运行状态",
       "description": "仅 list_sessions，省略不过滤。idle=当前空闲，running=运行中，error=会话运行异常；不是功能任务是否成功的判据。清理失败任务前应读取任务消息确认。"
     },
     "source_message_id": {
       "type": "string",
       "description": "仅 clone_session：从此已完成用户消息之前复制；省略取调用会话最后一条用户消息。消息进入新草稿，而非作为已完成历史。",
-      "permission_type": "none",
       "minLength": 1
     },
     "folder_name": {
       "type": "string",
       "minLength": 1,
       "title": "分组名",
-      "permission_type": "tiance_data_write",
       "description": "create_session、clone_session 必填。填写调用会话下的分组名，同名复用，无则创建。rename_folder 时为新名称。 create_folder 时为要创建的空分组名称。 create_sessions 整批填一次。list_sessions 按分组查询时与 folder_id 二选一。"
     },
     "owner_session_id": {
       "type": "string",
       "minLength": 1,
       "title": "分组所属会话",
-      "permission_type": "tiance_data_read",
       "description": "分组管理操作的父会话 ID，默认当前调用会话。移动仅限该父会话的直属子会话。 按分组查询时可指定所属会话，默认调用者。"
     },
     "folder_id": {
       "type": "string",
       "minLength": 1,
       "title": "分组 ID",
-      "permission_type": "tiance_data_read",
       "description": "list_folders 返回的真实 ID。移动时传目标分组，重命名、删除预览、删除时传操作的分组。 list_sessions 可按此 ID 查询组内会话的状态和时间。"
     },
     "confirmed_session_ids": {
@@ -473,7 +435,6 @@
         "minLength": 1
       },
       "title": "已核对的删除范围",
-      "permission_type": "tiance_data_delete",
       "description": "delete_folder 必填。原样传 preview_delete_folder 的 session_ids，空组传 []。名单变化会拒绝删除。"
     },
     "titles": {
@@ -484,7 +445,6 @@
       },
       "minItems": 1,
       "title": "子会话标题列表",
-      "permission_type": "tiance_data_write",
       "description": "create_sessions 必填，按顺序创建。可选 configuration 是整批共享配置，各会话标题只填在 titles。"
     }
   },

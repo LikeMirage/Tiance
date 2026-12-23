@@ -329,9 +329,9 @@
   transform: translateX(14px);
 }
 
-.role-dashboard__permission-grid {
+.role-dashboard__tool-settings {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.45fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
 }
@@ -510,10 +510,6 @@
   .role-dashboard__field--wide {
     grid-column: auto;
   }
-
-  .role-dashboard__permission-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(140px, 0.6fr);
-  }
 }
 
 @container (max-width: 520px) {
@@ -536,7 +532,7 @@
     padding-left: 14px;
   }
 
-  .role-dashboard__permission-grid,
+  .role-dashboard__tool-settings,
   .role-dashboard__tool-toolbar {
     grid-template-columns: 1fr;
   }

@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "call_summary": {
+      "type": "string",
+      "description": "本次调用的卡片标题。例如「生成培训视频字幕」或「转写会议录音」。"
+    },
+    "input_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "本地音频或视频原文件路径，相对路径基于当前工作区。视频自动提取第一条音轨，压缩包直拷不可用时自动解码提取，AI 无需先转 WAV 或运行提取命令。按文件头识别 SILK v3（包括微信 .speex、.silk）并自动解码。音轨送往语音转写服务，长音频在预计切点附近寻找停顿并分段识别后合并；规则与失败处理见使用说明。"
+    },
+    "output_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "保存目录，省略为当前工作区。使用相同输入和目录重试时自动续转最近未完成任务，复用有效分段。新任务单独建目录，不覆盖已完成的任务。"
+    },
+    "resume_job": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选。指定之前返回的 job.json 路径，仍需传原 input_path。省略 output_dir 和 formats 时沿用该任务的目录和格式。仅补转未完成或本地结果缺失、损坏的分段。"
+    },
+    "formats": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "json",
+          "txt",
+          "srt",
+          "ass"
+        ]
+      },
+      "default": [
+        "json"
+      ],
+      "description": "输出格式，可多选，省略为 [\"json\"]。JSON 保存句段及接口返回的词级时间戳；其他格式用于阅读或字幕导入。"
+    }
+  },
+  "required": [
+    "input_path"
+  ]
+}

@@ -29,7 +29,7 @@ from app.repositories.llm.provider_adaptation_rules_repository import (
     ProviderAdaptationRulesRepository,
 )
 
-PROVIDER_PRESET_CATALOG_VERSION = 2
+PROVIDER_PRESET_CATALOG_VERSION = 3
 
 
 def ensure_provider_file_storage(providers_path: Path, database_path: Path | None = None) -> None:

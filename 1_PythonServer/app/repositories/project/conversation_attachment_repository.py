@@ -4,13 +4,17 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from re import fullmatch
-from shutil import copy2
 from uuid import uuid4
 
 from app.core.atomic_replace import atomic_replace_path
 from app.core.errors import BadRequestError, NotFoundError
 from app.domain.llm.chat import ChatMessageContentPartType
 from app.domain.project.project_conversation import ProjectConversationMessage
+from app.repositories.project.conversation_attachment_files import (
+    inherit_attachment,
+    managed_attachment_name,
+    plain_stat,
+)
 from app.repositories.project.conversation_database import append_event, read_events
 from app.repositories.project.conversation_storage import conversation_write_lock
 from app.repositories.project.conversation_stores import (
@@ -190,11 +194,19 @@ def copy_referenced_attachments(
     if len(records) != len(attachment_ids):
         raise NotFoundError("分支所需的会话附件记录不完整。")
     target_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        for folder in (source_session_dir, source_dir, target_session_dir, target_dir):
+            plain_stat(folder, directory=True)
+    except (FileNotFoundError, ValueError) as exc:
+        raise NotFoundError("分支所需的会话附件文件不存在。") from exc
     for attachment in records:
-        source_file = source_dir / attachment.stored_name
-        if not source_file.is_file():
-            raise NotFoundError("分支所需的会话附件文件不存在。")
-        copy2(source_file, target_dir / attachment.stored_name)
+        name = attachment.stored_name
+        if not managed_attachment_name(attachment.attachment_id, name):
+            raise NotFoundError("分支所需的会话附件文件名无效。")
+        try:
+            inherit_attachment(source_dir / name, target_dir / name)
+        except (FileNotFoundError, ValueError) as exc:
+            raise NotFoundError("分支所需的会话附件文件不存在。") from exc
         append_event(
             target_session_dir,
             "attachments",
@@ -213,6 +225,15 @@ def referenced_attachment_ids(
     """
     ids = _attachment_ids_from_value(references or [])
     for message in messages:
+        # Text-only models still persist pasted images in the user's references.
+        # Do not treat selected text or a tool's output as an attachment URI.
+        for item in message.references:
+            ref = item.get("reference", item)
+            if isinstance(ref, dict):
+                for key in ("filePath", "imagePath", "path"):
+                    value = ref.get(key)
+                    if isinstance(value, str) and value.startswith(ATTACHMENT_URI_PREFIX):
+                        ids.add(attachment_id_from_uri(value))
         for part in message.content_parts:
             if part.type != ChatMessageContentPartType.IMAGE_REF or part.image_ref is None:
                 continue

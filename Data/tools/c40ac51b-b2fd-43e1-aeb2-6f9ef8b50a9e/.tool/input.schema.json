@@ -8,11 +8,9 @@
   "properties": {
     "call_summary": {
       "type": "string",
-      "description": "本次调用的卡片标题，可优先填写。例如「查看最新发布包」。",
-      "permission_type": "none"
+      "description": "本次调用的卡片标题，可优先填写。例如「查看最新发布包」。"
     },
     "action": {
-      "permission_type": "external_data_modify",
       "type": "string",
       "enum": [
         "list",
@@ -27,13 +25,11 @@
       "description": "本次 GitHub 操作；所需业务字段填写在 parameters 中。"
     },
     "dry_run": {
-      "permission_type": "none",
       "type": "boolean",
       "default": false,
       "description": "写操作为 true 时只校验并模拟，不提交远端修改；读取操作不受影响。"
     },
     "parameters": {
-      "permission_type": "external_data_modify",
       "type": "object",
       "description": "必须含 repository。发布详情使用 releaseId；创建使用 tag_name，可选 target_commitish、name、body、draft、prerelease、generate_release_notes；上传使用 releaseId、path，可选 name、contentType；删除附件使用 assetId。 上传附件的 path 必须位于当前会话项目内。"
     }

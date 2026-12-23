@@ -1,4 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { EditorSnapshot } from "../../../entities/editor/model/editorDocument";
+import { ProjectTerminal } from "../../../features/terminal/ui/ProjectTerminal";
+import type { TerminalController } from "../../../features/terminal/model/terminalController";
+import { createTerminalClientToolRegistration } from "../../../features/client-tools/model/terminalClientTool";
 import { registerExplorerFileOpener } from "../../../services/desktop/browserFileExplorer";
 
 import type { Project, ProjectCategory } from "../../../entities/project/model/project";
@@ -166,7 +170,7 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
   });
   const {
     activeConversationDataFile,
-    clientToolRegistrations,
+    clientToolRegistrations: documentRegistrations,
     handleAiPanelWidthCommit,
     handleComposerHeightCommit,
     handleConversationDataPageChange,
@@ -189,6 +193,12 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
     onLayoutPreferenceChange,
     projectId,
   });
+  const terminalRef = useRef<TerminalController>(null);
+  const terminalEnabled = desktopShell.state.available && navigator.platform.startsWith("Win")
+    && projectMarketScope === null && !isProviderWorkspace && !isRoleWorkspace && !isThemeWorkspace;
+  const clientToolRegistrations = useMemo(() => terminalEnabled && projectId && isActive
+    ? [...documentRegistrations, createTerminalClientToolRegistration(() => terminalRef.current)]
+    : documentRegistrations, [documentRegistrations, terminalEnabled, projectId, isActive]);
   useEffect(() => {
     if (isActive) return registerExplorerFileOpener(handleOpenDownloadedFile);
   }, [isActive, handleOpenDownloadedFile]);
@@ -569,8 +579,17 @@ export const WorkspaceEditorCanvasPanel = memo(function WorkspaceEditorCanvasPan
     references,
   ]);
 
+  const snapshotRef = useRef<EditorSnapshot>(null);
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
   return (
     <DocumentEditorCanvas
+      snapshotRef={snapshotRef}
+      bottomPanel={terminalEnabled && <div ref={setDock} style={{ display: "contents" }} />}
+      editorActions={terminalEnabled && projectId && (
+        <ProjectTerminal key={projectId} projectId={projectId} active={isActive} dock={dock}
+          controllerRef={terminalRef} tabs={visibleProjectTabs}
+          tab={viewingOverview ? null : visibleActiveTab} editor={snapshotRef} save={documentTabs.saveTab} />
+      )}
       overviewTabs={shouldShowCategoryOverview && (collectionKind ? (
         <CollectionOverviewViewTabs activeView={overviewTabSelected ? null : collectionOverviewView}
           disabled={!selectedProject} kind={collectionKind} onChange={view => {

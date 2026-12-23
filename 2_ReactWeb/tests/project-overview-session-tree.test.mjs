@@ -377,7 +377,11 @@ test("子会话组可以建文件夹，文件夹只能建会话，并自动展�
   browser.location = new URL("http://localhost");
   browser.addEventListener("tiance:project-conversation-updated", e => events.push(e.detail));
   const oldWindow = globalThis.window;
+  const oldDocument = globalThis.document;
   globalThis.window = browser;
+  // Early requests register the desktop startup listener on both targets.
+  globalThis.document = new EventTarget();
+  t.after(() => { if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument; });
   t.after(() => { if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow; });
   t.mock.method(globalThis, "fetch", async (url, options) => {
     requests.push([new URL(url).pathname, JSON.parse(options.body)]);

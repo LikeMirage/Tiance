@@ -49,6 +49,9 @@ def test_nested_frame_hover_point_maps_through_owner_quad():
         if method == "DOM.getFrameOwner":
             assert params["frameId"] == "child-frame-0002"
             return {"backendNodeId": 41}
+        if method == "DOM.scrollIntoViewIfNeeded":
+            assert params == {"backendNodeId": 41}
+            return {}
         if method == "DOM.getBoxModel":
             assert params["backendNodeId"] == 41
             return {"model": {"content": [100, 50, 500, 50, 500, 350, 100, 350]}}
@@ -72,8 +75,10 @@ def test_frame_tree_is_bounded_for_hostile_or_pathological_pages():
         child = {"frame": {"id": f"frame-{index}", "parentId": f"frame-{index-1}", "url": "about:blank"}}
         cursor["childFrames"] = [child]
         cursor = child
-    assert len(flatten_frame_tree(tree)) == 17
+    deep = flatten_frame_tree(tree)
+    assert len(deep) == 17 and deep[-1]["children_truncated"]
 
     wide = {"frame": {"id": "root", "url": "https://example.test/"},
             "childFrames": [{"frame": {"id": f"child-{i}", "url": "about:blank"}} for i in range(300)]}
-    assert len(flatten_frame_tree(wide)) == 256
+    broad = flatten_frame_tree(wide)
+    assert len(broad) == 256 and broad[0]["children_truncated"]

@@ -17,6 +17,10 @@ export type FileWorkspaceBrowserNode = {
   pendingParentPath?: string | null;
 };
 
+export function mapFileWorkspaceNodes(nodes: FileWorkspaceNode[]): FileWorkspaceBrowserNode[] {
+  return nodes.map(mapFileWorkspaceNode).sort(compareNodes);
+}
+
 export function mapFileWorkspaceNode(node: FileWorkspaceNode): FileWorkspaceBrowserNode {
   const path = normalizeWorkspacePath(node.path);
   return {
@@ -25,7 +29,7 @@ export function mapFileWorkspaceNode(node: FileWorkspaceNode): FileWorkspaceBrow
     path,
     kind: node.kind,
     hasChildren: node.has_children,
-    children: node.children.map(mapFileWorkspaceNode),
+    children: mapFileWorkspaceNodes(node.children),
     isChildrenLoaded: node.kind === "file" || !node.has_children || node.children.length > 0,
     mtimeMs: node.mtime_ms ?? null,
   };
@@ -320,15 +324,23 @@ function upsertNodeInList(
   return nodes.map((item, index) => (index === existingIndex ? replacement : item)).sort(compareNodes);
 }
 
+// Same order as file_storage._number_key, including long numbers and 1 vs 01.
+function nameKey(name: string): string {
+  return name.toLowerCase().replace(/[0-9]+/g, (raw) => {
+    const digits = raw.replace(/^0+/, "") || "0";
+    return "0" + String(digits.length).padStart(4, "0") + digits + String(raw.length).padStart(4, "0");
+  });
+}
+
 function compareNodes(left: FileWorkspaceBrowserNode, right: FileWorkspaceBrowserNode): number {
   if (left.kind !== right.kind) {
     return left.kind === "folder" ? -1 : 1;
   }
-  const leftName = left.name.toLowerCase();
-  const rightName = right.name.toLowerCase();
+  const leftName = nameKey(left.name);
+  const rightName = nameKey(right.name);
   if (leftName < rightName) return -1;
   if (leftName > rightName) return 1;
-  return 0;
+  return left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
 }
 
 function splitDefaultEntryName(kind: FileWorkspaceEntryKind) {

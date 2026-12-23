@@ -100,7 +100,7 @@ def _execute(
             credential=resolve_credential(repository, config),
         )
         return {
-            "targetPath": _relative(target, root),
+            "targetPath": _display_path(target, root),
             "repository": _overview(cloned, config),
         }
     if action == "init":
@@ -225,7 +225,7 @@ def _preview(
         preview.update(
             {
                 "repositoryUrl": redact_remote_url(repository),
-                "targetPath": _relative(target, root),
+                "targetPath": _display_path(target, root),
                 "branch": _optional_branch(payload.get("branch")),
                 "authentication": authentication_summary(repository, config),
             }
@@ -395,18 +395,17 @@ def _workspace_root() -> Path:
 
 def _clone_target(root: Path, value: object, repository: str) -> Path:
     raw = str(value or "").strip()
-    if not raw:
+    if raw:
+        path = Path(raw).expanduser()
+    else:
         path_part = urlsplit(repository).path if "://" in repository else repository.rsplit(":", 1)[-1]
         raw = Path(path_part.rstrip("/")).name.removesuffix(".git")
-    if not raw:
-        raise ToolError("INVALID_TARGET_PATH", "无法从仓库地址推断克隆目录，请提供 target_path。")
-    target = (root / raw).resolve(strict=False) if not Path(raw).is_absolute() else Path(raw).resolve(strict=False)
-    try:
-        target.relative_to(root)
-    except ValueError as exc:
-        raise ToolError("PATH_OUTSIDE_WORKSPACE", "克隆目标必须位于当前工作区内。") from exc
+        if not raw or raw in {".", ".."}:
+            raise ToolError("INVALID_TARGET_PATH", "无法从仓库地址推断克隆目录，请提供 target_path。")
+        path = Path(raw)
+    target = (root / path).resolve(strict=False)
     if target == root:
-        raise ToolError("INVALID_TARGET_PATH", "请把仓库克隆到工作区内的子目录。")
+        raise ToolError("INVALID_TARGET_PATH", "请指定独立的克隆目标目录。")
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise ToolError("TARGET_NOT_EMPTY", "克隆目标必须不存在或为空目录。", {"targetPath": str(target)})
     return target
@@ -498,8 +497,8 @@ def _integer(value: object, default: int, minimum: int, maximum: int) -> int:
     return max(minimum, min(maximum, parsed))
 
 
-def _relative(path: Path, root: Path) -> str:
-    return path.relative_to(root).as_posix()
+def _display_path(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
 
 
 def _success(action: str, data: dict[str, Any]) -> dict[str, Any]:

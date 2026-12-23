@@ -3,7 +3,7 @@
   "id": "opencode",
   "displayName": "OpenCode Go",
   "profileId": "generic",
-  "protocolFamily": "openai_compatible",
+  "protocolFamily": "openai_responses",
   "generationAuthSchemes": {
     "openai_compatible": "bearer_token",
     "openai_responses": "bearer_token"
@@ -18,5 +18,5 @@
   "enabled": true,
   "reasoningReplayMode": "tool_call_rounds",
   "createdAt": "2026-08-21T23:58:10.900079+00:00",
-  "updatedAt": "2026-10-19T02:40:08.001056+00:00"
+  "updatedAt": "2026-12-15T01:16:30.442792+00:00"
 }

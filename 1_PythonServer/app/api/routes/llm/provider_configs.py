@@ -7,8 +7,7 @@ from fastapi import APIRouter
 from app.core.errors import (
     AppError,
     NotFoundError,
-    UpstreamProviderError,
-    local_exception_message,
+    to_provider_request_error,
     to_upstream_provider_error,
 )
 from app.schemas.llm.discovered_models import (
@@ -166,10 +165,7 @@ async def check_provider_config_model(
     except httpx.HTTPStatusError as exc:
         raise to_upstream_provider_error(exc) from exc
     except httpx.RequestError as exc:
-        raise UpstreamProviderError(
-            local_exception_message(exc),
-            code="upstream_connection_error",
-        ) from exc
+        raise to_provider_request_error(exc) from exc
 
     if result is None:
         raise AppError("请检查供应商配置及已设置密钥的轮询权重。")
@@ -196,10 +192,7 @@ async def discover_provider_config_models(provider_id: str) -> DiscoveredModelLi
     except httpx.HTTPStatusError as exc:
         raise to_upstream_provider_error(exc) from exc
     except httpx.RequestError as exc:
-        raise UpstreamProviderError(
-            local_exception_message(exc),
-            code="upstream_connection_error",
-        ) from exc
+        raise to_provider_request_error(exc) from exc
 
     if models is None:
         raise AppError(f"Provider config '{provider_id}' has no saved API key.")
@@ -230,10 +223,7 @@ async def refresh_provider_cloud_models(provider_id: str) -> ProviderCloudModelC
     except httpx.HTTPStatusError as exc:
         raise to_upstream_provider_error(exc) from exc
     except httpx.RequestError as exc:
-        raise UpstreamProviderError(
-            local_exception_message(exc),
-            code="upstream_connection_error",
-        ) from exc
+        raise to_provider_request_error(exc) from exc
 
     if cache is None:
         raise AppError("先保存 API KEY 后再同步云模型。")

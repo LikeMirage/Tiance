@@ -17,7 +17,7 @@ from app.repositories.tools.tool_market_settings_repository import (
     ToolMarketSettingsRepository,
 )
 from app.schemas.tools.tool_market import ToolMarketEntry, ToolMarketRemoteIndex
-from app.services.application.tool_market import ToolMarketApplicationService
+from app.services.application.tool_market import ToolMarketApplicationService, _clean_legacy_package
 
 
 class _Registry:
@@ -218,9 +218,35 @@ def test_tool_package_accepts_config_but_rejects_local_runtime_state(tmp_path) -
         )
 
 
+def test_legacy_package_drops_only_retired_settings(tmp_path) -> None:
+    _write_package(tmp_path, version="1.0.0")
+    folder = tmp_path / ".tool"
+    manifest = _read_json(folder / "tool.json")
+    manifest["files"] = {"permissions": ".tool/permissions.json", "examples": ".tool/examples.json"}
+    manifest["runtime"]["host_capabilities"] = ["external_messaging"]
+    _write_json(folder / "tool.json", manifest)
+    _write_json(folder / "permissions.json", {"legacy": True})
+    _write_json(folder / "input.schema.json", {
+        "type": "object",
+        "properties": {"path": {
+            "type": "string", "permission_type": "filesystem_read", "permission_scope": "workspace",
+        }},
+    })
+
+    _clean_legacy_package(tmp_path)
+
+    del manifest["files"]["permissions"]
+    assert _read_json(folder / "tool.json") == manifest
+    assert not (folder / "permissions.json").exists()
+    assert _read_json(folder / "input.schema.json") == {
+        "type": "object", "properties": {"path": {"type": "string"}},
+    }
+
+
 def test_tool_market_update_preserves_local_identity_config_and_dependencies(tmp_path) -> None:
     tool_root = tmp_path / "tools" / "local-project"
     _write_package(tool_root, version="1.0.0")
+    _write_json(tool_root / ".tool/permissions.json", {"legacy": True})
     local_manifest = _read_json(tool_root / ".tool/tool.json")
     local_manifest["name"] = "my_sample_tool"
     local_manifest["loading"] = {"dynamic": True}
@@ -272,6 +298,7 @@ def test_tool_market_update_preserves_local_identity_config_and_dependencies(tmp
     assert updated_manifest["name"] == "my_sample_tool"
     assert updated_manifest["loading"] == {"dynamic": True}
     assert updated_manifest["state"] == {"enabled": False}
+    assert not (tool_root / ".tool/permissions.json").exists()
     assert _read_json(tool_root / "program/config.json") == {"apiKey": "local-secret"}
     assert (tool_root / "dependencies/local.txt").read_text(encoding="utf-8") == "keep"
     assert _read_json(tool_root / ".Tiance/local.json") == {"keep": True}

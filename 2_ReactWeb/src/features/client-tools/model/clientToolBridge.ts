@@ -15,6 +15,7 @@ export type ClientToolExecutor = (
 ) => Promise<ClientToolExecutionResult>;
 
 export type ClientToolRegistration = Readonly<{
+  desktopOnly?: boolean;
   capability: ChatClientCapability;
   execute: ClientToolExecutor;
 }>;
@@ -54,6 +55,9 @@ export function createClientToolRegistry(
         request.name,
         `缺少前端能力 ${required.name} v${required.min_version}`,
       );
+    }
+    if (registration.desktopOnly && request.model_context?.desktop_origin !== true) {
+      return unsupportedClientToolResult(request.name, "仅支持从本机桌面发起的请求");
     }
     return registration.execute(request, context);
   };

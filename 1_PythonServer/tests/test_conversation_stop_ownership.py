@@ -23,8 +23,7 @@ def test_repeated_stop_and_disconnected_waiter_do_not_interrupt_settlement():
                     await release.wait()
                     saved.append(True)
         async def pending(**_kwargs): return ()
-        manager = ConversationRunManager(SimpleNamespace(pending_request_ids=pending),
-            tool_permission_bridge_service=SimpleNamespace(pending_request_ids=pending))
+        manager = ConversationRunManager(SimpleNamespace(pending_request_ids=pending))
         request = ChatCompletionRequest(provider_id='p', model_id='m', project_id='p', session_id='s', messages=())
         await manager.start(request, Stream())
         await started.wait()
@@ -58,8 +57,7 @@ def test_stop_distinguishes_failed_settlement_from_failure_after_committed_settl
                         yield {'kind': 'conversation_run_settled', 'status': 'cancelled'}
                     raise OSError('injected database save failure')
         async def pending(**_kwargs): return ()
-        manager = ConversationRunManager(SimpleNamespace(pending_request_ids=pending),
-            tool_permission_bridge_service=SimpleNamespace(pending_request_ids=pending))
+        manager = ConversationRunManager(SimpleNamespace(pending_request_ids=pending))
         await manager.start(ChatCompletionRequest(provider_id='p', model_id='m', project_id='p', session_id='s', messages=()), Stream())
         await started.wait()
         if settled:

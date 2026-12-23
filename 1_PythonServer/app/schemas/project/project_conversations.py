@@ -52,16 +52,20 @@ class ProjectConversationSessionSettingsPatch(BaseModel):
     output_limit_action: OutputLimitAction | None = None
     output_limit_save_partial: bool | None = None
     output_limit_message: str | None = None
-    output_limit_max_recoveries: int | None = Field(default=None, ge=0)
     temperature: float | None = Field(default=None, ge=0)
     top_p: float | None = Field(default=None, ge=0)
     tools_enabled: bool | None = None
     enabled_tool_names: list[str] | None = None
     max_tool_calls: int | None = Field(default=None, ge=1)
-    tool_approval_mode: Literal[
-        "follow_tool_policy",
-        "auto_allow_ask",
-    ] | None = None
+
+
+class ConversationCompactionRequest(BaseModel, extra="forbid"):
+    mode: Literal["async", "blocking"]
+
+
+class ConversationCompactionState(BaseModel):
+    status: Literal["idle", "ready", "running", "disabled", "not_needed"]
+    remaining_tokens: int | None = None
 
 
 class ChildSessionFolderCreateRequest(BaseModel, extra="forbid"):
@@ -142,16 +146,11 @@ class ProjectConversationSessionSettingsResponse(BaseModel):
     output_limit_action: OutputLimitAction = "retry"
     output_limit_save_partial: bool = False
     output_limit_message: str = DEFAULT_OUTPUT_LIMIT_MESSAGE
-    output_limit_max_recoveries: int | None = Field(default=None, ge=0)
     temperature: float | None = None
     top_p: float | None = None
     tools_enabled: bool = True
     enabled_tool_names: list[str] | None = None
     max_tool_calls: int = 99999
-    tool_approval_mode: Literal[
-        "follow_tool_policy",
-        "auto_allow_ask",
-    ] = "auto_allow_ask"
 
     @classmethod
     def from_domain(
@@ -188,7 +187,6 @@ class ProjectConversationSessionSettingsResponse(BaseModel):
             output_limit_action=session.settings.output_limit_action,
             output_limit_save_partial=session.settings.output_limit_save_partial,
             output_limit_message=session.settings.output_limit_message,
-            output_limit_max_recoveries=session.settings.output_limit_max_recoveries,
             temperature=session.settings.temperature,
             top_p=session.settings.top_p,
             tools_enabled=session.settings.tools_enabled,
@@ -196,7 +194,6 @@ class ProjectConversationSessionSettingsResponse(BaseModel):
             if session.settings.enabled_tool_names is not None
             else None,
             max_tool_calls=session.settings.max_tool_calls,
-            tool_approval_mode=session.settings.tool_approval_mode,
         )
 
 

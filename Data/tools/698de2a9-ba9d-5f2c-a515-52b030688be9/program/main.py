@@ -50,10 +50,6 @@ def resolve_target(value: Any, root: Path) -> Path:
     if not path.is_absolute():
         path = root / path
     resolved = path.resolve(strict=False)
-    try:
-        resolved.relative_to(root)
-    except ValueError as exc:
-        raise ToolError("PATH_OUTSIDE_WORKSPACE", "文件路径不在工作区内。", {"file_path": str(resolved)}) from exc
     if resolved.exists() and resolved.is_dir():
         raise ToolError("IS_DIRECTORY", "目标路径是目录，不能写入文本文件。", {"file_path": str(resolved)})
     return resolved
@@ -100,7 +96,7 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
         if expected and exists and sha256_bytes(old_bytes) != expected:
             raise ToolError("WRITE_CONFLICT", "当前文件 sha256 与 expected_sha256 不一致。", {"file_path": str(path), "current_sha256": sha256_bytes(old_bytes), "expected_sha256": expected})
         new_text = old_text + content if operation == "append" else content
-        rel = path.relative_to(root).as_posix()
+        rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else None
         backup_path = None
         after_bytes = new_text.encode(encoding)
         if not dry_run:

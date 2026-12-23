@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 from dataclasses import asdict, fields, replace
 import json
 import logging
+import re
 from urllib.parse import quote, quote_plus, urljoin, urlsplit
 from uuid import uuid4
 
 import httpx
 
-from app.core.errors import AppError
+from app.core.errors import AppError, to_provider_request_error
 from app.domain.llm.provider_adaptation import LlmProtocolBehaviorRules
 from app.domain.llm.provider_catalog import ProviderProtocolFamily
 from app.infra.http_client import get_shared_http_client, lease_http_client
@@ -60,12 +63,16 @@ def model_source(grant: HostCapabilityGrant) -> dict:
     }
 
 
-async def _post(url, scheme, key, headers, body):
+async def _post(url, scheme, key, headers, body, *, files=None):
     # Credentials are attached only after the trusted destination has been selected.
     try:
         async with asyncio.timeout(150), lease_http_client(get_shared_http_client()) as client:
+            content = {"json": body} if files is None else {"files": files}
             response = await client.post(apply_auth_to_url(url, scheme, key), headers=headers,
-                                         json=body, timeout=httpx.Timeout(120, connect=15), follow_redirects=False)
+                                         **content, timeout=httpx.Timeout(120, connect=15, pool=client.timeout.pool),
+                                         follow_redirects=False)
+    except httpx.PoolTimeout as exc:
+        raise to_provider_request_error(exc) from exc
     except (TimeoutError, httpx.TimeoutException) as exc:
         raise AppError("供应商请求超时。", code="provider_timeout") from exc
     except httpx.RequestError as exc:
@@ -101,6 +108,23 @@ def _origin(url: str):
     return parsed.scheme, parsed.raw_host, parsed.port
 
 
+def _multipart_file(body: dict):
+    # Accept bytes supplied by the tool. The host never opens a tool-supplied path.
+    limit = 8 * 1024 * 1024
+    filename, encoded = body.get("filename"), body.get("content_base64")
+    if (set(body) != {"filename", "content_base64"} or not isinstance(filename, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", filename)
+            or not isinstance(encoded, str) or not 0 < len(encoded) <= 4 * ((limit + 2) // 3)):
+        raise AppError("文件上传须提供安全文件名和最多 8 MiB 的文件内容。")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise AppError("文件内容不是有效 Base64。") from exc
+    if len(data) > limit:
+        raise AppError("文件超过 8 MiB。")
+    return {"file": (filename, data, "application/octet-stream")}
+
+
 async def post_to_endpoint(grant: HostCapabilityGrant, name: str, body: dict):
     endpoint = next((item for item in grant.provider_endpoints if item.name == name), None)
     if endpoint is None:
@@ -113,6 +137,8 @@ async def post_to_endpoint(grant: HostCapabilityGrant, name: str, body: dict):
         raise AppError("接口与凭据配置的供应商地址不同源。", status_code=403)
     key = _key(entry, config, required=True)
     scheme = endpoint.auth_scheme or entry.auth_scheme
+    if endpoint.request_format == "multipart_file":
+        return await _post(url, scheme, key, build_auth_headers(scheme, key), None, files=_multipart_file(body))
     return await _post(url, scheme, key, build_auth_headers(scheme, key), body)
 
 

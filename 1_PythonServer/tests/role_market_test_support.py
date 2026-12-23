@@ -164,7 +164,6 @@ def role_files(version: str = "1.0.0") -> dict[str, dict[str, object]]:
             "tools_enabled": True,
             "enabled_tool_names": ["missing-tool"],
             "max_tool_calls": 8,
-            "tool_approval_mode": "auto_allow_ask",
         },
     }
     return deepcopy(files)

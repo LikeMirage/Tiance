@@ -1,0 +1,1250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "天策邮件管理 manage_email 输入草案",
+  "description": "按 action 匹配 parameters。除 list_accounts 和 add_account 外必须指定 account_id。仅定义参数结构，路径归属、信件归属和授权由工具运行时检查。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "list_accounts",
+        "add_account",
+        "prepare_login",
+        "login",
+        "get_account",
+        "update_account",
+        "test_account",
+        "remove_account",
+        "search",
+        "read",
+        "read_thread",
+        "download_attachments",
+        "create_draft",
+        "list_drafts",
+        "get_draft",
+        "update_draft",
+        "preview_draft",
+        "send",
+        "delete_draft",
+        "mark",
+        "move",
+        "copy",
+        "archive",
+        "trash",
+        "restore",
+        "list_folders",
+        "create_folder",
+        "rename_folder",
+        "delete_folder"
+      ]
+    },
+    "account_id": { "type": "string", "minLength": 1 },
+    "parameters": {
+      "type": "object"
+    },
+    "call_summary": { "type": "string", "minLength": 1 }
+  },
+  "required": [
+    "action",
+    "parameters"
+  ],
+  "$defs": {
+    "login_text_file": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\.[tT][xX][tT]$",
+      "description": "本次登记生成的 .txt 文件路径。实际路径和归属由工具核验。"
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": { "type": "string", "minLength": 1 },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "security": {
+          "type": "string",
+          "enum": [
+            "tls",
+            "starttls"
+          ]
+        }
+      },
+      "required": [
+        "host",
+        "port",
+        "security"
+      ]
+    },
+    "list_accounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "add_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "qq",
+            "163",
+            "custom"
+          ]
+        },
+        "imap": { "$ref": "#/$defs/server" },
+        "smtp": { "$ref": "#/$defs/server" },
+        "file_layout": {
+          "type": "string",
+          "enum": [
+            "single",
+            "split"
+          ]
+        },
+        "open_file": { "type": "boolean" }
+      },
+      "required": [
+        "name"
+      ],
+      "if": {
+        "properties": {
+          "provider": {
+            "const": "custom"
+          }
+        },
+        "required": [
+          "provider"
+        ]
+      },
+      "then": {
+        "required": [
+          "imap",
+          "smtp"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "imap"
+              ]
+            },
+            {
+              "required": [
+                "smtp"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "prepare_login": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file_layout": {
+          "type": "string",
+          "enum": [
+            "single",
+            "split"
+          ]
+        },
+        "open_file": { "type": "boolean" }
+      }
+    },
+    "login": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "credentials_file": { "$ref": "#/$defs/login_text_file" },
+        "email_file": { "$ref": "#/$defs/login_text_file" },
+        "auth_code_file": { "$ref": "#/$defs/login_text_file" },
+        "password_file": { "$ref": "#/$defs/login_text_file" },
+        "username_file": { "$ref": "#/$defs/login_text_file" }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "credentials_file"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "email_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "auth_code_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "password_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "username_file"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "required": [
+                "email_file"
+              ],
+              "not": {
+                "required": [
+                  "credentials_file"
+                ]
+              },
+              "allOf": [
+                {
+                  "oneOf": [
+                    {
+                      "required": [
+                        "auth_code_file"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "password_file"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "get_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "update_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "display_name": { "type": "string" },
+        "signature": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "minProperties": 1
+    },
+    "test_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "type": "string",
+          "enum": [
+            "imap",
+            "smtp",
+            "both"
+          ]
+        }
+      }
+    },
+    "remove_account": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "confirm"
+      ]
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 },
+        "query": { "type": "string", "minLength": 1 },
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "cc": { "type": "string", "minLength": 1 },
+        "subject": { "type": "string", "minLength": 1 },
+        "since": {
+          "type": "string",
+          "minLength": 1,
+          "format": "date-time"
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1,
+          "format": "date-time"
+        },
+        "unread": { "type": "boolean" },
+        "flagged": { "type": "boolean" },
+        "has_attachments": { "type": "boolean" },
+        "order": {
+          "type": "string",
+          "enum": [
+            "newest",
+            "oldest"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": { "type": "string", "minLength": 1 },
+        "output_mode": {
+          "type": "string",
+          "enum": [
+            "result",
+            "save",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" }
+      }
+    },
+    "read": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": { "type": "string", "minLength": 1 },
+        "mark_read": { "type": "boolean" },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "output_mode": {
+          "type": "string",
+          "enum": [
+            "result",
+            "save",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" },
+        "save_eml": { "type": "boolean" },
+        "save_attachments": {
+          "type": "string",
+          "enum": [
+            "none",
+            "all"
+          ]
+        }
+      },
+      "required": [
+        "message_id"
+      ]
+    },
+    "read_thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": { "type": "string", "minLength": 1 },
+        "mark_read": { "type": "boolean" },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "output_mode": {
+          "type": "string",
+          "enum": [
+            "result",
+            "save",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" },
+        "save_eml": { "type": "boolean" },
+        "save_attachments": {
+          "type": "string",
+          "enum": [
+            "none",
+            "all"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_id"
+      ]
+    },
+    "download_attachments": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": { "type": "string", "minLength": 1 },
+        "attachment_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "all": {
+          "const": true,
+          "type": "boolean"
+        },
+        "output_dir": { "type": "string", "minLength": 1 },
+        "overwrite": { "type": "boolean" }
+      },
+      "required": [
+        "message_id"
+      ],
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "attachment_ids"
+              ]
+            },
+            {
+              "required": [
+                "all"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "create_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "new",
+            "reply",
+            "reply_all",
+            "forward"
+          ]
+        },
+        "source_message_id": { "type": "string", "minLength": 1 },
+        "to": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "cc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "bcc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "body_file": { "type": "string", "minLength": 1 },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "attachments": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "include_signature": { "type": "boolean" },
+        "quote_original": { "type": "boolean" },
+        "include_original_attachments": { "type": "boolean" },
+        "save_to": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "mailbox",
+            "both"
+          ]
+        },
+        "output_dir": { "type": "string", "minLength": 1 }
+      },
+      "if": {
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "reply",
+              "reply_all",
+              "forward"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "source_message_id"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "source_message_id"
+              ]
+            },
+            {
+              "required": [
+                "include_original_attachments"
+              ]
+            },
+            {
+              "required": [
+                "quote_original"
+              ]
+            }
+          ]
+        }
+      },
+      "not": {
+        "required": [
+          "body",
+          "body_file"
+        ]
+      }
+    },
+    "list_drafts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "mailbox",
+            "both"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": { "type": "string", "minLength": 1 }
+      }
+    },
+    "get_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "draft_id"
+      ]
+    },
+    "update_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 },
+        "to": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "cc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "bcc": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "body_file": { "type": "string", "minLength": 1 },
+        "body_format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "markdown",
+            "html"
+          ]
+        },
+        "attachments": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 0
+        },
+        "include_signature": { "type": "boolean" }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "minProperties": 2,
+      "not": {
+        "required": [
+          "body",
+          "body_file"
+        ]
+      }
+    },
+    "preview_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "draft_id"
+      ]
+    },
+    "send": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 },
+        "revision": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "draft_id",
+        "revision"
+      ]
+    },
+    "delete_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": { "type": "string", "minLength": 1 },
+        "confirm": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "draft_id",
+        "confirm"
+      ]
+    },
+    "mark": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "read": { "type": "boolean" },
+        "flagged": { "type": "boolean" }
+      },
+      "required": [
+        "message_ids"
+      ],
+      "minProperties": 2
+    },
+    "move": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "target_folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_ids",
+        "target_folder"
+      ]
+    },
+    "copy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "target_folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_ids",
+        "target_folder"
+      ]
+    },
+    "archive": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "message_ids"
+      ]
+    },
+    "trash": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "message_ids"
+      ]
+    },
+    "restore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "target_folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "message_ids"
+      ]
+    },
+    "list_folders": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "create_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "folder"
+      ]
+    },
+    "rename_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 },
+        "new_name": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "folder",
+        "new_name"
+      ]
+    },
+    "delete_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string", "minLength": 1 },
+        "confirm": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "folder",
+        "confirm"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list_accounts",
+              "add_account"
+            ]
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "account_id"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "account_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list_accounts"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/list_accounts" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "add_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/add_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "prepare_login"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/prepare_login" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "login"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/login" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "get_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/get_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "update_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/update_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "test_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/test_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "remove_account"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/remove_account" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "search"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/search" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "read"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/read" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "read_thread"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/read_thread" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "download_attachments"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/download_attachments" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "create_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/create_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list_drafts"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/list_drafts" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "get_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/get_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "update_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/update_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "preview_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/preview_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "send"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/send" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "delete_draft"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/delete_draft" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "mark"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/mark" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "move"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/move" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "copy"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/copy" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "archive"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/archive" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "trash"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/trash" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "restore"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/restore" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list_folders"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/list_folders" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "create_folder"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/create_folder" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "rename_folder"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/rename_folder" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "delete_folder"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": { "$ref": "#/$defs/delete_folder" }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "name": "terminal_manager",
+  "registration_name": "终端管理器",
+  "description": "操作本机桌面当前项目中本对话的交互终端。命令继承天策进程权限，可能以管理员身份执行。send 和 run_file 默认直接返回纯文本输出，长任务可选 ack。支持 PowerShell 交互及 Python、C 文件运行。",
+  "execution": {
+    "parallel": false
+  },
+  "files": {
+    "examples": ".tool/examples.json",
+    "input_schema": ".tool/input.schema.json",
+    "output_schema": ".tool/output.schema.json"
+  },
+  "io": {
+    "input": "client_json",
+    "output": "client_json"
+  },
+  "loading": {
+    "dynamic": true
+  },
+  "runtime": {
+    "type": "client",
+    "client_capability": {
+      "name": "terminal.manager",
+      "min_version": 3
+    },
+    "timeout_seconds": 30
+  },
+  "state": {
+    "enabled": true
+  }
+}

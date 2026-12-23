@@ -5,15 +5,19 @@ from app.infra.conversation_changes import conversation_changes
 from app.repositories.project.conversation_database import database_path_from_session
 
 import asyncio
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import lru_cache
 from hashlib import sha256
 import json
 from typing import Any
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
-from app.core.errors import AppError, ConflictError
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.shutdown_tasks import finish_commit
+from app.domain.llm.generation_params import LlmGenerationParams, LlmReasoningOptions, LlmReasoningMode
+from app.services.project.conversation_background_tasks import get_conversation_background_task_registry
 from app.domain.project.functional_task import failed_in_source_run
 from app.domain.llm.chat import (
     ChatCompletionRequest,
@@ -50,6 +54,7 @@ from app.services.llm.usage.estimation import (
 )
 from app.services.project.conversation_memory_compaction import (
     COMPACTION_SOURCE_TYPE,
+    assess_conversation_compaction,
     build_conversation_compaction_plan,
     build_manual_conversation_compaction_plan,
     compaction_source_message_ids,
@@ -93,6 +98,30 @@ from app.services.project.project_conversations import (
 
 _MEMORY_PROFILE_KEY = "memoryCompression"
 _COMPACTION_STATUS_MESSAGE_NAME = "memory_compaction"
+
+
+@dataclass(frozen=True)
+class _CompactionJob:
+    task: asyncio.Task[str | None]
+    created: asyncio.Future[None]
+    manual: bool
+
+    async def wait_for_start(self) -> bool:
+        await asyncio.wait((self.task, self.created), return_when=asyncio.FIRST_COMPLETED)
+        return self.created.done()
+
+
+@dataclass
+class BlockingCompaction:
+    task: asyncio.Task | None = None
+    revision: int = 0
+
+    async def wait(self) -> None:
+        while self.task is not None:
+            # Cancelling a chat or failing its compression must not cancel the other.
+            await asyncio.wait((self.task,))
+
+
 class MissingCompactionSubmissionError(RuntimeError):
     pass
 
@@ -120,6 +149,8 @@ class ProjectConversationMemoryService:
             or get_token_estimation_settings_service()
         )
         self._scheduler = FunctionalConversationScheduler()
+        self._blocking: WeakValueDictionary[tuple[str, str], BlockingCompaction] = WeakValueDictionary()
+        self._jobs: dict[tuple[str, str], _CompactionJob] = {}
         self._memory_delivery = ProjectConversationMemoryDeliveryService(
             conversation_service,
             memory_repository,
@@ -156,14 +187,94 @@ class ProjectConversationMemoryService:
     ) -> None:
         if run_snapshot is None or not self._scheduler.ready:
             return
-        async with self._scheduler.serialize(project_id, session_id, "memory_compression"):
-            await self._compact_context_once(
-                project_id,
-                session_id,
-                blocking=blocking,
-                session_snapshot=session_snapshot,
-                run_snapshot=run_snapshot,
-            )
+        key = (project_id, session_id)
+        while existing := self._jobs.get(key):
+            if existing.manual:
+                return
+            if await existing.wait_for_start():
+                if blocking:
+                    await asyncio.shield(existing.task)
+                return
+            # An overlapping threshold check found no work in its older snapshot.
+        job = self._start_job(key, blocking, run_snapshot)
+        await job.task
+
+    def _start_job(
+        self, key: tuple[str, str], blocking: bool | None, snapshot: ConversationRunSnapshot | None,
+    ) -> _CompactionJob:
+        # Claim on the server event loop, before any I/O. All triggers use the same slot.
+        created = asyncio.get_running_loop().create_future()
+        task = get_conversation_background_task_registry().create_task(
+            *key, self._compact_context_once(*key, blocking=blocking, run_snapshot=snapshot, created=created),
+            name="conversation-memory-compaction",
+        )
+        job = _CompactionJob(task, created, manual=snapshot is None)
+        self._jobs[key] = job
+        gate = self.blocking_compaction(*key) if job.manual and blocking else None
+        if gate:
+            gate.task = task
+
+        def release(completed: asyncio.Task) -> None:
+            self._jobs.pop(key)
+            if gate:
+                gate.task = None
+                if created.done():
+                    gate.revision += 1
+            if not completed.cancelled():
+                completed.exception()  # A manual request may have disconnected.
+
+        task.add_done_callback(release)
+        return job
+
+    async def start_manual_compaction(
+        self, project_id: str, session_id: str, *, blocking: bool,
+    ) -> dict:
+        if not self._scheduler.ready:
+            raise ConflictError("记忆压缩服务尚未就绪。")
+        key = (project_id, session_id)
+        while existing := self._jobs.get(key):
+            if await existing.wait_for_start():
+                return {"status": "running"}
+            if existing.manual:
+                return {"status": existing.task.result()}
+        job = self._start_job(key, blocking, None)
+        if await job.wait_for_start():
+            return {"status": "running"}
+        return {"status": job.task.result()}
+
+    def blocking_compaction(self, project_id: str, session_id: str) -> BlockingCompaction:
+        # Only open chat requests and active blocking jobs retain this session's revision.
+        key = (project_id, session_id)
+        gate = self._blocking.get(key)
+        if gate is None:
+            gate = self._blocking[key] = BlockingCompaction()
+        return gate
+
+    async def compaction_state(self, project_id: str, session_id: str, *, detail: bool) -> dict:
+        key = (project_id, session_id)
+
+        def busy() -> bool:
+            job = self._jobs.get(key)
+            return job is not None and (job.manual or job.created.done())
+
+        if busy():
+            return {"status": "running"}
+        if not detail:
+            return {"status": "idle"}
+        state = await asyncio.to_thread(self._manual_options, project_id, session_id)
+        return {"status": "running"} if busy() else state
+
+    def _manual_options(self, project_id: str, session_id: str) -> dict:
+        session = self._conversation_service.get_session(project_id, session_id)
+        if session is None:
+            raise NotFoundError("当前会话不存在。")
+        if not session.settings.memory_compression_enabled or self._is_active_compaction_function_session(project_id, session_id):
+            return {"status": "disabled"}
+        condition, plan = self._assess_saved_history(project_id, session)
+        return {
+            "status": "ready" if plan else "not_needed",
+            "remaining_tokens": max(0, condition.threshold - condition.token_count),
+        }
 
     async def compact_request_if_enabled(
         self,
@@ -250,49 +361,7 @@ class ProjectConversationMemoryService:
                 ),
             }
 
-        messages = self._conversation_service.list_messages(
-            project_id,
-            session_id,
-        )
-        request = ChatCompletionRequest(
-            provider_id=session.provider_id or "",
-            model_id=session.model_id or "",
-            project_id=project_id,
-            session_id=session_id,
-            messages=build_conversation_request_messages(
-                messages,
-                None,
-                session.settings,
-            ),
-        )
-        records = self._memory_repository.list_compressions(
-            project_id,
-            session_id,
-        )
-        token_estimation_settings = (
-            self._token_estimation_settings_service.get_settings()
-        )
-        plan = build_manual_conversation_compaction_plan(
-            ConversationRunSnapshot(
-                model_request=request,
-                assistant_response=ChatMessage(
-                    role=ChatMessageRole.ASSISTANT,
-                    content="",
-                ),
-                context_tokens=None,
-                context_tokens_estimated=False,
-            ),
-            records,
-            target_token_count=max(
-                1,
-                session.settings.memory_context_token_trigger_threshold,
-            ),
-            protected_token_reserve=max(
-                0,
-                session.settings.memory_raw_context_token_reserve,
-            ),
-            token_estimation_settings=token_estimation_settings,
-        )
+        _, plan = self._assess_saved_history(project_id, session)
         if plan is None:
             return {
                 "action": "not_needed",
@@ -311,6 +380,36 @@ class ProjectConversationMemoryService:
             "action": "scheduled",
             "request": request_record,
         }
+
+    def _saved_snapshot(self, project_id: str, session: ProjectConversationSession) -> ConversationRunSnapshot:
+        messages = self._conversation_service.list_messages(project_id, session.session_id)
+        return ConversationRunSnapshot(
+            model_request=ChatCompletionRequest(
+                provider_id=session.provider_id or "",
+                model_id=session.model_id or "",
+                project_id=project_id,
+                session_id=session.session_id,
+                messages=build_conversation_request_messages(messages, None, session.settings),
+                generation=LlmGenerationParams(
+                    temperature=session.settings.temperature, top_p=session.settings.top_p,
+                    max_output_tokens=session.settings.max_output_tokens,
+                    reasoning=LlmReasoningOptions(mode=LlmReasoningMode(session.reasoning_mode))
+                    if session.reasoning_mode else None,
+                ),
+            ),
+            assistant_response=ChatMessage(role=ChatMessageRole.ASSISTANT, content=""),
+            context_tokens=None,
+        )
+
+    def _assess_saved_history(self, project_id: str, session: ProjectConversationSession):
+        return assess_conversation_compaction(
+            self._saved_snapshot(project_id, session),
+            self._memory_repository.list_compressions(project_id, session.session_id),
+            target_token_count=session.settings.memory_context_token_trigger_threshold,
+            protected_token_reserve=session.settings.memory_raw_context_token_reserve,
+            token_estimation_settings=self._token_estimation_settings_service.get_settings(),
+            require_context_threshold=False,
+        )
 
     def build_request_with_compressed_context(
         self,
@@ -371,22 +470,29 @@ class ProjectConversationMemoryService:
         session_id: str,
         *,
         blocking: bool | None,
-        session_snapshot: ProjectConversationSession | None,
-        run_snapshot: ConversationRunSnapshot,
-    ) -> None:
+        run_snapshot: ConversationRunSnapshot | None,
+        created: asyncio.Future[None],
+    ) -> str | None:
+        from_composer = run_snapshot is None
         session = await asyncio.to_thread(
             self._conversation_service.get_session,
             project_id,
             session_id,
         )
-        if session is None or not session.settings.memory_compression_enabled:
+        if session is None:
+            if from_composer:
+                raise NotFoundError("当前会话不存在。")
             return
+        if not session.settings.memory_compression_enabled:
+            return "disabled"
         if await asyncio.to_thread(
             self._is_active_compaction_function_session,
             project_id,
             session_id,
         ):
-            return
+            return "disabled"
+        if run_snapshot is None:
+            run_snapshot = await asyncio.to_thread(self._saved_snapshot, project_id, session)
 
         records = await asyncio.to_thread(
             self._memory_repository.list_compressions,
@@ -399,11 +505,12 @@ class ProjectConversationMemoryService:
             session_id,
         )
         source_run_id = run_snapshot.model_request.run_id
-        if manual_request is None and any(failed_in_source_run(record, source_run_id) for record in records):
+        if not from_composer and manual_request is None and any(failed_in_source_run(record, source_run_id) for record in records):
             return
         active_record = latest_completed_compaction(records)
         if (
-            active_record is not None
+            not from_composer
+            and active_record is not None
             and not _request_uses_compaction(
                 run_snapshot.model_request,
                 active_record,
@@ -427,7 +534,7 @@ class ProjectConversationMemoryService:
         )
         plan_builder = (
             build_manual_conversation_compaction_plan
-            if manual_request is not None
+            if from_composer or manual_request is not None
             else build_conversation_compaction_plan
         )
         plan = await asyncio.to_thread(
@@ -444,7 +551,7 @@ class ProjectConversationMemoryService:
                 session_id,
                 manual_request,
             )
-            return
+            return "not_needed"
 
         profile = await asyncio.to_thread(
             self._functional_model_settings_service.get_profile_settings,
@@ -488,8 +595,10 @@ class ProjectConversationMemoryService:
                 session_id,
                 manual_request,
             )
+            if from_composer:
+                raise ConflictError("请检查记忆压缩的模型和提示词设置。")
             return
-        if not prompt or provider_id is None or model_id is None:
+        if not prompt or not provider_id or not model_id:
             await asyncio.to_thread(
                 self._memory_repository.append_compression,
                 project_id,
@@ -510,6 +619,8 @@ class ProjectConversationMemoryService:
                 session_id,
                 manual_request,
             )
+            if from_composer:
+                raise ConflictError("请检查记忆压缩的模型和提示词设置。")
             return
 
         if target is None:
@@ -523,9 +634,8 @@ class ProjectConversationMemoryService:
             "source_run_id": source_run_id,
             **plan.token_condition.trigger_metadata(),
             "trigger_type": (
-                "manual_tool"
-                if manual_request is not None
-                else "automatic_threshold"
+                "manual_ui" if from_composer else
+                "manual_tool" if manual_request is not None else "automatic_threshold"
             ),
             "target_token_count": target_tokens,
             "protected_token_reserve": protected_tokens,
@@ -538,10 +648,12 @@ class ProjectConversationMemoryService:
                 session_id,
                 manual_request,
             )
-            return
+            return "disabled"
         compression_id = f"cmp_{uuid4().hex[:16]}"
         creation = None
-        try:
+
+        async def create_job():
+            nonlocal creation
             creation = await asyncio.to_thread(
                 self._compaction_repository.create_task,
                 project_id,
@@ -564,6 +676,10 @@ class ProjectConversationMemoryService:
                 trigger=trigger,
                 configuration_fingerprint=fingerprint,
             )
+            created.set_result(None)
+
+        try:
+            await finish_commit(create_job())
             await self._insert_compaction_status(
                 project_id,
                 session_id,
@@ -648,14 +764,11 @@ class ProjectConversationMemoryService:
                 await self._append_compaction_status(
                     project_id, session_id, content=content, status=status, compression_id=compression_id,
                 )
-            if isinstance(exc, asyncio.CancelledError):
+            if isinstance(exc, asyncio.CancelledError) or (from_composer and creation is None):
                 raise
         finally:
-            await self._clear_manual_compaction_request(
-                project_id,
-                session_id,
-                manual_request,
-            )
+            if creation is None:
+                await self._clear_manual_compaction_request(project_id, session_id, manual_request)
 
     async def _memory_compression_is_enabled(
         self,

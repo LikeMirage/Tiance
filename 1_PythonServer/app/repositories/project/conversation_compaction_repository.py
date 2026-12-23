@@ -357,10 +357,6 @@ class ProjectConversationCompactionRepository:
                     temporary_dir,
                     function_session,
                 )
-                self._message_store.write_messages(
-                    temporary_dir,
-                    copied_messages,
-                )
                 write_derived_session_snapshot(
                     source_session_dir,
                     temporary_dir,
@@ -382,6 +378,9 @@ class ProjectConversationCompactionRepository:
                 self._session_store.write_index(conversations_dir, next_index)
                 self._branch_store.write_graph(conversations_dir, graph)
                 append_compression_record(source_session_dir, pending_record)
+                # The external tool may have requested compression while the backend was planning.
+                # This same job satisfies that request. Consume it in the task creation transaction.
+                delete_document(source_session_dir, Path(MANUAL_COMPACTION_REQUEST_FILE).stem)
             except Exception:
                 if temporary_dir.exists():
                     rmtree(temporary_dir, ignore_errors=True)

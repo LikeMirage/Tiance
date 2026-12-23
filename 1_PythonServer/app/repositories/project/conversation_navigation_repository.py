@@ -42,17 +42,18 @@ def read_navigation(session_dir: Path, *, query: str = "") -> ProjectConversatio
                 rows = connection.execute(
                     f"""
                     WITH users AS MATERIALIZED (
-                        SELECT message_id, ordinal,
-                            ROW_NUMBER() OVER (ORDER BY ordinal) AS turn_number,
-                            LEAD(ordinal) OVER (ORDER BY ordinal) AS next_ordinal,
-                            substr(json_extract(payload_json, '$.content'), 1, ?) AS preview
-                        FROM conversation_messages
-                        WHERE session_id = ? AND json_extract(payload_json, '$.role') = 'user'
+                        SELECT e.message_id, e.ordinal,
+                            ROW_NUMBER() OVER (ORDER BY e.ordinal) AS turn_number,
+                            LEAD(e.ordinal) OVER (ORDER BY e.ordinal) AS next_ordinal,
+                            substr(json_extract(u.payload_json, '$.content'), 1, ?) AS preview
+                        FROM conversation_message_entries e
+                        JOIN conversation_messages u ON u.session_id = e.session_id AND u.ordinal = e.ordinal
+                        WHERE e.session_id = ? AND json_extract(e.payload_json, '$.role') = 'user'
                     )
                     SELECT u.message_id, u.preview, a.message_id,
                         CASE WHEN json_extract(a.payload_json, '$.status') != 'running'
                             AND NOT EXISTS (
-                                SELECT 1 FROM conversation_messages t
+                                SELECT 1 FROM conversation_message_entries t
                                 WHERE t.session_id = ? AND t.ordinal > a.ordinal
                                   AND t.ordinal < COALESCE(u.next_ordinal, 9223372036854775807)
                                   AND json_extract(t.payload_json, '$.role') = 'tool'
@@ -61,7 +62,7 @@ def read_navigation(session_dir: Path, *, query: str = "") -> ProjectConversatio
                         u.turn_number
                     FROM users u
                     LEFT JOIN conversation_messages a ON a.session_id = ? AND a.ordinal = (
-                        SELECT m.ordinal FROM conversation_messages m
+                        SELECT m.ordinal FROM conversation_message_entries m
                         WHERE m.session_id = ? AND m.ordinal > u.ordinal
                           AND m.ordinal < COALESCE(u.next_ordinal, 9223372036854775807)
                           AND json_extract(m.payload_json, '$.role') IN ('assistant', 'error')

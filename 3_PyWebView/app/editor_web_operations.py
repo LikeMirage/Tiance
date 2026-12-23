@@ -30,7 +30,11 @@ def _origin(url):
     return scheme, "localhost" if is_loopback_host(host) else host.rstrip("."), port
 
 
-def flatten_frame_tree(tree, depth=0, parent_id=None):
+_MAX_FRAME_DEPTH = 16
+_MAX_FRAME_COUNT = 256
+
+
+def flatten_frame_tree(tree, depth=0, parent_id=None, *, budget=_MAX_FRAME_COUNT):
     """Return a stable, bounded, preorder view of a CDP frame tree."""
     frame = tree.get("frame") or {}
     frame_id = str(frame.get("id") or "")
@@ -47,7 +51,11 @@ def flatten_frame_tree(tree, depth=0, parent_id=None):
     }
     rows = [item]
     for child in tree.get("childFrames") or []:
-        rows.extend(flatten_frame_tree(child, depth + 1, frame_id))
+        remaining = budget - len(rows)
+        if depth >= _MAX_FRAME_DEPTH or remaining <= 0:
+            item["children_truncated"] = True
+            break
+        rows.extend(flatten_frame_tree(child, depth + 1, frame_id, budget=remaining))
     return rows
 
 
@@ -59,6 +67,12 @@ def _frame_id_from_ref(value):
 
 
 def _key_spec(key):
+    if not isinstance(key, str):
+        raise PageOperationError("INVALID_ARGUMENT", "press 需要按键名称。")
+    if key == "Esc":
+        key = "Escape"
+    if re.fullmatch(r"F([1-9]|1[0-9]|2[0-4])", key):
+        return key, key, 0x70 + int(key[1:]) - 1, ""
     named = {
         "Enter": ("Enter", 13), "Tab": ("Tab", 9), "Escape": ("Escape", 27),
         "Backspace": ("Backspace", 8), "Delete": ("Delete", 46), "Space": (" ", 32),
@@ -71,7 +85,7 @@ def _key_spec(key):
         value, virtual_key = named[key]
         code = "Space" if key == "Space" else key
         return value, code, virtual_key, " " if key == "Space" else ""
-    if isinstance(key, str) and len(key) == 1:
+    if len(key) == 1 and len(key.upper()) == 1:
         char = key
         upper = char.upper()
         code = "Key" + upper if upper.isalpha() else ("Digit" + char if char.isdigit() else "")
@@ -150,6 +164,7 @@ def operate_page(browser, invoke, tab_id, step, reserved_urls, capability_versio
             return {row["id"]: row for row in rows}
 
         before_frames = frame_tree()
+        tree_truncated = any(row.get("children_truncated") for row in before_frames)
         frames_by_id = frame_map(before_frames)
         root_frame = before_frames[0] if before_frames else None
         if root_frame is None:
@@ -158,7 +173,7 @@ def operate_page(browser, invoke, tab_id, step, reserved_urls, capability_versio
         if op == "frames":
             return {"ok": True, "url": initial[2][:512], "title": str(initial[0].core.DocumentTitle or "")[:120],
                     "frames": before_frames[:64], "frame_count": len(before_frames),
-                    "frames_truncated": len(before_frames) > 64}
+                    "frames_truncated": tree_truncated or len(before_frames) > 64}
 
         ref = step.get("ref") or step.get("region_ref")
         selected_frame_id = _frame_id_from_ref(ref) or step.get("frame_id")
@@ -166,6 +181,8 @@ def operate_page(browser, invoke, tab_id, step, reserved_urls, capability_versio
             selected_frame_id = str(selected_frame_id)
             target_frame = frames_by_id.get(selected_frame_id)
             if target_frame is None:
+                if tree_truncated:
+                    raise PageOperationError("FRAME_PARTIAL", "框架树超过遍历上限，无法确认目标框架。")
                 raise PageOperationError("FRAME_NOT_FOUND", "目标框架已经关闭或重新加载，请重新观察。")
             selected_frames = [target_frame]
         else:
@@ -178,10 +195,7 @@ def operate_page(browser, invoke, tab_id, step, reserved_urls, capability_versio
             if use_all and op in ("inspect", "find_text") and step.get("query"):
                 candidates = sorted(candidates, key=lambda item: item["depth"], reverse=True)
             selected_frames = candidates if use_all and capability_version >= 5 else [root_frame]
-            if len(before_frames) > len(selected_frames):
-                frames_truncated = True
-            else:
-                frames_truncated = False
+            frames_truncated = tree_truncated or len(before_frames) > len(selected_frames)
 
         def create_world(frame, allow_navigation=False):
             try:
@@ -237,7 +251,7 @@ def operate_page(browser, invoke, tab_id, step, reserved_urls, capability_versio
             matched_frames = []
             unavailable_frames = []
             root_result = None
-            for frame in selected_frames:
+            for frame_index, frame in enumerate(selected_frames):
                 local_step = dict(step)
                 if op in ("inspect", "find_text"):
                     local_step["offset"] = step.get("offset", 0)
@@ -284,39 +298,39 @@ def operate_page(browser, invoke, tab_id, step, reserved_urls, capability_versio
                 else:
                     per_frame.append({**frame, **value})
                 if remaining <= 0 and op in ("inspect", "find_text"):
+                    frames_truncated |= frame_index + 1 < len(selected_frames)
                     break
+            coverage = {"frame_count": len(before_frames), "frames_truncated": frames_truncated}
             if op == "snapshot":
                 base = root_result or {"ok": True}
                 base["frames"] = all_frames
                 base["unavailable_frames"] = unavailable_frames
-                base["frame_count"] = len(before_frames)
-                if frames_truncated:
-                    base["frames_truncated"] = True
+                base.update(coverage)
                 return base
             if op == "inspect":
                 base = root_result or {"ok": True}
                 base["elements"] = all_elements
                 base["next_offset_by_frame"] = next_offsets
                 base["unavailable_frames"] = unavailable_frames
-                base["frame_count"] = len(before_frames)
+                base.update(coverage)
                 return base
             if op == "find_text":
                 base = root_result or {"ok": True}
                 base["matches"] = all_matches
                 base["next_offset_by_frame"] = next_offsets
                 base["unavailable_frames"] = unavailable_frames
-                base["frame_count"] = len(before_frames)
+                base.update(coverage)
                 return base
             if op == "check":
                 if matched_frames:
                     return {"ok": True, "matched": True, "matched_frames": matched_frames,
-                            "unavailable_frames": unavailable_frames, "frame_count": len(before_frames)}
-                if unavailable_frames:
+                            "unavailable_frames": unavailable_frames, **coverage}
+                if unavailable_frames or frames_truncated:
                     return {"ok": False, "code": "FRAME_PARTIAL", "error": "部分框架无法检查，尚不能确认等待条件。",
-                            "unavailable_frames": unavailable_frames, "frame_count": len(before_frames)}
+                            "unavailable_frames": unavailable_frames, **coverage}
                 return {"ok": False, "code": "CONDITION_PENDING", "error": "尚未在任何框架观察到指定条件。",
                         "frame_count": len(before_frames)}
-            return {"ok": True, "frames": per_frame, "frame_count": len(before_frames)}
+            return {"ok": True, "frames": per_frame, **coverage}
 
         target_frame = selected_frames[0]
         page_step = dict(step)
